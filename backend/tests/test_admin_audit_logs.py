@@ -1,0 +1,274 @@
+import uuid
+from datetime import datetime, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.core.security import create_access_token
+from app.db.session import SessionLocal
+from app.main import app
+from app.models.audit_log import AuditActorRole, AuditLog, AuditLogAction, AuditTargetType
+from app.models.user import User, UserRole
+from app.services.auth_service import AuthService
+
+client = TestClient(app)
+
+
+@pytest.fixture()
+def admin_audit_log_context():
+    db = SessionLocal()
+    admin_email = f"audit-admin-{uuid.uuid4()}@example.com"
+    user_email = f"audit-user-{uuid.uuid4()}@example.com"
+    target_user_email = f"audit-target-{uuid.uuid4()}@example.com"
+
+    admin = User(
+        email=admin_email,
+        password_hash=AuthService.hash_password("test-password-123"),
+        role=UserRole.ADMIN.value,
+    )
+    user = User(
+        email=user_email,
+        password_hash=AuthService.hash_password("test-password-123"),
+        role=UserRole.USER.value,
+    )
+    target_user = User(
+        email=target_user_email,
+        password_hash=AuthService.hash_password("test-password-123"),
+        role=UserRole.USER.value,
+    )
+    try:
+        db.add_all([admin, user, target_user])
+        db.flush()
+
+        approved_target_id = uuid.uuid4()
+        viewed_target_id = uuid.uuid4()
+        approved_log = AuditLog(
+            actor_user_id=admin.id,
+            actor_role=AuditActorRole.ADMIN.value,
+            action=AuditLogAction.ADMIN_APPROVED_REPORT_REVISION.value,
+            target_type=AuditTargetType.REPORT_REVISION.value,
+            target_id=approved_target_id,
+            target_user_id=target_user.id,
+            request_id="req-admin-approval",
+            ip_address="127.0.0.1",
+            user_agent="pytest",
+            event_metadata={
+                "endpoint": "approve_report_revision",
+                "success": True,
+                "status_before": "REVISED",
+                "status_after": "APPROVED",
+                "report_revision_id": str(approved_target_id),
+            },
+            created_at=datetime.now(timezone.utc),
+        )
+        viewed_log = AuditLog(
+            actor_user_id=user.id,
+            actor_role=AuditActorRole.USER.value,
+            action=AuditLogAction.USER_VIEWED_FINAL_RESULT.value,
+            target_type=AuditTargetType.FINAL_RESULT.value,
+            target_id=viewed_target_id,
+            target_user_id=user.id,
+            event_metadata={
+                "endpoint": "get_final_result",
+                "success": True,
+                "result_id": str(viewed_target_id),
+            },
+            created_at=datetime.now(timezone.utc),
+        )
+        db.add_all([approved_log, viewed_log])
+        db.commit()
+        db.refresh(admin)
+        db.refresh(user)
+        db.refresh(target_user)
+        db.refresh(approved_log)
+        db.refresh(viewed_log)
+
+        yield {
+            "db": db,
+            "admin": admin,
+            "user": user,
+            "target_user": target_user,
+            "approved_log": approved_log,
+            "viewed_log": viewed_log,
+            "admin_headers": {"Authorization": f"Bearer {create_access_token(admin.id)}"},
+            "user_headers": {"Authorization": f"Bearer {create_access_token(user.id)}"},
+        }
+    finally:
+        db.rollback()
+        db.query(AuditLog).filter(
+            AuditLog.actor_user_id.in_([admin.id, user.id, target_user.id])
+            | AuditLog.target_user_id.in_([admin.id, user.id, target_user.id])
+        ).delete(synchronize_session=False)
+        db.query(User).filter(
+            User.email.in_([admin_email, user_email, target_user_email])
+        ).delete(synchronize_session=False)
+        db.commit()
+        db.close()
+
+
+def assert_audit_log_response_is_safe(data: dict) -> None:
+    assert "password" not in str(data)
+    assert "password_hash" not in str(data)
+    assert "access_token" not in str(data)
+    assert "refresh_token" not in str(data)
+    assert "api_key" not in str(data)
+    assert "answers" not in str(data)
+    assert "original_result" not in str(data)
+    assert "revised_result" not in str(data)
+    assert "final_result" not in str(data)
+    assert "stack_trace" not in str(data)
+    assert "request_body" not in str(data)
+
+
+def test_admin_can_list_audit_logs_with_pagination_and_filters(
+    admin_audit_log_context,
+) -> None:
+    db = admin_audit_log_context["db"]
+    admin = admin_audit_log_context["admin"]
+    approved_log = admin_audit_log_context["approved_log"]
+    request_id = f"test-view-audit-list-{uuid.uuid4()}"
+
+    response = client.get(
+        "/api/admin/audit-logs",
+        headers={**admin_audit_log_context["admin_headers"], "x-request-id": request_id},
+        params={
+            "skip": 0,
+            "limit": 1,
+            "action": AuditLogAction.ADMIN_APPROVED_REPORT_REVISION.value,
+            "target_type": AuditTargetType.REPORT_REVISION.value,
+            "target_id": str(approved_log.target_id),
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 1
+    assert data[0]["id"] == str(approved_log.id)
+    assert data[0]["action"] == AuditLogAction.ADMIN_APPROVED_REPORT_REVISION.value
+    assert data[0]["target_type"] == AuditTargetType.REPORT_REVISION.value
+    assert data[0]["metadata"] == approved_log.event_metadata
+    assert_audit_log_response_is_safe(data[0])
+
+    view_log = (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.action == AuditLogAction.ADMIN_VIEWED_AUDIT_LOG.value,
+            AuditLog.request_id == request_id,
+        )
+        .first()
+    )
+    assert view_log is not None
+    assert view_log.actor_user_id == admin.id
+    assert view_log.actor_role == AuditActorRole.ADMIN.value
+    assert view_log.target_type == AuditTargetType.SYSTEM.value
+    assert view_log.target_id is None
+    assert view_log.target_user_id is None
+    assert view_log.event_metadata == {
+        "endpoint": "list_audit_logs",
+        "success": True,
+        "count": 1,
+    }
+    assert_audit_log_response_is_safe({"metadata": view_log.event_metadata})
+
+
+def test_admin_can_filter_audit_logs_by_actor_and_target_user(
+    admin_audit_log_context,
+) -> None:
+    user = admin_audit_log_context["user"]
+
+    response = client.get(
+        "/api/admin/audit-logs",
+        headers=admin_audit_log_context["admin_headers"],
+        params={
+            "actor_user_id": str(user.id),
+            "target_user_id": str(user.id),
+            "action": AuditLogAction.USER_VIEWED_FINAL_RESULT.value,
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 1
+    assert data[0]["actor_user_id"] == str(user.id)
+    assert data[0]["target_user_id"] == str(user.id)
+
+
+def test_admin_can_get_audit_log_detail(admin_audit_log_context) -> None:
+    db = admin_audit_log_context["db"]
+    admin = admin_audit_log_context["admin"]
+    approved_log = admin_audit_log_context["approved_log"]
+    request_id = f"test-view-audit-detail-{uuid.uuid4()}"
+
+    response = client.get(
+        f"/api/admin/audit-logs/{approved_log.id}",
+        headers={**admin_audit_log_context["admin_headers"], "x-request-id": request_id},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["id"] == str(approved_log.id)
+    assert data["actor_user_id"] == str(approved_log.actor_user_id)
+    assert data["target_user_id"] == str(approved_log.target_user_id)
+    assert data["request_id"] == "req-admin-approval"
+    assert data["ip_address"] == "127.0.0.1"
+    assert data["user_agent"] == "pytest"
+    assert data["metadata"] == approved_log.event_metadata
+    assert_audit_log_response_is_safe(data)
+
+    view_log = (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.action == AuditLogAction.ADMIN_VIEWED_AUDIT_LOG.value,
+            AuditLog.request_id == request_id,
+        )
+        .first()
+    )
+    assert view_log is not None
+    assert view_log.actor_user_id == admin.id
+    assert view_log.actor_role == AuditActorRole.ADMIN.value
+    assert view_log.target_type == AuditTargetType.SYSTEM.value
+    assert view_log.target_id == approved_log.id
+    assert view_log.target_user_id is None
+    assert view_log.event_metadata == {"endpoint": "get_audit_log", "success": True}
+    assert_audit_log_response_is_safe({"metadata": view_log.event_metadata})
+
+
+def test_missing_audit_log_detail_returns_404(admin_audit_log_context) -> None:
+    response = client.get(
+        f"/api/admin/audit-logs/{uuid.uuid4()}",
+        headers=admin_audit_log_context["admin_headers"],
+    )
+
+    assert response.status_code == 404
+
+
+def test_invalid_audit_log_filters_return_400(admin_audit_log_context) -> None:
+    invalid_action = client.get(
+        "/api/admin/audit-logs",
+        headers=admin_audit_log_context["admin_headers"],
+        params={"action": "INVALID_ACTION"},
+    )
+    invalid_target_type = client.get(
+        "/api/admin/audit-logs",
+        headers=admin_audit_log_context["admin_headers"],
+        params={"target_type": "INVALID_TARGET"},
+    )
+
+    assert invalid_action.status_code == 400
+    assert invalid_target_type.status_code == 400
+
+
+def test_normal_user_cannot_access_admin_audit_logs(admin_audit_log_context) -> None:
+    approved_log = admin_audit_log_context["approved_log"]
+
+    list_response = client.get(
+        "/api/admin/audit-logs",
+        headers=admin_audit_log_context["user_headers"],
+    )
+    detail_response = client.get(
+        f"/api/admin/audit-logs/{approved_log.id}",
+        headers=admin_audit_log_context["user_headers"],
+    )
+
+    assert list_response.status_code == 403
+    assert detail_response.status_code == 403

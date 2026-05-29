@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-import re
 from typing import Any
 from uuid import UUID
 
@@ -199,6 +198,16 @@ class AIReportService:
     def _safe_error_message(error_message: str) -> str:
         cleaned = " ".join(str(error_message or "").split())
         if not cleaned:
-            return "AI report generation failed."
-        redacted = re.sub(r"sk-[A-Za-z0-9_-]+", "[redacted-api-key]", cleaned)
-        return redacted[:500]
+            return "AI generation provider failed."
+
+        lowered = cleaned.lower()
+        if "timeout" in lowered or "timed out" in lowered:
+            return "AI generation provider timed out."
+        if (
+            "invalid output" in lowered
+            or "invalid structured output" in lowered
+            or "validation error" in lowered
+            or "field required" in lowered
+        ):
+            return "AI generation provider returned invalid output."
+        return "AI generation provider failed."

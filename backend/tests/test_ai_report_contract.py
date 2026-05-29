@@ -84,11 +84,15 @@ def test_token_usage_is_optional_and_json_friendly() -> None:
     assert usage.model_dump(mode="json", exclude_none=True) == {"total_tokens": 5}
 
 
-def test_error_sanitization_redacts_secret_like_values() -> None:
-    message = AIReportService._safe_error_message("provider failed with key sk-test-secret")
+def test_error_sanitization_hides_raw_secret_like_values() -> None:
+    message = AIReportService._safe_error_message(
+        "provider failed with key sk-test-secret and raw prompt"
+    )
 
     assert "sk-" not in message
-    assert "[redacted-api-key]" in message
+    assert "sk-test-secret" not in message
+    assert "raw prompt" not in message
+    assert message == "AI generation provider failed."
 
 
 def test_timeout_and_retry_policy_are_explicit_defaults() -> None:

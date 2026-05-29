@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from app.core.security import create_access_token
 from app.db.session import SessionLocal
 from app.main import app
+from app.models.audit_log import AuditLog, AuditLogAction, AuditTargetType
 from app.models.survey import Survey, SurveyQuestion, SurveyQuestionType, SurveyResponse
 from app.models.user import User, UserRole
 from app.services.auth_service import AuthService
@@ -109,11 +110,17 @@ def survey_response_context():
 
         yield {
             "survey_id": str(survey.id),
+            "user_a_id": str(user_a.id),
+            "user_b_id": str(user_b.id),
             "user_a_headers": {"Authorization": f"Bearer {create_access_token(user_a.id)}"},
             "user_b_headers": {"Authorization": f"Bearer {create_access_token(user_b.id)}"},
         }
     finally:
         db.rollback()
+        db.query(AuditLog).filter(
+            AuditLog.actor_user_id.in_([user_a.id, user_b.id])
+            | AuditLog.target_user_id.in_([user_a.id, user_b.id])
+        ).delete(synchronize_session=False)
         db.query(SurveyResponse).filter(SurveyResponse.survey_id == survey.id).delete()
         db.query(SurveyQuestion).filter(SurveyQuestion.survey_id == survey.id).delete()
         db.query(Survey).filter(Survey.id == survey.id).delete()
@@ -178,6 +185,33 @@ def test_user_can_submit_and_read_own_survey_response(survey_response_context) -
     assert single["answers"] == valid_answers()
     assert "ai_report" not in single
     assert "care_plan" not in single
+
+    db = SessionLocal()
+    try:
+        audit_log = (
+            db.query(AuditLog)
+            .filter(
+                AuditLog.action == AuditLogAction.SURVEY_RESPONSE_SUBMITTED.value,
+                AuditLog.target_id == uuid.UUID(submitted["id"]),
+            )
+            .first()
+        )
+        assert audit_log is not None
+        assert str(audit_log.actor_user_id) == survey_response_context["user_a_id"]
+        assert audit_log.actor_role == "USER"
+        assert audit_log.target_type == AuditTargetType.SURVEY_RESPONSE.value
+        assert str(audit_log.target_user_id) == survey_response_context["user_a_id"]
+        assert audit_log.event_metadata == {
+            "endpoint": "submit_survey_response",
+            "success": True,
+            "survey_response_id": submitted["id"],
+            "count": len(valid_answers()),
+        }
+        assert "General care support" not in str(audit_log.event_metadata)
+        assert "No urgent issue" not in str(audit_log.event_metadata)
+        assert "answers" not in str(audit_log.event_metadata)
+    finally:
+        db.close()
 
 
 def test_user_cannot_access_another_users_survey_response(survey_response_context) -> None:

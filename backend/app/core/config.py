@@ -29,6 +29,14 @@ class Settings(BaseSettings):
     AI_PROVIDER_TIMEOUT_SECONDS: int = 30
     OPENAI_API_KEY: str = ""
 
+    EMAIL_PROVIDER: str = "placeholder"
+    EMAIL_FROM_ADDRESS: str = "replace-with-local-sender@example.com"
+    EMAIL_PROVIDER_TIMEOUT_SECONDS: int = 30
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+
     environment: str = "prod"
     allowed_origins: str = ""
 

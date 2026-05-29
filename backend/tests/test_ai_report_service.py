@@ -219,9 +219,9 @@ def test_generate_report_with_provider_stores_safe_failure(ai_report_context) ->
     assert failed.original_result is None
     assert failed.token_usage is None
     assert failed.generated_at is None
-    assert failed.error_message is not None
+    assert failed.error_message == "AI generation provider failed."
     assert "sk-" not in failed.error_message
-    assert "[redacted-api-key]" in failed.error_message
+    assert "sk-test-secret-value" not in failed.error_message
 
 
 def test_generate_report_with_provider_stores_failed_for_invalid_output(
@@ -243,8 +243,7 @@ def test_generate_report_with_provider_stores_failed_for_invalid_output(
     assert failed.generation_status == AIReportGenerationStatus.FAILED.value
     assert failed.original_result is None
     assert failed.generated_at is None
-    assert failed.error_message is not None
-    assert len(failed.error_message) <= 500
+    assert failed.error_message == "AI generation provider returned invalid output."
 
 
 @pytest.mark.parametrize(
@@ -284,16 +283,38 @@ def test_generate_report_with_provider_rejects_missing_report(ai_report_context)
         )
 
 
-def test_failed_result_stores_safe_short_error(ai_report_context) -> None:
+@pytest.mark.parametrize(
+    ("raw_error", "expected_safe_error"),
+    [
+        (
+            " provider failed with key sk-secret-value and raw response body " * 20,
+            "AI generation provider failed.",
+        ),
+        (
+            "Request timed out while sending prompt with key sk-secret-value",
+            "AI generation provider timed out.",
+        ),
+        (
+            "Invalid structured output: raw provider response contained malformed JSON",
+            "AI generation provider returned invalid output.",
+        ),
+    ],
+)
+def test_failed_result_stores_conservative_safe_error(
+    ai_report_context,
+    raw_error: str,
+    expected_safe_error: str,
+) -> None:
     db, _, survey_response = ai_report_context
     report = AIReportService.create_pending_report_from_response(db, survey_response.id)
 
-    AIReportService.store_failed_result(report, " provider failed with key sk-secret-value " * 50)
+    AIReportService.store_failed_result(report, raw_error)
 
     assert report.generation_status == AIReportGenerationStatus.FAILED.value
-    assert report.error_message is not None
-    assert len(report.error_message) <= 500
+    assert report.error_message == expected_safe_error
     assert "sk-" not in report.error_message
+    assert "raw provider response" not in report.error_message
+    assert "prompt" not in report.error_message
 
 
 def test_placeholder_provider_does_not_call_ai() -> None:

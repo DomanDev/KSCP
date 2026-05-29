@@ -1,10 +1,11 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_admin
 from app.models.ai_report import AIReportGenerationStatus
+from app.models.audit_log import AuditActorRole, AuditLogAction, AuditTargetType
 from app.models.user import User
 from app.schemas.ai_report import AIReportAdminDetail, AIReportAdminRead, AIReportAdminSummary
 from app.services.ai_provider import AIProvider
@@ -13,6 +14,7 @@ from app.services.ai_provider_factory import (
     get_configured_ai_provider,
 )
 from app.services.ai_report_service import AIReportService
+from app.services.audit_service import AuditService
 
 router = APIRouter()
 
@@ -55,8 +57,9 @@ def list_ai_reports(
 )
 def create_pending_ai_report_from_response(
     response_id: UUID,
+    request: Request,
     db: Session = Depends(get_db),
-    _current_admin: User = Depends(require_admin),
+    current_admin: User = Depends(require_admin),
 ) -> AIReportAdminRead:
     duplicate_report = AIReportService.get_duplicate_blocking_report(db, response_id)
     if duplicate_report is not None:
@@ -75,14 +78,31 @@ def create_pending_ai_report_from_response(
 
     db.commit()
     db.refresh(report)
+    AuditService.create_audit_log(
+        db,
+        actor_user_id=current_admin.id,
+        actor_role=AuditActorRole.ADMIN,
+        action=AuditLogAction.ADMIN_CREATED_AI_REPORT,
+        target_type=AuditTargetType.AI_REPORT,
+        target_id=report.id,
+        target_user_id=report.user_id,
+        metadata={
+            "endpoint": "create_ai_report_from_response",
+            "success": True,
+            "ai_report_id": report.id,
+            "survey_response_id": report.survey_response_id,
+        },
+        request=request,
+    )
     return AIReportAdminRead.model_validate(report)
 
 
 @router.post("/{report_id}/generate", response_model=AIReportAdminDetail)
 def generate_ai_report(
     report_id: UUID,
+    request: Request,
     db: Session = Depends(get_db),
-    _current_admin: User = Depends(require_admin),
+    current_admin: User = Depends(require_admin),
     provider: AIProvider = Depends(get_ai_provider),
 ) -> AIReportAdminDetail:
     report = AIReportService.get_report_by_id(db, report_id)
@@ -97,17 +117,39 @@ def generate_ai_report(
             detail="Only PENDING AI reports can be generated.",
         )
 
+    status_before = report.generation_status
     report = AIReportService.generate_report_with_provider(db, report_id, provider)
     db.commit()
     db.refresh(report)
+    metadata = {
+        "endpoint": "trigger_ai_generation",
+        "success": report.generation_status == AIReportGenerationStatus.GENERATED.value,
+        "status_before": status_before,
+        "status_after": report.generation_status,
+        "ai_report_id": report.id,
+    }
+    if report.generation_status == AIReportGenerationStatus.FAILED.value:
+        metadata["safe_failure_category"] = "ai_generation_failed"
+    AuditService.create_audit_log(
+        db,
+        actor_user_id=current_admin.id,
+        actor_role=AuditActorRole.ADMIN,
+        action=AuditLogAction.ADMIN_TRIGGERED_AI_GENERATION,
+        target_type=AuditTargetType.AI_REPORT,
+        target_id=report.id,
+        target_user_id=report.user_id,
+        metadata=metadata,
+        request=request,
+    )
     return AIReportAdminDetail.model_validate(report)
 
 
 @router.get("/{report_id}", response_model=AIReportAdminDetail)
 def get_ai_report_detail(
     report_id: UUID,
+    request: Request,
     db: Session = Depends(get_db),
-    _current_admin: User = Depends(require_admin),
+    current_admin: User = Depends(require_admin),
 ) -> AIReportAdminDetail:
     report = AIReportService.get_report_by_id(db, report_id)
     if report is None:
@@ -115,4 +157,20 @@ def get_ai_report_detail(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="AI report not found.",
         )
+    AuditService.create_audit_log(
+        db,
+        actor_user_id=current_admin.id,
+        actor_role=AuditActorRole.ADMIN,
+        action=AuditLogAction.ADMIN_VIEWED_AI_REPORT,
+        target_type=AuditTargetType.AI_REPORT,
+        target_id=report.id,
+        target_user_id=report.user_id,
+        metadata={
+            "endpoint": "get_admin_ai_report",
+            "success": True,
+            "ai_report_id": report.id,
+            "survey_response_id": report.survey_response_id,
+        },
+        request=request,
+    )
     return AIReportAdminDetail.model_validate(report)

@@ -8,6 +8,7 @@ from app.core.security import create_access_token
 from app.db.session import SessionLocal
 from app.main import app
 from app.models.ai_report import AIReport, AIReportGenerationStatus
+from app.models.audit_log import AuditLog, AuditLogAction, AuditTargetType
 from app.models.survey import (
     Survey,
     SurveyQuestion,
@@ -114,6 +115,10 @@ def admin_ai_report_context():
         }
     finally:
         db.rollback()
+        db.query(AuditLog).filter(
+            AuditLog.actor_user_id.in_([user.id, admin.id])
+            | AuditLog.target_user_id.in_([user.id, admin.id])
+        ).delete(synchronize_session=False)
         db.query(AIReport).filter(AIReport.survey_response_id == survey_response.id).delete()
         db.query(SurveyResponse).filter(SurveyResponse.id == survey_response.id).delete()
         db.query(SurveyQuestion).filter(SurveyQuestion.survey_id == survey.id).delete()
@@ -126,7 +131,9 @@ def admin_ai_report_context():
 
 
 def test_admin_can_create_pending_ai_report(admin_ai_report_context) -> None:
+    db = admin_ai_report_context["db"]
     survey_response = admin_ai_report_context["survey_response"]
+    admin = admin_ai_report_context["admin"]
 
     response = client.post(
         f"/api/admin/ai-reports/from-response/{survey_response.id}",
@@ -143,6 +150,29 @@ def test_admin_can_create_pending_ai_report(admin_ai_report_context) -> None:
     assert "original_result" not in data
     assert "token_usage" not in data
     assert "error_message" not in data
+
+    audit_log = (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.action == AuditLogAction.ADMIN_CREATED_AI_REPORT.value,
+            AuditLog.target_id == uuid.UUID(data["id"]),
+        )
+        .first()
+    )
+    assert audit_log is not None
+    assert audit_log.actor_user_id == admin.id
+    assert audit_log.actor_role == "ADMIN"
+    assert audit_log.target_type == AuditTargetType.AI_REPORT.value
+    assert audit_log.target_user_id == survey_response.user_id
+    assert audit_log.event_metadata == {
+        "endpoint": "create_ai_report_from_response",
+        "success": True,
+        "ai_report_id": data["id"],
+        "survey_response_id": str(survey_response.id),
+    }
+    assert "Sensitive answer" not in str(audit_log.event_metadata)
+    assert "prompt_input_summary" not in str(audit_log.event_metadata)
+    assert "original_result" not in str(audit_log.event_metadata)
 
 
 def test_normal_user_cannot_create_pending_ai_report(admin_ai_report_context) -> None:
@@ -194,6 +224,7 @@ def test_admin_can_list_ai_reports_without_sensitive_detail(admin_ai_report_cont
 def test_admin_can_get_ai_report_detail(admin_ai_report_context) -> None:
     db = admin_ai_report_context["db"]
     survey_response = admin_ai_report_context["survey_response"]
+    admin = admin_ai_report_context["admin"]
     report = AIReport(
         survey_response_id=survey_response.id,
         user_id=survey_response.user_id,
@@ -220,6 +251,30 @@ def test_admin_can_get_ai_report_detail(admin_ai_report_context) -> None:
     assert data["original_result"] == {"summary": "Internal generated result."}
     assert data["token_usage"] == {"total_tokens": 42}
     assert "Sensitive answer" not in str(data)
+
+    audit_log = (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.action == AuditLogAction.ADMIN_VIEWED_AI_REPORT.value,
+            AuditLog.target_id == report.id,
+        )
+        .first()
+    )
+    assert audit_log is not None
+    assert audit_log.actor_user_id == admin.id
+    assert audit_log.actor_role == "ADMIN"
+    assert audit_log.target_type == AuditTargetType.AI_REPORT.value
+    assert audit_log.target_user_id == survey_response.user_id
+    assert audit_log.event_metadata == {
+        "endpoint": "get_admin_ai_report",
+        "success": True,
+        "ai_report_id": str(report.id),
+        "survey_response_id": str(survey_response.id),
+    }
+    assert "Internal generated result" not in str(audit_log.event_metadata)
+    assert "prompt_input_summary" not in str(audit_log.event_metadata)
+    assert "token_usage" not in str(audit_log.event_metadata)
+    assert "error_message" not in str(audit_log.event_metadata)
 
 
 def test_normal_user_cannot_read_ai_reports(admin_ai_report_context) -> None:
@@ -322,11 +377,13 @@ def test_admin_generate_with_placeholder_marks_report_failed(admin_ai_report_con
     assert data["provider"] == "placeholder"
     assert data["original_result"] is None
     assert data["generated_at"] is None
-    assert data["error_message"] == "AI generation provider is not implemented yet."
+    assert data["error_message"] == "AI generation provider failed."
 
 
 def test_admin_generate_with_fake_success_provider(admin_ai_report_context) -> None:
+    db = admin_ai_report_context["db"]
     survey_response = admin_ai_report_context["survey_response"]
+    admin = admin_ai_report_context["admin"]
     create_response = client.post(
         f"/api/admin/ai-reports/from-response/{survey_response.id}",
         headers=admin_ai_report_context["admin_headers"],
@@ -361,9 +418,36 @@ def test_admin_generate_with_fake_success_provider(admin_ai_report_context) -> N
     assert data["error_message"] is None
     assert "Sensitive answer" not in str(data)
 
+    audit_log = (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.action == AuditLogAction.ADMIN_TRIGGERED_AI_GENERATION.value,
+            AuditLog.target_id == uuid.UUID(report_id),
+        )
+        .order_by(AuditLog.created_at.desc())
+        .first()
+    )
+    assert audit_log is not None
+    assert audit_log.actor_user_id == admin.id
+    assert audit_log.actor_role == "ADMIN"
+    assert audit_log.target_type == AuditTargetType.AI_REPORT.value
+    assert audit_log.target_user_id == survey_response.user_id
+    assert audit_log.event_metadata == {
+        "endpoint": "trigger_ai_generation",
+        "success": True,
+        "status_before": AIReportGenerationStatus.PENDING.value,
+        "status_after": AIReportGenerationStatus.GENERATED.value,
+        "ai_report_id": report_id,
+    }
+    assert "Admin-triggered fake result" not in str(audit_log.event_metadata)
+    assert "token_usage" not in str(audit_log.event_metadata)
+    assert "prompt" not in str(audit_log.event_metadata)
+
 
 def test_admin_generate_with_fake_failure_provider(admin_ai_report_context) -> None:
+    db = admin_ai_report_context["db"]
     survey_response = admin_ai_report_context["survey_response"]
+    admin = admin_ai_report_context["admin"]
     create_response = client.post(
         f"/api/admin/ai-reports/from-response/{survey_response.id}",
         headers=admin_ai_report_context["admin_headers"],
@@ -388,7 +472,33 @@ def test_admin_generate_with_fake_failure_provider(admin_ai_report_context) -> N
     assert data["token_usage"] is None
     assert data["generated_at"] is None
     assert "sk-" not in data["error_message"]
-    assert "[redacted-api-key]" in data["error_message"]
+    assert data["error_message"] == "AI generation provider failed."
+
+    audit_log = (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.action == AuditLogAction.ADMIN_TRIGGERED_AI_GENERATION.value,
+            AuditLog.target_id == uuid.UUID(report_id),
+        )
+        .order_by(AuditLog.created_at.desc())
+        .first()
+    )
+    assert audit_log is not None
+    assert audit_log.actor_user_id == admin.id
+    assert audit_log.actor_role == "ADMIN"
+    assert audit_log.target_type == AuditTargetType.AI_REPORT.value
+    assert audit_log.target_user_id == survey_response.user_id
+    assert audit_log.event_metadata == {
+        "endpoint": "trigger_ai_generation",
+        "success": False,
+        "status_before": AIReportGenerationStatus.PENDING.value,
+        "status_after": AIReportGenerationStatus.FAILED.value,
+        "safe_failure_category": "ai_generation_failed",
+        "ai_report_id": report_id,
+    }
+    assert "sk-" not in str(audit_log.event_metadata)
+    assert "provider failure" not in str(audit_log.event_metadata)
+    assert "token_usage" not in str(audit_log.event_metadata)
 
 
 def test_normal_user_cannot_generate_ai_report(admin_ai_report_context) -> None:

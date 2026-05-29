@@ -6,7 +6,17 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
-from app.api.endpoints import admin_ai_reports, auth, survey_responses, surveys, users
+from app.api.endpoints import (
+    admin_ai_reports,
+    admin_audit_logs,
+    admin_notifications,
+    admin_report_revisions,
+    auth,
+    results,
+    survey_responses,
+    surveys,
+    users,
+)
 from app.core.rate_limit import limiter
 
 ENV = os.getenv("ENVIRONMENT", "prod")
@@ -48,6 +58,22 @@ app.include_router(
     prefix="/api/admin/ai-reports",
     tags=["Admin AI Reports"],
 )
+app.include_router(
+    admin_report_revisions.router,
+    prefix="/api/admin",
+    tags=["Admin Report Revisions"],
+)
+app.include_router(
+    admin_audit_logs.router,
+    prefix="/api/admin/audit-logs",
+    tags=["Admin Audit Logs"],
+)
+app.include_router(
+    admin_notifications.router,
+    prefix="/api/admin/notifications",
+    tags=["Admin Notifications"],
+)
+app.include_router(results.router, prefix="/api/results", tags=["Results"])
 
 
 @app.get("/", tags=["Health Check"])

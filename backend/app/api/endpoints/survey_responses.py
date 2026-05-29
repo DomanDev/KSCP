@@ -1,15 +1,17 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_active_user
+from app.models.audit_log import AuditActorRole, AuditLogAction, AuditTargetType
 from app.models.user import User
 from app.schemas.survey import (
     SurveyResponseCreate,
     SurveyResponseRead,
     SurveyResponseSummary,
 )
+from app.services.audit_service import AuditService
 from app.services.survey_service import SurveyService
 
 router = APIRouter()
@@ -18,6 +20,7 @@ router = APIRouter()
 @router.post("", response_model=SurveyResponseRead, status_code=status.HTTP_201_CREATED)
 def submit_survey_response(
     response_in: SurveyResponseCreate,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_active_user),
 ) -> SurveyResponseRead:
@@ -39,6 +42,22 @@ def submit_survey_response(
     response = SurveyService.create_response(db, current_user, response_in)
     db.commit()
     db.refresh(response)
+    AuditService.create_audit_log(
+        db,
+        actor_user_id=current_user.id,
+        actor_role=AuditActorRole.USER,
+        action=AuditLogAction.SURVEY_RESPONSE_SUBMITTED,
+        target_type=AuditTargetType.SURVEY_RESPONSE,
+        target_id=response.id,
+        target_user_id=current_user.id,
+        metadata={
+            "endpoint": "submit_survey_response",
+            "success": True,
+            "survey_response_id": response.id,
+            "count": len(response_in.answers),
+        },
+        request=request,
+    )
     return SurveyResponseRead.model_validate(response)
 
 

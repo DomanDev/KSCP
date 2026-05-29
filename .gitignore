@@ -1,0 +1,51 @@
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+backend/alembic/versions/__pycache__/
+
+# Virtual environments
+.venv/
+venv/
+env/
+project/
+
+# Local environment and secrets
+.env
+.env.*
+*.env
+!.env.example
+!**/.env.example
+
+# Build and packaging artifacts
+build/
+dist/
+*.egg-info/
+
+# Local database/runtime files
+*.db
+*.sqlite
+*.sqlite3
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Test coverage
+.coverage
+htmlcov/
+coverage/
+
+# Editor / OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

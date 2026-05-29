@@ -23,8 +23,11 @@ class Settings(BaseSettings):
     # ENVIRONMENT [2026-04-14]: Pydantic V2 방식. 실행 위치에 상관없이 최상단 .env 파일을 읽도록 강제함.
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
-    # 타입 힌트(str)를 지정하면, .env에 이 값이 없을 경우 Uvicorn 서버가 시작조차 되지 않고 즉시 에러를 뱉어내도록 설정.
-    OPENAI_API_KEY: str
+    AI_PROVIDER: str = "placeholder"
+    AI_MODEL_NAME: str = "replace-with-provider-model"
+    AI_PROMPT_VERSION: str = "care_report_v1"
+    AI_PROVIDER_TIMEOUT_SECONDS: int = 30
+    OPENAI_API_KEY: str = ""
 
     environment: str = "prod"
     allowed_origins: str = ""

@@ -1,3 +1,4 @@
+from app.models.ai_report import AIReport, AIReportGenerationStatus
 from app.models.user import User, UserRole
 from app.models.survey import (
     Survey,
@@ -8,6 +9,8 @@ from app.models.survey import (
 )
 
 __all__ = [
+    "AIReport",
+    "AIReportGenerationStatus",
     "Survey",
     "SurveyQuestion",
     "SurveyQuestionType",

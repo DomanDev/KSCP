@@ -1,0 +1,445 @@
+import uuid
+from datetime import datetime, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.core.security import create_access_token
+from app.db.session import SessionLocal
+from app.main import app
+from app.models.ai_report import AIReport, AIReportGenerationStatus
+from app.models.survey import (
+    Survey,
+    SurveyQuestion,
+    SurveyQuestionType,
+    SurveyResponse,
+    SurveyResponseStatus,
+)
+from app.models.user import User, UserRole
+from app.api.endpoints.admin_ai_reports import get_ai_provider
+from app.services.ai_provider import AIProviderResponse
+from app.services.auth_service import AuthService
+
+client = TestClient(app)
+
+
+class SuccessfulAdminFakeProvider:
+    provider_name = "admin-fake-provider"
+    model_name = "admin-fake-model-v1"
+
+    def generate_report(self, prompt_input: dict) -> AIProviderResponse:
+        assert prompt_input["answer_keys"] == ["care_needed_reason"]
+        assert "Sensitive answer" not in str(prompt_input)
+        return AIProviderResponse(
+            result={
+                "format": "structured_care_report_v1",
+                "summary": "Admin-triggered fake result.",
+                "risk_level": "low",
+                "care_needs": {"mobility": "needs_support"},
+                "recommendations": ["Review care support options."],
+                "next_steps": ["Admin should review this AI-generated draft."],
+                "disclaimer": "This AI-generated result requires admin review before user access.",
+            },
+            token_usage={"total_tokens": 21},
+        )
+
+
+class FailingAdminFakeProvider:
+    provider_name = "admin-fake-provider"
+    model_name = "admin-fake-model-v1"
+
+    def generate_report(self, prompt_input: dict) -> AIProviderResponse:
+        raise RuntimeError("fake provider failure with key sk-admin-test-secret")
+
+
+@pytest.fixture()
+def admin_ai_report_context():
+    db = SessionLocal()
+    user_email = f"ai-report-user-{uuid.uuid4()}@example.com"
+    admin_email = f"ai-report-admin-{uuid.uuid4()}@example.com"
+
+    user = User(
+        email=user_email,
+        password_hash=AuthService.hash_password("test-password-123"),
+        role=UserRole.USER.value,
+    )
+    admin = User(
+        email=admin_email,
+        password_hash=AuthService.hash_password("test-password-123"),
+        role=UserRole.ADMIN.value,
+    )
+    survey = Survey(
+        title=f"Admin AI Report Test {uuid.uuid4()}",
+        description="Test survey without patient data.",
+        version=1,
+        is_active=True,
+    )
+
+    try:
+        db.add_all([user, admin, survey])
+        db.flush()
+
+        question = SurveyQuestion(
+            survey_id=survey.id,
+            question_key="care_needed_reason",
+            question_text="Care reason",
+            question_type=SurveyQuestionType.TEXTAREA.value,
+            is_required=True,
+            display_order=1,
+        )
+        db.add(question)
+        db.flush()
+
+        survey_response = SurveyResponse(
+            user_id=user.id,
+            survey_id=survey.id,
+            answers={"care_needed_reason": "Sensitive answer must stay out of response."},
+            status=SurveyResponseStatus.SUBMITTED.value,
+            submitted_at=datetime.now(timezone.utc),
+        )
+        db.add(survey_response)
+        db.commit()
+        db.refresh(user)
+        db.refresh(admin)
+        db.refresh(survey_response)
+
+        yield {
+            "db": db,
+            "user": user,
+            "admin": admin,
+            "survey": survey,
+            "survey_response": survey_response,
+            "user_headers": {"Authorization": f"Bearer {create_access_token(user.id)}"},
+            "admin_headers": {"Authorization": f"Bearer {create_access_token(admin.id)}"},
+        }
+    finally:
+        db.rollback()
+        db.query(AIReport).filter(AIReport.survey_response_id == survey_response.id).delete()
+        db.query(SurveyResponse).filter(SurveyResponse.id == survey_response.id).delete()
+        db.query(SurveyQuestion).filter(SurveyQuestion.survey_id == survey.id).delete()
+        db.query(Survey).filter(Survey.id == survey.id).delete()
+        db.query(User).filter(User.email.in_([user_email, admin_email])).delete(
+            synchronize_session=False
+        )
+        db.commit()
+        db.close()
+
+
+def test_admin_can_create_pending_ai_report(admin_ai_report_context) -> None:
+    survey_response = admin_ai_report_context["survey_response"]
+
+    response = client.post(
+        f"/api/admin/ai-reports/from-response/{survey_response.id}",
+        headers=admin_ai_report_context["admin_headers"],
+    )
+
+    assert response.status_code == 201
+    data = response.json()
+    assert data["survey_response_id"] == str(survey_response.id)
+    assert data["user_id"] == str(survey_response.user_id)
+    assert data["generation_status"] == AIReportGenerationStatus.PENDING.value
+    assert data["prompt_input_summary"]["answer_keys"] == ["care_needed_reason"]
+    assert "Sensitive answer" not in str(data["prompt_input_summary"])
+    assert "original_result" not in data
+    assert "token_usage" not in data
+    assert "error_message" not in data
+
+
+def test_normal_user_cannot_create_pending_ai_report(admin_ai_report_context) -> None:
+    survey_response = admin_ai_report_context["survey_response"]
+
+    response = client.post(
+        f"/api/admin/ai-reports/from-response/{survey_response.id}",
+        headers=admin_ai_report_context["user_headers"],
+    )
+
+    assert response.status_code == 403
+
+
+def test_admin_can_list_ai_reports_without_sensitive_detail(admin_ai_report_context) -> None:
+    db = admin_ai_report_context["db"]
+    survey_response = admin_ai_report_context["survey_response"]
+    report = AIReport(
+        survey_response_id=survey_response.id,
+        user_id=survey_response.user_id,
+        provider="openai",
+        prompt_version="care_report_v1",
+        prompt_input_summary={"answer_keys": ["care_needed_reason"]},
+        original_result={"summary": "Internal generated result."},
+        token_usage={"total_tokens": 42},
+        generation_status=AIReportGenerationStatus.GENERATED.value,
+        generated_at=datetime.now(timezone.utc),
+    )
+    db.add(report)
+    db.commit()
+
+    response = client.get(
+        "/api/admin/ai-reports",
+        headers=admin_ai_report_context["admin_headers"],
+        params={"generation_status": AIReportGenerationStatus.GENERATED.value},
+    )
+
+    assert response.status_code == 200
+    reports = response.json()
+    listed = [item for item in reports if item["id"] == str(report.id)]
+    assert len(listed) == 1
+    assert listed[0]["generation_status"] == AIReportGenerationStatus.GENERATED.value
+    assert listed[0]["generated_at"] is not None
+    assert "prompt_input_summary" not in listed[0]
+    assert "original_result" not in listed[0]
+    assert "token_usage" not in listed[0]
+    assert "error_message" not in listed[0]
+
+
+def test_admin_can_get_ai_report_detail(admin_ai_report_context) -> None:
+    db = admin_ai_report_context["db"]
+    survey_response = admin_ai_report_context["survey_response"]
+    report = AIReport(
+        survey_response_id=survey_response.id,
+        user_id=survey_response.user_id,
+        provider="openai",
+        prompt_version="care_report_v1",
+        prompt_input_summary={"answer_keys": ["care_needed_reason"]},
+        original_result={"summary": "Internal generated result."},
+        token_usage={"total_tokens": 42},
+        generation_status=AIReportGenerationStatus.GENERATED.value,
+        generated_at=datetime.now(timezone.utc),
+    )
+    db.add(report)
+    db.commit()
+
+    response = client.get(
+        f"/api/admin/ai-reports/{report.id}",
+        headers=admin_ai_report_context["admin_headers"],
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["id"] == str(report.id)
+    assert data["prompt_input_summary"] == {"answer_keys": ["care_needed_reason"]}
+    assert data["original_result"] == {"summary": "Internal generated result."}
+    assert data["token_usage"] == {"total_tokens": 42}
+    assert "Sensitive answer" not in str(data)
+
+
+def test_normal_user_cannot_read_ai_reports(admin_ai_report_context) -> None:
+    db = admin_ai_report_context["db"]
+    survey_response = admin_ai_report_context["survey_response"]
+    report = AIReport(
+        survey_response_id=survey_response.id,
+        user_id=survey_response.user_id,
+        provider="openai",
+        prompt_version="care_report_v1",
+        generation_status=AIReportGenerationStatus.PENDING.value,
+    )
+    db.add(report)
+    db.commit()
+
+    list_response = client.get(
+        "/api/admin/ai-reports",
+        headers=admin_ai_report_context["user_headers"],
+    )
+    detail_response = client.get(
+        f"/api/admin/ai-reports/{report.id}",
+        headers=admin_ai_report_context["user_headers"],
+    )
+
+    assert list_response.status_code == 403
+    assert detail_response.status_code == 403
+
+
+def test_missing_ai_report_detail_returns_404(admin_ai_report_context) -> None:
+    response = client.get(
+        f"/api/admin/ai-reports/{uuid.uuid4()}",
+        headers=admin_ai_report_context["admin_headers"],
+    )
+
+    assert response.status_code == 404
+
+
+def test_duplicate_active_ai_report_returns_conflict(admin_ai_report_context) -> None:
+    survey_response = admin_ai_report_context["survey_response"]
+    url = f"/api/admin/ai-reports/from-response/{survey_response.id}"
+
+    first_response = client.post(url, headers=admin_ai_report_context["admin_headers"])
+    second_response = client.post(url, headers=admin_ai_report_context["admin_headers"])
+
+    assert first_response.status_code == 201
+    assert second_response.status_code == 409
+    assert second_response.json()["detail"] == (
+        "An active AI report already exists for this survey response."
+    )
+
+
+def test_missing_survey_response_returns_404(admin_ai_report_context) -> None:
+    response = client.post(
+        f"/api/admin/ai-reports/from-response/{uuid.uuid4()}",
+        headers=admin_ai_report_context["admin_headers"],
+    )
+
+    assert response.status_code == 404
+
+
+def test_failed_report_does_not_block_new_pending_report(admin_ai_report_context) -> None:
+    db = admin_ai_report_context["db"]
+    survey_response = admin_ai_report_context["survey_response"]
+    failed_report = AIReport(
+        survey_response_id=survey_response.id,
+        user_id=survey_response.user_id,
+        provider="openai",
+        prompt_version="care_report_v1",
+        generation_status=AIReportGenerationStatus.FAILED.value,
+        error_message="Safe failure summary.",
+    )
+    db.add(failed_report)
+    db.commit()
+
+    response = client.post(
+        f"/api/admin/ai-reports/from-response/{survey_response.id}",
+        headers=admin_ai_report_context["admin_headers"],
+    )
+
+    assert response.status_code == 201
+    assert response.json()["generation_status"] == AIReportGenerationStatus.PENDING.value
+
+
+def test_admin_generate_with_placeholder_marks_report_failed(admin_ai_report_context) -> None:
+    survey_response = admin_ai_report_context["survey_response"]
+    create_response = client.post(
+        f"/api/admin/ai-reports/from-response/{survey_response.id}",
+        headers=admin_ai_report_context["admin_headers"],
+    )
+    report_id = create_response.json()["id"]
+
+    response = client.post(
+        f"/api/admin/ai-reports/{report_id}/generate",
+        headers=admin_ai_report_context["admin_headers"],
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["generation_status"] == AIReportGenerationStatus.FAILED.value
+    assert data["provider"] == "placeholder"
+    assert data["original_result"] is None
+    assert data["generated_at"] is None
+    assert data["error_message"] == "AI generation provider is not implemented yet."
+
+
+def test_admin_generate_with_fake_success_provider(admin_ai_report_context) -> None:
+    survey_response = admin_ai_report_context["survey_response"]
+    create_response = client.post(
+        f"/api/admin/ai-reports/from-response/{survey_response.id}",
+        headers=admin_ai_report_context["admin_headers"],
+    )
+    report_id = create_response.json()["id"]
+    app.dependency_overrides[get_ai_provider] = lambda: SuccessfulAdminFakeProvider()
+
+    try:
+        response = client.post(
+            f"/api/admin/ai-reports/{report_id}/generate",
+            headers=admin_ai_report_context["admin_headers"],
+        )
+    finally:
+        app.dependency_overrides.pop(get_ai_provider, None)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["generation_status"] == AIReportGenerationStatus.GENERATED.value
+    assert data["provider"] == "admin-fake-provider"
+    assert data["model_name"] == "admin-fake-model-v1"
+    assert data["original_result"] == {
+        "format": "structured_care_report_v1",
+        "summary": "Admin-triggered fake result.",
+        "risk_level": "low",
+        "care_needs": {"mobility": "needs_support"},
+        "recommendations": ["Review care support options."],
+        "next_steps": ["Admin should review this AI-generated draft."],
+        "disclaimer": "This AI-generated result requires admin review before user access.",
+    }
+    assert data["token_usage"] == {"total_tokens": 21}
+    assert data["generated_at"] is not None
+    assert data["error_message"] is None
+    assert "Sensitive answer" not in str(data)
+
+
+def test_admin_generate_with_fake_failure_provider(admin_ai_report_context) -> None:
+    survey_response = admin_ai_report_context["survey_response"]
+    create_response = client.post(
+        f"/api/admin/ai-reports/from-response/{survey_response.id}",
+        headers=admin_ai_report_context["admin_headers"],
+    )
+    report_id = create_response.json()["id"]
+    app.dependency_overrides[get_ai_provider] = lambda: FailingAdminFakeProvider()
+
+    try:
+        response = client.post(
+            f"/api/admin/ai-reports/{report_id}/generate",
+            headers=admin_ai_report_context["admin_headers"],
+        )
+    finally:
+        app.dependency_overrides.pop(get_ai_provider, None)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["generation_status"] == AIReportGenerationStatus.FAILED.value
+    assert data["provider"] == "admin-fake-provider"
+    assert data["model_name"] == "admin-fake-model-v1"
+    assert data["original_result"] is None
+    assert data["token_usage"] is None
+    assert data["generated_at"] is None
+    assert "sk-" not in data["error_message"]
+    assert "[redacted-api-key]" in data["error_message"]
+
+
+def test_normal_user_cannot_generate_ai_report(admin_ai_report_context) -> None:
+    db = admin_ai_report_context["db"]
+    survey_response = admin_ai_report_context["survey_response"]
+    report = AIReport(
+        survey_response_id=survey_response.id,
+        user_id=survey_response.user_id,
+        provider="openai",
+        prompt_version="care_report_v1",
+        generation_status=AIReportGenerationStatus.PENDING.value,
+    )
+    db.add(report)
+    db.commit()
+
+    response = client.post(
+        f"/api/admin/ai-reports/{report.id}/generate",
+        headers=admin_ai_report_context["user_headers"],
+    )
+
+    assert response.status_code == 403
+
+
+def test_generate_missing_ai_report_returns_404(admin_ai_report_context) -> None:
+    response = client.post(
+        f"/api/admin/ai-reports/{uuid.uuid4()}/generate",
+        headers=admin_ai_report_context["admin_headers"],
+    )
+
+    assert response.status_code == 404
+
+
+def test_generate_non_pending_ai_report_returns_conflict(admin_ai_report_context) -> None:
+    db = admin_ai_report_context["db"]
+    survey_response = admin_ai_report_context["survey_response"]
+    report = AIReport(
+        survey_response_id=survey_response.id,
+        user_id=survey_response.user_id,
+        provider="openai",
+        prompt_version="care_report_v1",
+        generation_status=AIReportGenerationStatus.GENERATED.value,
+        original_result={"summary": "Already generated."},
+        generated_at=datetime.now(timezone.utc),
+    )
+    db.add(report)
+    db.commit()
+
+    response = client.post(
+        f"/api/admin/ai-reports/{report.id}/generate",
+        headers=admin_ai_report_context["admin_headers"],
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Only PENDING AI reports can be generated."

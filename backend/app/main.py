@@ -6,7 +6,7 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
-from app.api.endpoints import auth, care_plans, surveys, users
+from app.api.endpoints import auth, survey_responses, surveys, users
 from app.core.rate_limit import limiter
 
 ENV = os.getenv("ENVIRONMENT", "prod")
@@ -38,10 +38,13 @@ app.add_middleware(
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
 app.include_router(users.router, prefix="/api/users", tags=["Users"])
 app.include_router(surveys.router, prefix="/api/surveys", tags=["Surveys"])
-app.include_router(care_plans.router, prefix="/api/care-plans", tags=["Care Plans"])
+app.include_router(
+    survey_responses.router,
+    prefix="/api/survey-responses",
+    tags=["Survey Responses"],
+)
 
 
 @app.get("/", tags=["Health Check"])
 def health_check():
     return {"status": "ok"}
-

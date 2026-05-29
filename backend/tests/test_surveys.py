@@ -1,60 +1,258 @@
-# tests/test_surveys.py
-from fastapi.testclient import TestClient
-from app.main import app
 import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.core.security import create_access_token
+from app.db.session import SessionLocal
+from app.main import app
+from app.models.survey import Survey, SurveyQuestion, SurveyQuestionType, SurveyResponse
+from app.models.user import User, UserRole
+from app.services.auth_service import AuthService
 
 client = TestClient(app)
 
-def test_survey_upsert_and_submit():
-    """
-    [테스트 시나리오]
-    1. 새 유저로 회원가입하여 진짜 DB 레코드와 토큰을 발급받는다.
-    2. 빈 설문지에 데이터를 임시 저장(PATCH)하면 200 OK가 떨어지는가?
-    3. 그 설문을 최종 제출(POST)하면 AI 대기 상태(PENDING)와 200 OK가 떨어지는가?
-    """
-    
-    # 1. 🌟 진짜 유저 생성 (DB 외래키 에러 방지)
-    test_email = f"test_{uuid.uuid4()}@example.com"
-    test_phone = f"010{str(uuid.uuid4().int)[:8]}" # 전화번호 중복 방지
-    
-    signup_response = client.post(
-        "/api/users/start",
-        json={
-            "name": "자동화테스터",
-            "dob": "1990-01-01",
-            "phone": test_phone,
-            "email": test_email,
-            "provider": "local",
-            "password": "testpassword123"
-        }
-    )
-    assert signup_response.status_code == 201, "회원가입 실패"
-    
-    user_data = signup_response.json()
-    real_user_id = user_data["user_id"]
-    token = user_data["access_token"]
-    
-    # 문지기를 통과하기 위한 진짜 신분증(헤더) 장착
-    headers = {"Authorization": f"Bearer {token}"}
 
-    # 2. 임시 저장 (Upsert 로직 검증)
-    patch_response = client.patch(
-        f"/api/surveys/{real_user_id}",
-        headers=headers,
-        json={
-            "section_name": "basic_health",
-            "section_data": {"height": 175, "weight": 70},
-            "expected_version": 0
-        }
-    )
-    assert patch_response.status_code == 200
-    assert patch_response.json()["message"] == "설문 응답이 성공적으로 임시 저장되었습니다."
+@pytest.fixture()
+def survey_response_context():
+    db = SessionLocal()
+    title = f"Test Survey {uuid.uuid4()}"
+    user_a_email = f"survey-a-{uuid.uuid4()}@example.com"
+    user_b_email = f"survey-b-{uuid.uuid4()}@example.com"
 
-    # 3. 최종 제출 및 백그라운드 워커 호출 검증
+    user_a = User(
+        email=user_a_email,
+        password_hash=AuthService.hash_password("test-password-123"),
+        role=UserRole.USER.value,
+    )
+    user_b = User(
+        email=user_b_email,
+        password_hash=AuthService.hash_password("test-password-123"),
+        role=UserRole.USER.value,
+    )
+    survey = Survey(
+        title=title,
+        description="Test survey without patient data.",
+        version=1,
+        is_active=True,
+    )
+
+    try:
+        db.add_all([user_a, user_b, survey])
+        db.flush()
+
+        questions = [
+            SurveyQuestion(
+                survey_id=survey.id,
+                question_key="required_text",
+                question_text="Required text",
+                question_type=SurveyQuestionType.TEXT.value,
+                is_required=True,
+                display_order=1,
+            ),
+            SurveyQuestion(
+                survey_id=survey.id,
+                question_key="score",
+                question_text="Numeric score",
+                question_type=SurveyQuestionType.NUMBER.value,
+                is_required=True,
+                display_order=2,
+            ),
+            SurveyQuestion(
+                survey_id=survey.id,
+                question_key="choice",
+                question_text="Single choice",
+                question_type=SurveyQuestionType.SINGLE_CHOICE.value,
+                options={"choices": ["low", "high"]},
+                is_required=True,
+                display_order=3,
+            ),
+            SurveyQuestion(
+                survey_id=survey.id,
+                question_key="multi",
+                question_text="Multiple choice",
+                question_type=SurveyQuestionType.MULTIPLE_CHOICE.value,
+                options={"choices": ["a", "b", "c"]},
+                is_required=True,
+                display_order=4,
+            ),
+            SurveyQuestion(
+                survey_id=survey.id,
+                question_key="flag",
+                question_text="Boolean flag",
+                question_type=SurveyQuestionType.BOOLEAN.value,
+                is_required=True,
+                display_order=5,
+            ),
+            SurveyQuestion(
+                survey_id=survey.id,
+                question_key="date",
+                question_text="Date string",
+                question_type=SurveyQuestionType.DATE.value,
+                is_required=True,
+                display_order=6,
+            ),
+            SurveyQuestion(
+                survey_id=survey.id,
+                question_key="optional_notes",
+                question_text="Optional notes",
+                question_type=SurveyQuestionType.TEXTAREA.value,
+                is_required=False,
+                display_order=7,
+            ),
+        ]
+        db.add_all(questions)
+        db.commit()
+        db.refresh(user_a)
+        db.refresh(user_b)
+        db.refresh(survey)
+
+        yield {
+            "survey_id": str(survey.id),
+            "user_a_headers": {"Authorization": f"Bearer {create_access_token(user_a.id)}"},
+            "user_b_headers": {"Authorization": f"Bearer {create_access_token(user_b.id)}"},
+        }
+    finally:
+        db.rollback()
+        db.query(SurveyResponse).filter(SurveyResponse.survey_id == survey.id).delete()
+        db.query(SurveyQuestion).filter(SurveyQuestion.survey_id == survey.id).delete()
+        db.query(Survey).filter(Survey.id == survey.id).delete()
+        db.query(User).filter(User.email.in_([user_a_email, user_b_email])).delete(
+            synchronize_session=False
+        )
+        db.commit()
+        db.close()
+
+
+def valid_answers() -> dict:
+    return {
+        "required_text": "General care support is needed.",
+        "score": 4,
+        "choice": "low",
+        "multi": ["a", "c"],
+        "flag": True,
+        "date": "2026-05-29",
+        "optional_notes": "No urgent issue.",
+    }
+
+
+def test_user_can_submit_and_read_own_survey_response(survey_response_context) -> None:
     submit_response = client.post(
-        f"/api/surveys/{real_user_id}/submit",
-        headers=headers
+        "/api/survey-responses",
+        headers=survey_response_context["user_a_headers"],
+        json={
+            "survey_id": survey_response_context["survey_id"],
+            "answers": valid_answers(),
+        },
     )
-    
-    assert submit_response.status_code == 200
-    assert submit_response.json()["status"] == "PENDING"
+
+    assert submit_response.status_code == 201
+    submitted = submit_response.json()
+    assert submitted["status"] == "SUBMITTED"
+    assert submitted["answers"] == valid_answers()
+    assert "ai_report" not in submitted
+    assert "care_plan" not in submitted
+
+    list_response = client.get(
+        "/api/survey-responses/me",
+        headers=survey_response_context["user_a_headers"],
+    )
+
+    assert list_response.status_code == 200
+    listed = list_response.json()
+    assert len(listed) == 1
+    assert listed[0]["id"] == submitted["id"]
+    assert listed[0]["status"] == "SUBMITTED"
+    assert "answers" not in listed[0]
+    assert "ai_report" not in listed[0]
+    assert "care_plan" not in listed[0]
+
+    single_response = client.get(
+        f"/api/survey-responses/{submitted['id']}",
+        headers=survey_response_context["user_a_headers"],
+    )
+
+    assert single_response.status_code == 200
+    single = single_response.json()
+    assert single["id"] == submitted["id"]
+    assert single["answers"] == valid_answers()
+    assert "ai_report" not in single
+    assert "care_plan" not in single
+
+
+def test_user_cannot_access_another_users_survey_response(survey_response_context) -> None:
+    submit_response = client.post(
+        "/api/survey-responses",
+        headers=survey_response_context["user_a_headers"],
+        json={
+            "survey_id": survey_response_context["survey_id"],
+            "answers": valid_answers(),
+        },
+    )
+    response_id = submit_response.json()["id"]
+
+    other_user_response = client.get(
+        f"/api/survey-responses/{response_id}",
+        headers=survey_response_context["user_b_headers"],
+    )
+
+    assert other_user_response.status_code == 404
+
+
+def test_unauthenticated_user_is_rejected(survey_response_context) -> None:
+    response = client.post(
+        "/api/survey-responses",
+        json={
+            "survey_id": survey_response_context["survey_id"],
+            "answers": valid_answers(),
+        },
+    )
+
+    assert response.status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("answers", "expected_error"),
+    [
+        (
+            {
+                "score": 4,
+                "choice": "low",
+                "multi": ["a"],
+                "flag": True,
+                "date": "2026-05-29",
+            },
+            "Required question is missing: required_text",
+        ),
+        (
+            {
+                **valid_answers(),
+                "unknown_key": "unexpected",
+            },
+            "Unknown question key: unknown_key",
+        ),
+        (
+            {
+                **valid_answers(),
+                "score": "not-a-number",
+            },
+            "Answer must be a number: score",
+        ),
+    ],
+)
+def test_invalid_answers_return_400(
+    survey_response_context,
+    answers,
+    expected_error,
+) -> None:
+    response = client.post(
+        "/api/survey-responses",
+        headers=survey_response_context["user_a_headers"],
+        json={
+            "survey_id": survey_response_context["survey_id"],
+            "answers": answers,
+        },
+    )
+
+    assert response.status_code == 400
+    assert expected_error in response.json()["detail"]["errors"]

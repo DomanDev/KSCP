@@ -1,19 +1,59 @@
-from pydantic import BaseModel, Field
-from typing import Dict, Any, Optional
+from datetime import datetime
+from typing import Any
+from uuid import UUID
 
-# JSONB에 들어갈 데이터가 무분별하게 오염되는 것을 막기 위해, 
-# 프론트엔드에서 넘어오는 섹션별 최소한의 데이터 타입을 애플리케이션 레벨에서 강제 검증함.
+from pydantic import BaseModel, ConfigDict
 
-class MedicalHistorySection(BaseModel):
-    underlying_conditions: list[str] = Field(default_factory=list)
-    past_surgeries: Optional[str] = None
+from app.models.survey import SurveyQuestionType, SurveyResponseStatus
 
-class SymptomsSection(BaseModel):
-    primary_symptom: str
-    # 심각도는 무조건 1에서 10 사이의 정수로만 들어오도록 강제하여 AI 프롬프트 분석 시의 오류를 예방함.
-    severity: int = Field(..., ge=1, le=10) 
 
-class SurveyUpdateRequest(BaseModel):
-    section_name: str
-    section_data: Dict[str, Any] 
-    expected_version: int
+class SurveyQuestionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    survey_id: UUID
+    question_key: str
+    question_text: str
+    question_type: SurveyQuestionType
+    options: dict[str, Any] | list[Any] | None
+    is_required: bool
+    display_order: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class SurveySummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    title: str
+    description: str | None
+    version: int
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class SurveyRead(SurveySummary):
+    questions: list[SurveyQuestionRead]
+
+
+class SurveyResponseCreate(BaseModel):
+    survey_id: UUID
+    answers: dict[str, Any]
+
+
+class SurveyResponseSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    user_id: UUID
+    survey_id: UUID
+    status: SurveyResponseStatus
+    submitted_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class SurveyResponseRead(SurveyResponseSummary):
+    answers: dict[str, Any]

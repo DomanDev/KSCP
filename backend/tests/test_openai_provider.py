@@ -179,6 +179,65 @@ def test_openai_provider_sanitizes_timeout_errors() -> None:
         provider.generate_report(sanitized_input())
 
 
+@pytest.mark.parametrize(
+    ("error", "expected_message"),
+    [
+        (type("AuthenticationError", (Exception,), {})("auth failed sk-test-secret"), "AI provider authentication failed."),
+        (type("PermissionDeniedError", (Exception,), {})("permission denied"), "AI provider permission denied."),
+        (type("RateLimitError", (Exception,), {})("rate limited"), "AI provider rate limit exceeded."),
+        (type("APIConnectionError", (Exception,), {})("connection failed"), "AI provider connection failed."),
+        (type("BadRequestError", (Exception,), {})("bad request with prompt details"), "AI provider rejected request."),
+    ],
+)
+def test_openai_provider_classifies_known_openai_error_names(
+    error: Exception,
+    expected_message: str,
+) -> None:
+    provider = OpenAIProvider(
+        api_key="unit-test-openai-key",
+        client=FakeOpenAIClient(error=error),
+    )
+
+    with pytest.raises(OpenAIProviderError) as exc_info:
+        provider.generate_report(sanitized_input())
+
+    assert str(exc_info.value) == expected_message
+    assert "sk-" not in str(exc_info.value)
+    assert "prompt details" not in str(exc_info.value)
+
+
+@pytest.mark.parametrize(
+    ("status_code", "expected_message"),
+    [
+        (401, "AI provider authentication failed."),
+        (403, "AI provider permission denied."),
+        (429, "AI provider rate limit exceeded."),
+        (400, "AI provider rejected request."),
+        (500, "AI provider request failed."),
+    ],
+)
+def test_openai_provider_classifies_status_code_without_raw_body(
+    status_code: int,
+    expected_message: str,
+) -> None:
+    class FakeAPIStatusError(Exception):
+        def __init__(self) -> None:
+            super().__init__("raw provider response with key sk-test-secret")
+            self.status_code = status_code
+
+    provider = OpenAIProvider(
+        api_key="unit-test-openai-key",
+        client=FakeOpenAIClient(error=FakeAPIStatusError()),
+    )
+
+    with pytest.raises(OpenAIProviderError) as exc_info:
+        provider.generate_report(sanitized_input())
+
+    assert str(exc_info.value) == expected_message
+    assert "sk-" not in str(exc_info.value)
+    assert "raw provider response" not in str(exc_info.value)
+
+
 def test_openai_provider_sanitizes_provider_errors() -> None:
     provider = OpenAIProvider(
         api_key="unit-test-openai-key",

@@ -192,8 +192,22 @@ class OpenAIProvider:
     @staticmethod
     def _safe_provider_error(exc: Exception) -> str:
         exc_name = exc.__class__.__name__.lower()
+        status_code = getattr(exc, "status_code", None)
+
+        if "authentication" in exc_name or status_code == 401:
+            return "AI provider authentication failed."
+        if "permission" in exc_name or status_code == 403:
+            return "AI provider permission denied."
+        if "ratelimit" in exc_name or "rate_limit" in exc_name or status_code == 429:
+            return "AI provider rate limit exceeded."
         if "timeout" in exc_name:
             return "AI provider request timed out."
+        if "connection" in exc_name:
+            return "AI provider connection failed."
+        if "badrequest" in exc_name or "bad_request" in exc_name or status_code == 400:
+            return "AI provider rejected request."
+        if isinstance(status_code, int) and status_code >= 400:
+            return "AI provider request failed."
 
         message = " ".join(str(exc or "").split())
         redacted = re.sub(r"sk-[A-Za-z0-9_-]+", "[redacted-api-key]", message)

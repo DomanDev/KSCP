@@ -1,6 +1,25 @@
+import json
+import os
+from types import SimpleNamespace
+
 import pytest
 
-from app.services.openai_provider import OpenAIProvider
+from app.services.openai_provider import (
+    OpenAIProvider,
+    OpenAIProviderConfigurationError,
+    OpenAIProviderError,
+)
+
+
+VALID_OUTPUT = {
+    "format": "structured_care_report_v1",
+    "summary": "A short structured care summary.",
+    "risk_level": "low",
+    "care_needs": {"mobility": "needs_support"},
+    "recommendations": ["Review care support options."],
+    "next_steps": ["Admin should review this generated draft."],
+    "disclaimer": "This AI-generated result requires admin review before user access.",
+}
 
 
 def sanitized_input() -> dict:
@@ -20,23 +39,43 @@ def sanitized_input() -> dict:
     }
 
 
-def test_openai_provider_scaffold_metadata_without_client() -> None:
+class FakeResponses:
+    def __init__(self, response=None, error: Exception | None = None) -> None:
+        self.response = response
+        self.error = error
+        self.calls = []
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        if self.error is not None:
+            raise self.error
+        return self.response
+
+
+class FakeOpenAIClient:
+    def __init__(self, response=None, error: Exception | None = None) -> None:
+        self.responses = FakeResponses(response=response, error=error)
+
+
+def test_openai_provider_metadata_with_injected_client() -> None:
+    fake_client = FakeOpenAIClient()
     provider = OpenAIProvider(
+        api_key="unit-test-openai-key",
         model_name="future-openai-model",
         timeout_seconds=15,
         prompt_version="care_report_v2",
+        client=fake_client,
     )
 
     assert provider.provider_name == "openai"
     assert provider.model_name == "future-openai-model"
     assert provider.timeout_seconds == 15
     assert provider.prompt_version == "care_report_v2"
-    assert not hasattr(provider, "client")
     assert not hasattr(provider, "api_key")
 
 
 def test_openai_provider_builds_provider_neutral_request() -> None:
-    provider = OpenAIProvider(prompt_version="care_report_v2")
+    provider = OpenAIProvider(api_key="unit-test-openai-key", prompt_version="care_report_v2")
 
     request = provider.build_request(sanitized_input())
 
@@ -52,8 +91,135 @@ def test_openai_provider_builds_provider_neutral_request() -> None:
     assert "person@example.com" not in str(request)
 
 
-def test_openai_provider_generate_report_is_disabled() -> None:
-    provider = OpenAIProvider()
+def test_openai_provider_generates_valid_structured_output_with_mock_client() -> None:
+    response = SimpleNamespace(
+        output_text=json.dumps(VALID_OUTPUT),
+        usage=SimpleNamespace(
+            prompt_tokens=11,
+            completion_tokens=22,
+            total_tokens=33,
+        ),
+    )
+    fake_client = FakeOpenAIClient(response=response)
+    provider = OpenAIProvider(
+        api_key="unit-test-openai-key",
+        model_name="future-openai-model",
+        timeout_seconds=10,
+        prompt_version="care_report_v2",
+        client=fake_client,
+    )
 
-    with pytest.raises(NotImplementedError, match="OpenAIProvider is not implemented yet."):
+    provider_response = provider.generate_report(sanitized_input())
+
+    assert provider_response.result_dict() == VALID_OUTPUT
+    assert provider_response.token_usage_dict() == {
+        "prompt_tokens": 11,
+        "completion_tokens": 22,
+        "total_tokens": 33,
+    }
+    payload = fake_client.responses.calls[0]
+    assert payload["model"] == "future-openai-model"
+    assert payload["temperature"] == 0.2
+    assert payload["text"]["format"]["type"] == "json_schema"
+    assert "messages" not in payload
+    assert "Sensitive free-text answer" not in payload["input"]
+    assert "person@example.com" not in payload["input"]
+
+
+def test_openai_provider_maps_responses_api_token_usage_names() -> None:
+    response = SimpleNamespace(
+        output_text=json.dumps(VALID_OUTPUT),
+        usage=SimpleNamespace(
+            input_tokens=12,
+            output_tokens=23,
+            total_tokens=35,
+        ),
+    )
+    provider = OpenAIProvider(
+        api_key="unit-test-openai-key",
+        client=FakeOpenAIClient(response=response),
+    )
+
+    provider_response = provider.generate_report(sanitized_input())
+
+    assert provider_response.token_usage_dict() == {
+        "prompt_tokens": 12,
+        "completion_tokens": 23,
+        "total_tokens": 35,
+    }
+
+
+def test_openai_provider_rejects_invalid_structured_output() -> None:
+    response = SimpleNamespace(
+        output_text=json.dumps({**VALID_OUTPUT, "risk_level": "critical"}),
+        usage=None,
+    )
+    provider = OpenAIProvider(
+        api_key="unit-test-openai-key",
+        client=FakeOpenAIClient(response=response),
+    )
+
+    with pytest.raises(
+        OpenAIProviderError,
+        match="AI provider returned invalid structured output.",
+    ):
         provider.generate_report(sanitized_input())
+
+
+def test_openai_provider_sanitizes_timeout_errors() -> None:
+    class FakeTimeoutError(Exception):
+        pass
+
+    provider = OpenAIProvider(
+        api_key="unit-test-openai-key",
+        client=FakeOpenAIClient(error=FakeTimeoutError("timeout with key sk-test-secret")),
+    )
+
+    with pytest.raises(OpenAIProviderError, match="AI provider request timed out."):
+        provider.generate_report(sanitized_input())
+
+
+def test_openai_provider_sanitizes_provider_errors() -> None:
+    provider = OpenAIProvider(
+        api_key="unit-test-openai-key",
+        client=FakeOpenAIClient(error=RuntimeError("provider failed with key sk-test-secret")),
+    )
+
+    with pytest.raises(OpenAIProviderError) as exc_info:
+        provider.generate_report(sanitized_input())
+
+    assert str(exc_info.value) == "AI provider request failed."
+    assert "sk-" not in str(exc_info.value)
+
+
+def test_openai_provider_requires_non_placeholder_api_key() -> None:
+    with pytest.raises(OpenAIProviderConfigurationError, match="OpenAI API key is required"):
+        OpenAIProvider(api_key="replace-with-local-openai-key")
+
+
+@pytest.mark.skipif(
+    os.getenv("RUN_OPENAI_INTEGRATION_TESTS") != "1" or not os.getenv("OPENAI_API_KEY"),
+    reason="Real OpenAI integration tests are opt-in only.",
+)
+def test_openai_provider_real_integration_opt_in_only() -> None:
+    provider = OpenAIProvider(
+        api_key=os.environ["OPENAI_API_KEY"],
+        model_name=os.getenv("AI_MODEL_NAME", "gpt-4o-mini"),
+        timeout_seconds=30,
+    )
+
+    response = provider.generate_report(
+        {
+            "input_version": "survey_response_ai_input_v1",
+            "survey_response_id": "integration-test-response",
+            "survey_id": "integration-test-survey",
+            "answer_count": 1,
+            "answer_keys": ["mobility_level"],
+            "question_count": 1,
+            "question_type_counts": {"SINGLE_CHOICE": 1},
+            "normalized_answers": {"mobility_level": "independent"},
+            "excluded_fields": [],
+        }
+    )
+
+    assert response.result_dict()["format"] == "structured_care_report_v1"

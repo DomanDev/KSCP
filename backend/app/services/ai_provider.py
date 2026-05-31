@@ -39,6 +39,7 @@ class PlaceholderAIProvider:
         self.model_name = model_name
 
     def generate_report(self, prompt_input: dict[str, Any]) -> AIProviderResponse:
+        # default 개발/test provider는 외부 AI 호출을 하지 않는다.
         raise NotImplementedError("AI generation provider is not implemented yet.")
 
 

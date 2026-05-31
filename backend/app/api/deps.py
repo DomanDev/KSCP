@@ -27,6 +27,7 @@ def get_current_user(
     db: Session = Depends(get_db),
     token: str = Depends(reusable_oauth2),
 ) -> User:
+    # token의 sub만 신뢰하고, 권한/상태는 매 요청마다 DB에서 다시 확인한다.
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials.",
@@ -59,6 +60,7 @@ def require_active_user(current_user: User = Depends(get_current_user)) -> User:
 
 
 def require_admin(current_user: User = Depends(require_active_user)) -> User:
+    # admin 화면 숨김은 UX일 뿐이므로 ADMIN 권한은 backend dependency에서 강제한다.
     if current_user.role != UserRole.ADMIN.value:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

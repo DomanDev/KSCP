@@ -64,6 +64,7 @@ class OpenAIProvider:
             return self._client
 
         try:
+            # import/instantiation을 provider 내부로 늦춰 placeholder mode startup을 안전하게 유지한다.
             from openai import OpenAI
         except Exception as exc:
             raise OpenAIProviderConfigurationError(
@@ -78,6 +79,7 @@ class OpenAIProvider:
         return self._client
 
     def _build_openai_payload(self, request: dict[str, Any]) -> dict[str, Any]:
+        # OpenAI-specific payload는 provider boundary 밖으로 노출하지 않는다.
         return {
             "model": self.model_name,
             "instructions": (
@@ -191,6 +193,7 @@ class OpenAIProvider:
 
     @staticmethod
     def _safe_provider_error(exc: Exception) -> str:
+        # OpenAI SDK 예외 원문에는 key/request/response가 섞일 수 있어 안전한 분류만 반환한다.
         exc_name = exc.__class__.__name__.lower()
         status_code = getattr(exc, "status_code", None)
 

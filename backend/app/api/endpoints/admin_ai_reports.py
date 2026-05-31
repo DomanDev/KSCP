@@ -21,6 +21,7 @@ router = APIRouter()
 
 def get_ai_provider() -> AIProvider:
     try:
+        # provider 선택은 endpoint가 아니라 factory에 모아 OpenAI/Snowflake 교체 범위를 좁힌다.
         return get_configured_ai_provider()
     except AIProviderConfigurationError:
         raise HTTPException(
@@ -117,6 +118,7 @@ def generate_ai_report(
             detail="Only PENDING AI reports can be generated.",
         )
 
+    # original_result는 admin/internal 초안이며 user-facing 결과는 approval 이후 revision에서 나온다.
     status_before = report.generation_status
     report = AIReportService.generate_report_with_provider(db, report_id, provider)
     db.commit()

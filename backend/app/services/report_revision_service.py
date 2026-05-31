@@ -87,6 +87,7 @@ class ReportRevisionService:
         if report.generation_status != AIReportGenerationStatus.GENERATED.value:
             raise ValueError("Only GENERATED AI reports can be revised.")
 
+        # admin revision은 AIReport.original_result를 보존한 채 별도 revised_result로 시작한다.
         revision_content = revised_result if revised_result is not None else report.original_result
         if revision_content is None:
             raise ValueError("Revision content is required.")
@@ -129,6 +130,7 @@ class ReportRevisionService:
         if review_status is not None:
             next_status = review_status.value
             if next_status == ReportRevisionStatus.APPROVED.value:
+                # 승인 기록과 notification trigger를 한 경로로 묶기 위해 approve endpoint만 허용한다.
                 raise ValueError("Approval must use the approval endpoint.")
             if next_status != current_status:
                 allowed_next_statuses = _ALLOWED_UPDATE_TRANSITIONS.get(current_status, set())
@@ -165,6 +167,7 @@ class ReportRevisionService:
         if not isinstance(revision.revised_result, dict):
             raise ValueError("revised_result must be a JSON object before approval.")
 
+        # DB partial unique index와 service check로 AIReport당 APPROVED revision을 하나로 제한한다.
         approved_revision = ReportRevisionService.get_approved_revision_for_report(
             db,
             revision.ai_report_id,

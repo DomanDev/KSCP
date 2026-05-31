@@ -51,6 +51,7 @@ def create_report_revision(
 
     db.commit()
     db.refresh(revision)
+    # revision은 AI 원본을 덮어쓰지 않고 admin-reviewed 결과를 별도 record로 보존한다.
     AuditService.create_audit_log(
         db,
         actor_user_id=current_admin.id,
@@ -184,6 +185,7 @@ def approve_report_revision(
         )
 
     db.refresh(revision)
+    # notification 실패가 approval 자체를 되돌리면 안 되므로 best-effort로 처리한다.
     NotificationService.create_final_result_ready_notification_safely(db, revision)
     AuditService.create_audit_log(
         db,

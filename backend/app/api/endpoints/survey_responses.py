@@ -39,6 +39,7 @@ def submit_survey_response(
             detail={"message": "Invalid survey answers.", "errors": validation_errors},
         )
 
+    # request body의 user_id는 받지 않고, 인증된 current_user.id로만 소유자를 정한다.
     response = SurveyService.create_response(db, current_user, response_in)
     db.commit()
     db.refresh(response)
@@ -77,6 +78,7 @@ def get_my_survey_response(
     current_user: User = Depends(require_active_user),
 ) -> SurveyResponseRead:
     response = SurveyService.get_my_response_by_id(db, current_user, response_id)
+    # 다른 사용자의 response도 404로 숨겨 resource enumeration을 줄인다.
     if response is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

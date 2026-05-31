@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 
 
 class AuditService:
+    # audit metadata는 민감한 본문이 아니라 추적 가능한 참조와 상태만 남기기 위한 allowlist다.
     ALLOWED_METADATA_KEYS = {
         "endpoint",
         "success",
@@ -76,6 +77,7 @@ class AuditService:
 
         sanitized: dict[str, Any] = {}
         for key, value in metadata.items():
+            # allowlist 밖의 key는 request body, prompt, result content 유입을 막기 위해 버린다.
             if key not in AuditService.ALLOWED_METADATA_KEYS:
                 continue
 
@@ -117,6 +119,7 @@ class AuditService:
             return audit_log
         except Exception:
             db.rollback()
+            # MVP에서는 audit 실패가 승인/조회 같은 business action을 깨지 않도록 한다.
             logger.warning("Audit log creation failed.", exc_info=False)
             return None
 

@@ -15,6 +15,7 @@ router = APIRouter()
 
 
 def _to_user_result(revision: ReportRevision) -> UserResultRead:
+    # user-facing result는 승인된 ReportRevision.revised_result만 노출한다.
     return UserResultRead(
         id=revision.id,
         survey_response_id=revision.survey_response_id,
@@ -31,6 +32,7 @@ def get_my_results(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_active_user),
 ) -> list[UserResultSummary]:
+    # ADMIN token으로 호출해도 admin lookup이 아니며 current_user.id 기준으로만 필터링한다.
     revisions = ResultService.list_approved_results_for_user(db, current_user.id)
     return [_to_user_result(revision) for revision in revisions]
 
@@ -47,6 +49,7 @@ def get_my_result(
         current_user.id,
         result_id,
     )
+    # 존재하지 않음과 소유권 실패를 모두 404로 처리해 다른 사용자의 result 존재를 숨긴다.
     if revision is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

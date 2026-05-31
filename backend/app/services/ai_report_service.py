@@ -103,6 +103,7 @@ class AIReportService:
         db.flush()
 
         try:
+            # provider에는 raw survey answer가 아니라 sanitized prompt_input_summary만 전달한다.
             provider_response = provider.generate_report(report.prompt_input_summary or {})
             result = provider_response.result_dict()
             token_usage = provider_response.token_usage_dict()
@@ -165,6 +166,7 @@ class AIReportService:
             expected=AIReportGenerationStatus.GENERATING,
             action="store generated result",
         )
+        # original_result는 추적용 AI 원본이며, 사용자가 보는 최종본은 ReportRevision에 저장한다.
         report.generation_status = AIReportGenerationStatus.GENERATED.value
         report.original_result = result
         report.token_usage = token_usage
@@ -196,6 +198,7 @@ class AIReportService:
 
     @staticmethod
     def _safe_error_message(error_message: str) -> str:
+        # provider 예외 원문에는 prompt, secret, raw response가 섞일 수 있어 범주형 메시지만 저장한다.
         cleaned = " ".join(str(error_message or "").split())
         if not cleaned:
             return "AI generation provider failed."

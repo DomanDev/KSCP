@@ -19,6 +19,7 @@ def get_configured_email_provider(config: Settings = settings) -> EmailProvider:
         return PlaceholderEmailProvider()
 
     if provider_name in {"smtp", "gmail", "sendgrid"}:
+        # future provider 이름은 예약하지만 credential 검증/외부 발송은 아직 활성화하지 않는다.
         return DisabledEmailProvider(provider_name=provider_name)
 
     raise EmailProviderConfigurationError("Unsupported email provider configuration.")

@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 class NotificationService:
     FINAL_RESULT_READY_SUBJECT = "Your care report is ready"
     FINAL_RESULT_READY_TEMPLATE = "final_result_ready_v1"
+    # notification은 결과 전달이 아니라 로그인 안내만 해야 하므로 report 내용을 넣지 않는다.
     FINAL_RESULT_READY_BODY = (
         "Your care report is ready. Please log in to your account to view it."
     )
@@ -87,6 +88,7 @@ class NotificationService:
             return notification
         except Exception:
             db.rollback()
+            # notification 생성 실패는 approved final result 접근 가능 상태를 되돌리지 않는다.
             logger.warning("Notification creation failed.", exc_info=False)
             return None
 
@@ -166,6 +168,7 @@ class NotificationService:
         subject = notification.subject or NotificationService.FINAL_RESULT_READY_SUBJECT
         body = NotificationService.build_email_body(notification)
 
+        # provider 호출 전에 SENDING을 commit해 실패 후에도 stuck state를 복구할 수 있게 한다.
         notification.status = NotificationStatus.SENDING.value
         notification.provider = provider.provider_name
         notification.error_message = None
@@ -218,6 +221,7 @@ class NotificationService:
 
     @staticmethod
     def safe_provider_error(exc: Exception) -> str:
+        # provider 예외 원문 대신 안전한 범주형 오류만 저장한다.
         message = " ".join(str(exc or "").split())
         redacted = re.sub(r"sk-[A-Za-z0-9_-]+", "[redacted-api-key]", message)
         lowered = redacted.lower()

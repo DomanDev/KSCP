@@ -33,6 +33,7 @@ class PlaceholderEmailProvider:
         subject: str,
         body: str,
     ) -> EmailProviderResponse:
+        # default 개발/test provider는 실제 email을 보내지 않고 workflow만 검증한다.
         return EmailProviderResponse(provider_message_id="placeholder-message-id")
 
 

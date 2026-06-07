@@ -8,7 +8,7 @@ const guardianMenuItems = [
   { label: "홈", href: "/guardian", icon: "⌂" },
   { label: "환자 관리", href: "/guardian/patients", icon: "♙" },
   { label: "AI 케어 스케줄", href: "/guardian/ai-schedule", icon: "▣" },
-  { label: "간병인 배정", href: "/guardian/caregiver-matching", icon: "♟" },
+  { label: "간병인 배정", href: "/guardian/caregivers", icon: "♟" },
   { label: "청구", href: "/guardian/billing", icon: "ⓢ" },
   { label: "시니어 건강 테스트", href: "/guardian/health-test", icon: "♡" },
   { label: "메시지함", href: "/guardian/messages", icon: "☵" },
@@ -81,7 +81,7 @@ export default function GuardianShell({
                       {item.icon}
                     </span>
 
-                    {!isCollapsed && <span>{item.label}</span>}
+                    {!isCollapsed && <span className="whitespace-nowrap">{item.label}</span>}
                   </Link>
                 </li>
               );
@@ -137,7 +137,7 @@ export default function GuardianShell({
           isCollapsed ? "pl-20" : "pl-64"
         }`}
       >
-        <div className="mx-auto max-w-7xl px-8 py-8">{children}</div>
+        <div className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8">{children}</div>
       </section>
     </main>
   );

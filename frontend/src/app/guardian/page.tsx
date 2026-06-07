@@ -19,7 +19,7 @@ const summaryCards = [
     title: "수락 대기",
     value: "0",
     description: "없음",
-    href: "/guardian/caregiver-matching",
+    href: "/guardian/caregivers",
     bg: "bg-yellow-500",
   },
   {
@@ -117,7 +117,7 @@ export default function GuardianPage() {
 
           <div className="flex gap-3">
             <Link
-              href="/guardian/caregiver-matching"
+              href="/guardian/caregivers"
               className="rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
             >
               간병인 배정
@@ -251,7 +251,7 @@ export default function GuardianPage() {
                     </p>
 
                     <Link
-                      href="/guardian/caregiver-matching"
+                      href="/guardian/caregivers"
                       className="mt-3 inline-flex rounded-xl bg-[#b85c3d] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
                     >
                       간병인 배정

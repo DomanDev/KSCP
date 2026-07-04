@@ -1,0 +1,18 @@
+# env
+.env
+.env.local
+backend/.env
+frontend/.env.local
+
+# python
+.venv/
+backend/.venv/
+__pycache__/
+
+# node
+node_modules/
+.next/
+frontend/.next/
+
+# local db
+*.sqlite3

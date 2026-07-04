@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { devLogin, type UserRole } from "@/lib/auth";
 
 export default function Home() {
   const router = useRouter();
@@ -16,8 +17,14 @@ export default function Home() {
     );
   };
 
-  const handleTestLogin = (path: string) => {
-    router.push(path);
+  const handleTestLogin = async (role: UserRole, path: string) => {
+    try {
+      await devLogin(role);
+      router.push(path);
+    } catch (error) {
+      console.error(error);
+      alert("테스트 로그인에 실패했습니다. 백엔드 서버를 확인해 주세요.");
+    }
   };
 
   const handleSignUp = () => {
@@ -82,7 +89,7 @@ export default function Home() {
 
               <button
                 type="button"
-                onClick={() => handleTestLogin("/dashboard")}
+                onClick={() => handleTestLogin("ADMIN", "/dashboard")}
                 className="w-full rounded-xl border border-[#b85c3d] bg-white px-5 py-3 font-semibold text-[#b85c3d] transition hover:bg-[#fff1e8]"
               >
                 관리자로 테스트하기
@@ -90,7 +97,7 @@ export default function Home() {
 
               <button
                 type="button"
-                onClick={() => handleTestLogin("/guardian")}
+                onClick={() => handleTestLogin("GUARDIAN", "/guardian")}
                 className="w-full rounded-xl border border-[#b85c3d] bg-white px-5 py-3 font-semibold text-[#b85c3d] transition hover:bg-[#fff1e8]"
               >
                 보호자로 테스트하기
@@ -98,7 +105,7 @@ export default function Home() {
 
               <button
                 type="button"
-                onClick={() => handleTestLogin("/coordinator")}
+                onClick={() => handleTestLogin("CAREGIVER", "/coordinator")}
                 className="w-full rounded-xl border border-[#b85c3d] bg-white px-5 py-3 font-semibold text-[#b85c3d] transition hover:bg-[#fff1e8]"
               >
                 간병인으로 테스트하기

@@ -11,6 +11,8 @@ from app.db.base import Base
 class UserRole(str, enum.Enum):
     USER = "USER"
     ADMIN = "ADMIN"
+    GUARDIAN = "GUARDIAN"
+    CAREGIVER = "CAREGIVER"
 
 
 class User(Base):

@@ -4,10 +4,12 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_active_user
 from app.core.rate_limit import limiter
+from app.core.config import settings
 from app.models.audit_log import AuditActorRole, AuditLogAction, AuditTargetType
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse
 from app.schemas.user import UserCreate, UserRead
+from app.schemas.auth import DevLoginRequest, DevLoginResponse, LoginRequest, RegisterRequest, TokenResponse
 from app.services.audit_service import AuditService
 from app.services.auth_service import AuthService
 
@@ -36,7 +38,7 @@ def register(
     try:
         user = AuthService.create_user(
             db,
-            UserCreate(email=normalized_email, password=user_in.password),
+            UserCreate(email=normalized_email, password=user_in.password, role=user_in.role.value),
         )
         db.commit()
         db.refresh(user)
@@ -125,6 +127,46 @@ def login(
     )
     return TokenResponse(access_token=access_token)
 
+@router.post("/dev-login", response_model=DevLoginResponse)
+def dev_login(
+    payload: DevLoginRequest,
+    db: Session = Depends(get_db),
+) -> DevLoginResponse:
+    if settings.environment != "dev":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Dev login is only available in dev environment.",
+        )
+
+    email_by_role = {
+        UserRole.ADMIN: "admin@test.com",
+        UserRole.GUARDIAN: "guardian@test.com",
+        UserRole.CAREGIVER: "caregiver@test.com",
+    }
+
+    email = email_by_role[payload.role]
+    user = AuthService.get_user_by_email(db, email)
+
+    if user is None:
+        user = AuthService.create_user(
+            db,
+            UserCreate(
+                email=email,
+                password="test1234!",
+                role=payload.role,
+            ),
+        )
+        user.is_verified = True
+        db.commit()
+        db.refresh(user)
+
+    access_token = AuthService.create_access_token_for_user(user)
+
+    return DevLoginResponse(
+        access_token=access_token,
+        token_type="bearer",
+        role=payload.role,
+    )
 
 @router.get("/me", response_model=UserRead)
 def read_me(current_user: User = Depends(require_active_user)) -> User:

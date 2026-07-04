@@ -1,13 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-} from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   SENIOR_CARE_UPDATED_EVENT,
@@ -64,28 +58,10 @@ const patients: PatientOption[] = [
   },
 ];
 
-const evaluationOptions = [
-  {
-    value: 0,
-    label: "수행하지 못함",
-  },
-  {
-    value: 1,
-    label: "많은 도움이 필요함",
-  },
-  {
-    value: 2,
-    label: "일부 도움이 필요함",
-  },
-  {
-    value: 3,
-    label: "거의 독립적으로 수행함",
-  },
-  {
-    value: 4,
-    label: "독립적으로 정확히 수행함",
-  },
-];
+const dedicatedTestRoutes: Partial<Record<SeniorTestId, string>> = {
+  "go-no-go": "/guardian/health-test/go-no-go",
+  corsi: "/guardian/health-test/corsi",
+};
 
 export default function GuardianHealthTestPage() {
   const router = useRouter();
@@ -93,8 +69,7 @@ export default function GuardianHealthTestPage() {
 
   const [selectedPatientId, setSelectedPatientId] = useState("");
   const [viewMode, setViewMode] = useState<ViewMode>("dashboard");
-  const [activeTestId, setActiveTestId] =
-    useState<SeniorTestId | null>(null);
+  const [activeTestId, setActiveTestId] = useState<SeniorTestId | null>(null);
   const [results, setResults] = useState<SeniorTestResult[]>([]);
 
   const selectedPatient = patients.find(
@@ -114,20 +89,18 @@ export default function GuardianHealthTestPage() {
 
     if (
       patientIdFromUrl &&
-      patients.some(
-        (patient) => patient.id === patientIdFromUrl
-      )
+      patients.some((patient) => patient.id === patientIdFromUrl)
     ) {
       setSelectedPatientId(patientIdFromUrl);
 
-      if (testIdFromUrl === "go-no-go") {
-        router.replace(
-          `/guardian/health-test/go-no-go?patientId=${patientIdFromUrl}`
-        );
-        return;
-      }
-
       if (isSeniorTestId(testIdFromUrl)) {
+        const dedicatedRoute = dedicatedTestRoutes[testIdFromUrl];
+
+        if (dedicatedRoute) {
+          router.replace(`${dedicatedRoute}?patientId=${patientIdFromUrl}`);
+          return;
+        }
+
         setActiveTestId(testIdFromUrl);
       }
     }
@@ -187,9 +160,7 @@ export default function GuardianHealthTestPage() {
       return;
     }
 
-    router.replace(
-      `/guardian/health-test?patientId=${patientId}`
-    );
+    router.replace(`/guardian/health-test?patientId=${patientId}`);
   };
 
   const handleOpenTest = (testId: SeniorTestId) => {
@@ -197,15 +168,14 @@ export default function GuardianHealthTestPage() {
       return;
     }
 
-    if (testId === "go-no-go") {
-      router.push(
-        `/guardian/health-test/go-no-go?patientId=${selectedPatientId}`
-      );
+    const dedicatedRoute = dedicatedTestRoutes[testId];
+
+    if (dedicatedRoute) {
+      router.push(`${dedicatedRoute}?patientId=${selectedPatientId}`);
       return;
     }
 
     setActiveTestId(testId);
-
     router.replace(
       `/guardian/health-test?patientId=${selectedPatientId}&test=${testId}`
     );
@@ -215,29 +185,29 @@ export default function GuardianHealthTestPage() {
     setActiveTestId(null);
 
     if (selectedPatientId) {
-      router.replace(
-        `/guardian/health-test?patientId=${selectedPatientId}`
-      );
+      router.replace(`/guardian/health-test?patientId=${selectedPatientId}`);
     }
   };
 
-  const handleTestComplete = (
-    result: SeniorTestResult
-  ) => {
+  const handleMockComplete = (testId: SeniorTestId) => {
     if (!selectedPatientId) {
       return;
     }
 
-    saveSeniorTestResult(selectedPatientId, result);
-    setResults(
-      getSeniorTestResults(selectedPatientId)
-    );
-    setActiveTestId(null);
-    setViewMode("dashboard");
+    const score = 70;
 
-    router.replace(
-      `/guardian/health-test?patientId=${selectedPatientId}`
-    );
+    saveSeniorTestResult(selectedPatientId, {
+      testId,
+      score,
+      maxScore: 100,
+      resultLabel: getSeniorResultLabel(score),
+      completedAt: new Date().toISOString(),
+      durationSeconds: 1,
+      note: "전용 검사 화면 구축 전 임시 완료 데이터입니다.",
+    });
+
+    setResults(getSeniorTestResults(selectedPatientId));
+    handleCloseTest();
   };
 
   return (
@@ -253,8 +223,7 @@ export default function GuardianHealthTestPage() {
               </h1>
 
               <p className="mt-1 text-sm text-slate-500">
-                가족의 인지 건강 상태를 정기적으로 체크하고
-                변화를 추적하세요.
+                가족의 인지 건강 상태를 정기적으로 체크하고 변화를 추적하세요.
               </p>
             </div>
           </div>
@@ -305,11 +274,7 @@ export default function GuardianHealthTestPage() {
             </h2>
 
             <p className="mt-2 text-sm leading-6 text-slate-600">
-              시니어케어 검사는 일상생활에서 인지 건강
-              상태를 참고할 수 있는 셀프체크 도구입니다.
-              결과는 의학적 판단이 아니며, 증상이 우려되면
-              신경과 또는 치매안심센터 등 전문기관에 상담을
-              받아야 합니다.
+              시니어케어 검사는 일상생활에서 인지 건강 상태를 참고할 수 있는 셀프체크 도구입니다. 결과는 의학적 판단이 아니며, 증상이 우려되면 신경과 또는 치매안심센터 등 전문기관에 상담을 받아야 합니다.
             </p>
           </div>
         </div>
@@ -327,18 +292,13 @@ export default function GuardianHealthTestPage() {
           <select
             id="health-test-patient"
             value={selectedPatientId}
-            onChange={(event) =>
-              handlePatientChange(event.target.value)
-            }
+            onChange={(event) => handlePatientChange(event.target.value)}
             className="w-full max-w-2xl rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/20"
           >
             <option value="">환자 선택</option>
 
             {patients.map((patient) => (
-              <option
-                key={patient.id}
-                value={patient.id}
-              >
+              <option key={patient.id} value={patient.id}>
                 {patient.name} ({patient.age})
               </option>
             ))}
@@ -359,8 +319,7 @@ export default function GuardianHealthTestPage() {
           </h2>
 
           <p className="mt-1 text-sm text-slate-400">
-            시공간·실행·주의·기억을 확인하는 6종 검사를
-            진행합니다.
+            시공간·실행·주의·기억을 확인하는 6종 검사를 진행합니다.
           </p>
         </div>
 
@@ -392,29 +351,21 @@ export default function GuardianHealthTestPage() {
             </h2>
 
             <p className="mt-2 text-sm leading-6 text-slate-500">
-              규칙적인 신체활동 · 충분한 수면 · 사회적 교류
-              · 균형 잡힌 식단 · 새로운 것 배우기 · 혈압과
-              혈당 관리 · 금연과 절주 · 정기 건강검진
+              규칙적인 신체활동 · 충분한 수면 · 사회적 교류 · 균형 잡힌 식단 · 새로운 것 배우기 · 혈압과 혈당 관리 · 금연과 절주 · 정기 건강검진
             </p>
           </div>
         </div>
       </section>
 
-      {activeTestId &&
-        activeTestId !== "go-no-go" &&
-        selectedPatient && (
-          <TestSessionModal
-            key={`${selectedPatient.id}-${activeTestId}`}
-            patient={selectedPatient}
-            testId={activeTestId}
-            previousResult={results.find(
-              (result) =>
-                result.testId === activeTestId
-            )}
-            onClose={handleCloseTest}
-            onComplete={handleTestComplete}
-          />
-        )}
+      {activeTestId && selectedPatient && (
+        <PlaceholderTestModal
+          patient={selectedPatient}
+          testId={activeTestId}
+          previousResult={results.find((result) => result.testId === activeTestId)}
+          onClose={handleCloseTest}
+          onComplete={() => handleMockComplete(activeTestId)}
+        />
+      )}
     </>
   );
 }
@@ -435,38 +386,23 @@ function DashboardView({
       <section className="rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-sm text-slate-400">
-              검사 대상
-            </p>
+            <p className="text-sm text-slate-400">검사 대상</p>
 
             <h2 className="mt-1 text-xl font-bold text-slate-900">
               {patient.name}
             </h2>
 
             <p className="mt-1 text-sm text-slate-500">
-              {patient.age} · {patient.gender} ·{" "}
-              {patient.condition}
+              {patient.age} · {patient.gender} · {patient.condition}
             </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <SummaryBox
-              label="완료 검사"
-              value={`${results.length}/6`}
-            />
-
-            <SummaryBox
-              label="남은 검사"
-              value={`${6 - results.length}개`}
-            />
-
+            <SummaryBox label="완료 검사" value={`${results.length}/6`} />
+            <SummaryBox label="남은 검사" value={`${6 - results.length}개`} />
             <SummaryBox
               label="종합 점수"
-              value={
-                overallScore === null
-                  ? "미확정"
-                  : `${overallScore}점`
-              }
+              value={overallScore === null ? "미확정" : `${overallScore}점`}
             />
           </div>
         </div>
@@ -474,9 +410,7 @@ function DashboardView({
         <div className="mt-5 h-2 overflow-hidden rounded-full bg-slate-100">
           <div
             className="h-full rounded-full bg-gradient-to-r from-blue-500 to-emerald-400 transition-all"
-            style={{
-              width: `${(results.length / 6) * 100}%`,
-            }}
+            style={{ width: `${(results.length / 6) * 100}%` }}
           />
         </div>
       </section>
@@ -484,8 +418,7 @@ function DashboardView({
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {SENIOR_TEST_DEFINITIONS.map((test) => {
           const result = results.find(
-            (testResult) =>
-              testResult.testId === test.id
+            (testResult) => testResult.testId === test.id
           );
 
           return (
@@ -514,9 +447,7 @@ function HistoryView({
   return (
     <section className="overflow-hidden rounded-3xl border border-[#ead7c8] bg-white shadow-sm">
       <header className="border-b border-[#ead7c8] px-5 py-4">
-        <h2 className="font-bold text-slate-800">
-          검사 기록
-        </h2>
+        <h2 className="font-bold text-slate-800">검사 기록</h2>
 
         <p className="mt-1 text-sm text-slate-400">
           {patient.name}님의 최근 검사 결과입니다.
@@ -525,10 +456,7 @@ function HistoryView({
 
       {results.length === 0 ? (
         <div className="py-16 text-center">
-          <p className="text-5xl text-slate-200">
-            ▱
-          </p>
-
+          <p className="text-5xl text-slate-200">▱</p>
           <p className="mt-4 text-sm text-slate-500">
             아직 완료된 검사 기록이 없습니다.
           </p>
@@ -538,33 +466,18 @@ function HistoryView({
           <table className="w-full min-w-[780px] text-left text-sm">
             <thead className="bg-slate-50 text-slate-500">
               <tr>
-                <th className="px-4 py-3 font-semibold">
-                  검사
-                </th>
-                <th className="px-4 py-3 font-semibold">
-                  영역
-                </th>
-                <th className="px-4 py-3 font-semibold">
-                  점수
-                </th>
-                <th className="px-4 py-3 font-semibold">
-                  평가
-                </th>
-                <th className="px-4 py-3 font-semibold">
-                  완료일
-                </th>
-                <th className="px-4 py-3 font-semibold">
-                  관리
-                </th>
+                <th className="px-4 py-3 font-semibold">검사</th>
+                <th className="px-4 py-3 font-semibold">영역</th>
+                <th className="px-4 py-3 font-semibold">점수</th>
+                <th className="px-4 py-3 font-semibold">평가</th>
+                <th className="px-4 py-3 font-semibold">완료일</th>
+                <th className="px-4 py-3 font-semibold">관리</th>
               </tr>
             </thead>
 
             <tbody className="divide-y divide-[#f0e2d6]">
               {results.map((result) => {
-                const definition =
-                  getSeniorTestDefinition(
-                    result.testId
-                  );
+                const definition = getSeniorTestDefinition(result.testId);
 
                 if (!definition) {
                   return null;
@@ -585,24 +498,17 @@ function HistoryView({
                     </td>
 
                     <td className="px-4 py-4">
-                      <ResultBadge
-                        score={result.score}
-                        label={result.resultLabel}
-                      />
+                      <ResultBadge score={result.score} label={result.resultLabel} />
                     </td>
 
                     <td className="px-4 py-4 text-slate-500">
-                      {formatDateTime(
-                        result.completedAt
-                      )}
+                      {formatDateTime(result.completedAt)}
                     </td>
 
                     <td className="px-4 py-4">
                       <button
                         type="button"
-                        onClick={() =>
-                          onOpenTest(result.testId)
-                        }
+                        onClick={() => onOpenTest(result.testId)}
                         className="rounded-lg border border-[#ddcdbd] bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:text-[#b85c3d]"
                       >
                         다시 검사
@@ -638,9 +544,7 @@ function TestCard({
 
       <div className="p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="font-bold text-slate-800">
-            {test.name}
-          </h3>
+          <h3 className="font-bold text-slate-800">{test.name}</h3>
 
           <span
             className={`rounded-md border px-2 py-1 text-xs font-semibold ${
@@ -660,13 +564,8 @@ function TestCard({
         {result && (
           <div className="mt-3 rounded-xl bg-slate-50 px-3 py-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs text-slate-400">
-                최근 결과
-              </span>
-
-              <span className="font-bold text-blue-600">
-                {result.score}점
-              </span>
+              <span className="text-xs text-slate-400">최근 결과</span>
+              <span className="font-bold text-blue-600">{result.score}점</span>
             </div>
           </div>
         )}
@@ -689,9 +588,7 @@ function TestCard({
             onClick={onStart}
             className="text-sm font-semibold text-[#1f3b2d] transition hover:text-[#b85c3d]"
           >
-            {result
-              ? "다시 검사 →"
-              : "시작 →"}
+            {result ? "다시 검사 →" : "시작 →"}
           </button>
         </div>
       </div>
@@ -699,7 +596,7 @@ function TestCard({
   );
 }
 
-function TestSessionModal({
+function PlaceholderTestModal({
   patient,
   testId,
   previousResult,
@@ -710,74 +607,19 @@ function TestSessionModal({
   testId: SeniorTestId;
   previousResult: SeniorTestResult | undefined;
   onClose: () => void;
-  onComplete: (result: SeniorTestResult) => void;
+  onComplete: () => void;
 }) {
   const test = getSeniorTestDefinition(testId);
-
-  const [step, setStep] =
-    useState<"guide" | "evaluation">("guide");
-
-  const [scores, setScores] = useState<
-    (number | null)[]
-  >(test?.criteria.map(() => null) ?? []);
-
-  const [note, setNote] = useState("");
-  const [error, setError] = useState("");
-
-  const startedAtRef = useRef(Date.now());
 
   if (!test) {
     return null;
   }
-
-  const handleSubmit = (
-    event: FormEvent<HTMLFormElement>
-  ) => {
-    event.preventDefault();
-
-    if (scores.some((score) => score === null)) {
-      setError("모든 평가 항목을 선택해 주세요.");
-      return;
-    }
-
-    const selectedScores = scores as number[];
-
-    const rawScore = selectedScores.reduce(
-      (sum, score) => sum + score,
-      0
-    );
-
-    const maximumRawScore =
-      selectedScores.length * 4;
-
-    const finalScore = Math.round(
-      (rawScore / maximumRawScore) * 100
-    );
-
-    onComplete({
-      testId: test.id,
-      score: finalScore,
-      maxScore: 100,
-      resultLabel:
-        getSeniorResultLabel(finalScore),
-      completedAt: new Date().toISOString(),
-      durationSeconds: Math.max(
-        1,
-        Math.round(
-          (Date.now() - startedAtRef.current) /
-            1000
-        )
-      ),
-      note: note.trim(),
-    });
-  };
 
   return (
     <div
       className="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 p-4"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="senior-test-modal-title"
     >
       <button
         type="button"
@@ -786,17 +628,14 @@ function TestSessionModal({
         className="absolute inset-0 h-full w-full cursor-default"
       />
 
-      <section className="relative z-10 max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-[#ead7c8] bg-white shadow-2xl">
-        <header className="flex items-start justify-between gap-4 border-b border-[#ead7c8] p-5">
+      <section className="relative z-10 w-full max-w-xl rounded-3xl border border-[#ead7c8] bg-white p-6 shadow-2xl">
+        <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-sm font-semibold text-purple-600">
               {patient.name} · {test.domain}
             </p>
 
-            <h2
-              id="senior-test-modal-title"
-              className="mt-1 text-2xl font-bold text-slate-900"
-            >
+            <h2 className="mt-1 text-2xl font-bold text-slate-900">
               {test.name}
             </h2>
 
@@ -808,187 +647,45 @@ function TestSessionModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-full text-2xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-            aria-label="닫기"
+            className="text-2xl text-slate-400"
           >
             ×
           </button>
-        </header>
+        </div>
 
-        {step === "guide" ? (
-          <div className="p-5 sm:p-6">
-            {previousResult && (
-              <div className="mb-5 rounded-2xl border border-blue-200 bg-blue-50 p-4">
-                <p className="font-bold text-blue-700">
-                  이전 검사 결과{" "}
-                  {previousResult.score}점
-                </p>
-
-                <p className="mt-1 text-sm text-blue-600">
-                  다시 완료하면 이전 결과가 최신
-                  결과로 교체됩니다.
-                </p>
-              </div>
-            )}
-
-            <section className="rounded-2xl bg-slate-50 p-5">
-              <h3 className="font-bold text-slate-800">
-                검사 방법
-              </h3>
-
-              <ol className="mt-4 list-inside list-decimal space-y-3 text-sm leading-6 text-slate-600">
-                {test.instructions.map(
-                  (instruction) => (
-                    <li key={instruction}>
-                      {instruction}
-                    </li>
-                  )
-                )}
-              </ol>
-            </section>
-
-            <section className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-4">
-              <p className="text-sm leading-6 text-amber-800">
-                현재 화면은 프론트엔드
-                프로토타입으로, 보호자가 검사 수행
-                상태를 관찰한 뒤 항목별 평가를
-                기록하는 방식입니다.
-              </p>
-            </section>
-
-            <div className="mt-6 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-xl border border-[#ddcdbd] bg-white px-5 py-3 text-sm font-semibold text-slate-600"
-              >
-                취소
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setStep("evaluation")
-                }
-                className="rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
-              >
-                검사 시작
-              </button>
-            </div>
+        {previousResult && (
+          <div className="mt-5 rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-700">
+            이전 검사 결과 {previousResult.score}점이 있습니다.
           </div>
-        ) : (
-          <form
-            onSubmit={handleSubmit}
-            className="p-5 sm:p-6"
-          >
-            <div className="space-y-5">
-              {test.criteria.map(
-                (criterion, criterionIndex) => (
-                  <section
-                    key={criterion}
-                    className="rounded-2xl border border-[#ead7c8] p-4"
-                  >
-                    <p className="font-bold text-slate-800">
-                      {criterionIndex + 1}.{" "}
-                      {criterion}
-                    </p>
-
-                    <div className="mt-4 grid gap-2 sm:grid-cols-5">
-                      {evaluationOptions.map(
-                        (option) => {
-                          const isSelected =
-                            scores[
-                              criterionIndex
-                            ] === option.value;
-
-                          return (
-                            <button
-                              key={option.value}
-                              type="button"
-                              onClick={() => {
-                                setScores(
-                                  (
-                                    previousScores
-                                  ) =>
-                                    previousScores.map(
-                                      (
-                                        previousScore,
-                                        scoreIndex
-                                      ) =>
-                                        scoreIndex ===
-                                        criterionIndex
-                                          ? option.value
-                                          : previousScore
-                                    )
-                                );
-
-                                setError("");
-                              }}
-                              className={`rounded-xl border px-2 py-3 text-xs font-semibold transition ${
-                                isSelected
-                                  ? "border-[#1f3b2d] bg-[#1f3b2d] text-white"
-                                  : "border-[#ddcdbd] bg-white text-slate-500 hover:border-[#b85c3d]"
-                              }`}
-                            >
-                              <span className="block text-base">
-                                {option.value}
-                              </span>
-
-                              <span className="mt-1 block leading-4">
-                                {option.label}
-                              </span>
-                            </button>
-                          );
-                        }
-                      )}
-                    </div>
-                  </section>
-                )
-              )}
-            </div>
-
-            <label className="mt-5 block">
-              <span className="text-sm font-bold text-slate-700">
-                검사 메모
-              </span>
-
-              <textarea
-                value={note}
-                onChange={(event) =>
-                  setNote(event.target.value)
-                }
-                placeholder="검사 중 관찰한 반응이나 특이사항을 입력하세요."
-                className="mt-2 h-28 w-full resize-none rounded-xl border border-[#ddcdbd] bg-white p-4 text-sm outline-none focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/20"
-              />
-            </label>
-
-            {error && (
-              <div className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
-                {error}
-              </div>
-            )}
-
-            <div className="mt-6 flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setStep("guide");
-                  setError("");
-                }}
-                className="rounded-xl border border-[#ddcdbd] bg-white px-5 py-3 text-sm font-semibold text-slate-600"
-              >
-                이전
-              </button>
-
-              <button
-                type="submit"
-                className="rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
-              >
-                검사 완료
-              </button>
-            </div>
-          </form>
         )}
+
+        <div className="mt-5 rounded-2xl bg-slate-50 p-5">
+          <p className="font-bold text-slate-800">
+            전용 검사 화면 준비 중
+          </p>
+
+          <p className="mt-2 text-sm leading-6 text-slate-500">
+            Go / No-Go와 Corsi 블록은 전용 검사 화면으로 이동합니다. 이 검사는 아직 임시 완료 버튼으로만 결과 저장을 확인할 수 있습니다.
+          </p>
+        </div>
+
+        <div className="mt-6 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-[#ddcdbd] bg-white px-5 py-3 text-sm font-semibold text-slate-600"
+          >
+            취소
+          </button>
+
+          <button
+            type="button"
+            onClick={onComplete}
+            className="rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
+          >
+            임시 완료 저장
+          </button>
+        </div>
       </section>
     </div>
   );
@@ -1017,13 +714,8 @@ function SummaryBox({
 }) {
   return (
     <div className="min-w-24 rounded-2xl border border-[#ead7c8] bg-[#fffaf6] px-4 py-3 text-center">
-      <p className="text-xs text-slate-400">
-        {label}
-      </p>
-
-      <p className="mt-1 font-bold text-slate-800">
-        {value}
-      </p>
+      <p className="text-xs text-slate-400">{label}</p>
+      <p className="mt-1 font-bold text-slate-800">{value}</p>
     </div>
   );
 }

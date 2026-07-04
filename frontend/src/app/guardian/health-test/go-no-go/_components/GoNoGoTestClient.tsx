@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type PointerEvent,
   type ReactNode,
 } from "react";
 
@@ -23,6 +24,12 @@ type TestPhase =
   | "result";
 
 type StimulusColor = "green" | "red" | null;
+
+type ResponseFeedback = {
+  kind: "correct" | "incorrect" | "early";
+  message: string;
+  serial: number;
+} | null;
 
 type SessionStats = {
   attempts: number;
@@ -98,6 +105,8 @@ export default function GoNoGoTestClient() {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [speechNotice, setSpeechNotice] = useState("");
   const [showInfo, setShowInfo] = useState(false);
+  const [responseFeedback, setResponseFeedback] =
+    useState<ResponseFeedback>(null);
   const [finalPayload, setFinalPayload] =
     useState<DetailedResultPayload | null>(null);
 
@@ -114,6 +123,9 @@ export default function GoNoGoTestClient() {
     useRef<ReturnType<typeof setTimeout> | null>(null);
   const tickerIntervalRef =
     useRef<ReturnType<typeof setInterval> | null>(null);
+  const feedbackTimeoutRef =
+    useRef<ReturnType<typeof setTimeout> | null>(null);
+  const feedbackSerialRef = useRef(0);
 
   const durationSeconds =
     phase === "main"
@@ -188,6 +200,33 @@ export default function GoNoGoTestClient() {
       clearInterval(tickerIntervalRef.current);
       tickerIntervalRef.current = null;
     }
+
+    if (feedbackTimeoutRef.current) {
+      clearTimeout(feedbackTimeoutRef.current);
+      feedbackTimeoutRef.current = null;
+    }
+  }
+
+  function triggerResponseFeedback(
+    kind: "correct" | "incorrect" | "early",
+    message: string
+  ) {
+    feedbackSerialRef.current += 1;
+
+    setResponseFeedback({
+      kind,
+      message,
+      serial: feedbackSerialRef.current,
+    });
+
+    if (feedbackTimeoutRef.current) {
+      clearTimeout(feedbackTimeoutRef.current);
+    }
+
+    feedbackTimeoutRef.current = setTimeout(() => {
+      setResponseFeedback(null);
+      feedbackTimeoutRef.current = null;
+    }, 450);
   }
 
   function replaceStats(
@@ -315,6 +354,11 @@ export default function GoNoGoTestClient() {
     const trial = activeTrialRef.current;
 
     if (!trial) {
+      triggerResponseFeedback(
+        "early",
+        "입력 확인: 아직 원이 없습니다"
+      );
+
       replaceStats((previous) => ({
         ...previous,
         prematureResponses:
@@ -337,6 +381,11 @@ export default function GoNoGoTestClient() {
     const reactionTime = Date.now() - trial.startedAt;
 
     if (trial.color === "green") {
+      triggerResponseFeedback(
+        "correct",
+        "입력 확인: 초록 원에 반응했습니다"
+      );
+
       replaceStats((previous) => ({
         ...previous,
         attempts: previous.attempts + 1,
@@ -348,6 +397,11 @@ export default function GoNoGoTestClient() {
         ],
       }));
     } else {
+      triggerResponseFeedback(
+        "incorrect",
+        "빨간 원에서는 누르지 않습니다"
+      );
+
       replaceStats((previous) => ({
         ...previous,
         attempts: previous.attempts + 1,
@@ -555,6 +609,7 @@ export default function GoNoGoTestClient() {
         <SessionView
           mode="practice"
           stimulus={stimulus}
+          responseFeedback={responseFeedback}
           stats={stats}
           elapsedSeconds={elapsedSeconds}
           remainingSeconds={remainingSeconds}
@@ -576,6 +631,7 @@ export default function GoNoGoTestClient() {
         <SessionView
           mode="main"
           stimulus={stimulus}
+          responseFeedback={responseFeedback}
           stats={stats}
           elapsedSeconds={elapsedSeconds}
           remainingSeconds={remainingSeconds}
@@ -722,6 +778,7 @@ function GuideView({
 function SessionView({
   mode,
   stimulus,
+  responseFeedback,
   stats,
   elapsedSeconds,
   remainingSeconds,
@@ -731,6 +788,7 @@ function SessionView({
 }: {
   mode: "practice" | "main";
   stimulus: StimulusColor;
+  responseFeedback: ResponseFeedback;
   stats: SessionStats;
   elapsedSeconds: number;
   remainingSeconds: number;
@@ -738,6 +796,29 @@ function SessionView({
   durationSeconds: number;
   onRespond: () => void;
 }) {
+  const feedbackClassName =
+    responseFeedback?.kind === "correct"
+      ? "border-emerald-400 bg-emerald-50 ring-4 ring-emerald-100"
+      : responseFeedback?.kind === "incorrect"
+        ? "border-red-400 bg-red-50 ring-4 ring-red-100"
+        : responseFeedback?.kind === "early"
+          ? "border-amber-400 bg-amber-50 ring-4 ring-amber-100"
+          : "border-[#ead7c8] bg-slate-50";
+
+  const feedbackBadgeClassName =
+    responseFeedback?.kind === "correct"
+      ? "border-emerald-200 bg-white text-emerald-600"
+      : responseFeedback?.kind === "incorrect"
+        ? "border-red-200 bg-white text-red-600"
+        : "border-amber-200 bg-white text-amber-700";
+
+  const handlePointerResponse = (
+    event: PointerEvent<HTMLElement>
+  ) => {
+    event.preventDefault();
+    onRespond();
+  };
+
   return (
     <div className="space-y-4">
       <section
@@ -811,7 +892,35 @@ function SessionView({
         </div>
       </section>
 
-      <section className="relative flex min-h-[430px] items-center justify-center rounded-3xl border border-dashed border-[#ead7c8] bg-slate-50 p-6">
+      <section
+        role="button"
+        tabIndex={-1}
+        aria-label="검사 반응 영역"
+        onPointerDown={handlePointerResponse}
+        className={`relative flex min-h-[430px] cursor-pointer select-none items-center justify-center rounded-3xl border border-dashed p-6 transition ${feedbackClassName}`}
+      >
+        {responseFeedback && (
+          <div
+            key={responseFeedback.serial}
+            className={`absolute left-1/2 top-5 z-10 -translate-x-1/2 rounded-full border px-4 py-2 text-sm font-bold shadow-sm ${feedbackBadgeClassName}`}
+          >
+            {responseFeedback.message}
+          </div>
+        )}
+
+        {responseFeedback && (
+          <div
+            key={`pulse-${responseFeedback.serial}`}
+            className={`absolute h-32 w-32 rounded-full opacity-30 animate-ping ${
+              responseFeedback.kind === "correct"
+                ? "bg-emerald-400"
+                : responseFeedback.kind === "incorrect"
+                  ? "bg-red-400"
+                  : "bg-amber-400"
+            }`}
+          />
+        )}
+
         {stimulus ? (
           <div
             className={`h-40 w-40 rounded-full shadow-2xl transition ${
@@ -838,8 +947,12 @@ function SessionView({
 
         <button
           type="button"
-          onClick={onRespond}
-          className="mt-3 min-w-60 rounded-xl border-2 border-slate-400 bg-white px-8 py-4 font-mono text-lg font-bold tracking-[0.3em] text-slate-700 shadow-sm transition active:translate-y-0.5 active:bg-slate-100"
+          onPointerDown={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            onRespond();
+          }}
+          className="mt-3 min-w-60 rounded-xl border-2 border-slate-400 bg-white px-8 py-4 font-mono text-lg font-bold tracking-[0.3em] text-slate-700 shadow-sm transition hover:border-[#b85c3d] hover:text-[#b85c3d] active:translate-y-0.5 active:bg-slate-100"
         >
           SPACE BAR
         </button>

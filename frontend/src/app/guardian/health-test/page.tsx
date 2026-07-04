@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
@@ -63,6 +64,16 @@ const dedicatedTestRoutes: Partial<Record<SeniorTestId, string>> = {
   corsi: "/guardian/health-test/corsi",
 };
 
+function getTestHref(testId: SeniorTestId, patientId: string) {
+  const dedicatedRoute = dedicatedTestRoutes[testId];
+
+  if (dedicatedRoute) {
+    return `${dedicatedRoute}?patientId=${patientId}`;
+  }
+
+  return `/guardian/health-test?patientId=${patientId}&test=${testId}`;
+}
+
 export default function GuardianHealthTestPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -97,11 +108,14 @@ export default function GuardianHealthTestPage() {
         const dedicatedRoute = dedicatedTestRoutes[testIdFromUrl];
 
         if (dedicatedRoute) {
+          setActiveTestId(null);
           router.replace(`${dedicatedRoute}?patientId=${patientIdFromUrl}`);
           return;
         }
 
         setActiveTestId(testIdFromUrl);
+      } else {
+        setActiveTestId(null);
       }
     }
   }, [router, searchParams]);
@@ -171,6 +185,7 @@ export default function GuardianHealthTestPage() {
     const dedicatedRoute = dedicatedTestRoutes[testId];
 
     if (dedicatedRoute) {
+      setActiveTestId(null);
       router.push(`${dedicatedRoute}?patientId=${selectedPatientId}`);
       return;
     }
@@ -357,15 +372,19 @@ export default function GuardianHealthTestPage() {
         </div>
       </section>
 
-      {activeTestId && selectedPatient && (
-        <PlaceholderTestModal
-          patient={selectedPatient}
-          testId={activeTestId}
-          previousResult={results.find((result) => result.testId === activeTestId)}
-          onClose={handleCloseTest}
-          onComplete={() => handleMockComplete(activeTestId)}
-        />
-      )}
+      {activeTestId &&
+        !dedicatedTestRoutes[activeTestId] &&
+        selectedPatient && (
+          <PlaceholderTestModal
+            patient={selectedPatient}
+            testId={activeTestId}
+            previousResult={results.find(
+              (result) => result.testId === activeTestId
+            )}
+            onClose={handleCloseTest}
+            onComplete={() => handleMockComplete(activeTestId)}
+          />
+        )}
     </>
   );
 }
@@ -425,6 +444,7 @@ function DashboardView({
             <TestCard
               key={test.id}
               test={test}
+              patientId={patient.id}
               result={result}
               onStart={() => onOpenTest(test.id)}
             />
@@ -506,13 +526,22 @@ function HistoryView({
                     </td>
 
                     <td className="px-4 py-4">
-                      <button
-                        type="button"
-                        onClick={() => onOpenTest(result.testId)}
-                        className="rounded-lg border border-[#ddcdbd] bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:text-[#b85c3d]"
-                      >
-                        다시 검사
-                      </button>
+                      {dedicatedTestRoutes[result.testId] ? (
+                        <Link
+                          href={getTestHref(result.testId, patient.id)}
+                          className="inline-flex rounded-lg border border-[#ddcdbd] bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:text-[#b85c3d]"
+                        >
+                          다시 검사
+                        </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onOpenTest(result.testId)}
+                          className="rounded-lg border border-[#ddcdbd] bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:text-[#b85c3d]"
+                        >
+                          다시 검사
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );
@@ -527,13 +556,19 @@ function HistoryView({
 
 function TestCard({
   test,
+  patientId,
   result,
   onStart,
 }: {
   test: SeniorTestDefinition;
+  patientId: string;
   result: SeniorTestResult | undefined;
   onStart: () => void;
 }) {
+  const isDedicatedTest = Boolean(dedicatedTestRoutes[test.id]);
+  const actionClassName =
+    "text-sm font-semibold text-[#1f3b2d] transition hover:text-[#b85c3d]";
+
   return (
     <article className="overflow-hidden rounded-3xl border border-[#ead7c8] bg-white shadow-sm">
       <div
@@ -583,13 +618,15 @@ function TestCard({
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={onStart}
-            className="text-sm font-semibold text-[#1f3b2d] transition hover:text-[#b85c3d]"
-          >
-            {result ? "다시 검사 →" : "시작 →"}
-          </button>
+          {isDedicatedTest ? (
+            <Link href={getTestHref(test.id, patientId)} className={actionClassName}>
+              {result ? "다시 검사 →" : "시작 →"}
+            </Link>
+          ) : (
+            <button type="button" onClick={onStart} className={actionClassName}>
+              {result ? "다시 검사 →" : "시작 →"}
+            </button>
+          )}
         </div>
       </div>
     </article>
@@ -611,7 +648,7 @@ function PlaceholderTestModal({
 }) {
   const test = getSeniorTestDefinition(testId);
 
-  if (!test) {
+  if (!test || dedicatedTestRoutes[test.id]) {
     return null;
   }
 
@@ -665,7 +702,7 @@ function PlaceholderTestModal({
           </p>
 
           <p className="mt-2 text-sm leading-6 text-slate-500">
-            Go / No-Go와 Corsi 블록은 전용 검사 화면으로 이동합니다. 이 검사는 아직 임시 완료 버튼으로만 결과 저장을 확인할 수 있습니다.
+            이 검사는 아직 전용 인터랙션 화면을 작성하기 전입니다. 임시 완료 저장으로 결과 연동만 확인할 수 있습니다.
           </p>
         </div>
 

@@ -1,11 +1,47 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { apiClient } from "@/lib/apiClient";
 
 type ViewMode = "card" | "list";
 
-const patients = [
+type PatientApiResponse = {
+  id: string;
+  guardian_id: string;
+  name: string;
+  birth_date: string | null;
+  gender: string | null;
+  relation: string | null;
+  phone: string | null;
+  diagnosis: string | null;
+  address: string | null;
+  memo: string | null;
+  care_status: string;
+  profile: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+};
+
+type PatientListItem = {
+  id: string;
+  name: string;
+  age: string;
+  gender: string;
+  condition: string;
+  address: string;
+  status: string;
+  progress: string;
+  relation: string;
+  caregiver: {
+    name: string;
+    phone: string;
+    wage: string;
+  } | null;
+  lastRecord: string | null;
+};
+
+const mockPatients = [
   {
     id: "jin",
     name: "진OO",
@@ -101,9 +137,70 @@ const patientActions = [
   },
 ];
 
+function mapPatientToListItem(patient: PatientApiResponse): PatientListItem {
+  return {
+    id: patient.id,
+    name: patient.name,
+    age: getAgeText(patient.birth_date),
+    gender: patient.gender ?? "-",
+    condition: patient.diagnosis || "진단 정보 없음",
+    address: patient.address || "주소 정보 없음",
+    status: getCareStatusText(patient.care_status),
+    progress: "25%",
+    relation: patient.relation || "-",
+    caregiver: null,
+    lastRecord: null,
+  };
+}
+
+function getAgeText(birthDate: string | null) {
+  if (!birthDate) {
+    return "-";
+  }
+
+  const birthYear = Number(birthDate.slice(0, 4));
+
+  if (Number.isNaN(birthYear)) {
+    return "-";
+  }
+
+  const currentYear = new Date().getFullYear();
+  return `${currentYear - birthYear}세`;
+}
+
+function getCareStatusText(status: string) {
+  if (status === "REGISTERED") {
+    return "간병인 미배정";
+  }
+
+  return status;
+}
+
 export default function GuardianPatientsPage() {
   const [viewMode, setViewMode] = useState<ViewMode>("card");
   const [searchTerm, setSearchTerm] = useState("");
+  const [patients, setPatients] = useState<PatientListItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState("");
+
+  useEffect(() => {
+    async function fetchPatients() {
+      try {
+        setIsLoading(true);
+        setErrorMessage("");
+
+        const result = await apiClient<PatientApiResponse[]>("/api/patients/");
+        setPatients(result.map(mapPatientToListItem));
+      } catch (error) {
+        console.error(error);
+        setErrorMessage("환자 목록을 불러오지 못했습니다. 로그인 상태와 백엔드 서버를 확인해 주세요.");
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    void fetchPatients();
+  }, []);
 
   const filteredPatients = useMemo(() => {
     const keyword = searchTerm.trim().toLowerCase();
@@ -115,7 +212,7 @@ export default function GuardianPatientsPage() {
     return patients.filter((patient) =>
       patient.name.toLowerCase().includes(keyword)
     );
-  }, [searchTerm]);
+  }, [patients, searchTerm]);
 
   const waitingCount = patients.filter((patient) => !patient.caregiver).length;
   const activeCount = patients.filter((patient) => patient.caregiver).length;
@@ -144,6 +241,18 @@ export default function GuardianPatientsPage() {
           </Link>
         </div>
       </header>
+
+      {isLoading && (
+        <section className="mb-5 rounded-3xl border border-[#ead7c8] bg-white p-8 text-center text-sm text-slate-500 shadow-sm">
+          환자 목록을 불러오는 중입니다.
+        </section>
+      )}
+
+      {errorMessage && (
+        <section className="mb-5 rounded-3xl border border-red-200 bg-red-50 p-5 text-sm font-semibold text-red-600">
+          {errorMessage}
+        </section>
+      )}
 
       <section className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="relative w-full lg:max-w-3xl">
@@ -190,10 +299,12 @@ export default function GuardianPatientsPage() {
       {filteredPatients.length === 0 ? (
         <section className="rounded-3xl border border-dashed border-[#ead7c8] bg-white p-10 text-center shadow-sm sm:p-12">
           <p className="text-lg font-bold text-slate-700">
-            검색 결과가 없습니다.
+            {patients.length === 0 ? "등록된 환자가 없습니다." : "검색 결과가 없습니다."}
           </p>
           <p className="mt-2 text-sm text-slate-500">
-            환자 이름을 다시 확인해 주세요.
+            {patients.length === 0
+              ? "환자 등록 버튼을 눌러 환자를 등록해 주세요."
+              : "환자 이름을 다시 확인해 주세요."}
           </p>
         </section>
       ) : viewMode === "card" ? (

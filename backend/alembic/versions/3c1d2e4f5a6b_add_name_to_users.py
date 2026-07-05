@@ -24,8 +24,8 @@ def upgrade():
     )
 
     op.execute("UPDATE users SET name = '관리자' WHERE email = 'admin@test.com' AND name IS NULL")
-    op.execute("UPDATE users SET name = '보호자' WHERE email = 'guardian@test.com' AND name IS NULL")
-    op.execute("UPDATE users SET name = '간병인' WHERE email = 'caregiver@test.com' AND name IS NULL")
+    op.execute("UPDATE users SET name = '테스트' WHERE email = 'guardian@test.com' AND name IS NULL")
+    op.execute("UPDATE users SET name = '테스트' WHERE email = 'caregiver@test.com' AND name IS NULL")
 
 
 def downgrade():

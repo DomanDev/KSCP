@@ -1,6 +1,50 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import { getMe } from "@/lib/auth";
+
+function formatTodayLabel() {
+  const now = new Date();
+  const weekdays = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
+
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  const weekday = weekdays[now.getDay()];
+
+  return `${year}-${month}-${day} ${weekday}`;
+}
+
+function getFallbackNameFromEmail(email: string) {
+  return email.split("@")[0] || "간병인";
+}
 
 export default function CoordinatorPage() {
+  const [caregiverName, setCaregiverName] = useState("간병인");
+  const [todayLabel, setTodayLabel] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+
+  useEffect(() => {
+    setTodayLabel(formatTodayLabel());
+
+    async function fetchMe() {
+      try {
+        setErrorMessage("");
+
+        const me = await getMe();
+        setCaregiverName(me.name || getFallbackNameFromEmail(me.email));
+      } catch (error) {
+        console.error(error);
+        setErrorMessage(
+          "사용자 정보를 불러오지 못했습니다. 로그인 상태와 백엔드 서버를 확인해 주세요."
+        );
+      }
+    }
+
+    void fetchMe();
+  }, []);
+
   return (
     <>
       <header className="mb-8 rounded-3xl border border-[#ead7c8] bg-white p-6 shadow-sm">
@@ -9,9 +53,9 @@ export default function CoordinatorPage() {
             <p className="text-sm font-semibold text-[#b85c3d]">
               CareAdvisor 간병인
             </p>
-            <h1 className="mt-2 text-3xl font-bold">안녕하세요, 간병인님</h1>
+            <h1 className="mt-2 text-3xl font-bold">안녕하세요, {caregiverName} 간병인님💙</h1>
             <p className="mt-2 text-sm text-slate-500">
-              오늘의 일정, 체크리스트, 돌봄 기록을 확인할 수 있습니다.
+              {todayLabel || "오늘 날짜를 불러오는 중입니다"} 오늘도 따뜻한 돌봄 부탁드립니다
             </p>
           </div>
 
@@ -32,6 +76,12 @@ export default function CoordinatorPage() {
           </div>
         </div>
       </header>
+
+      {errorMessage && (
+        <section className="mb-6 rounded-3xl border border-red-200 bg-red-50 p-5 text-sm font-semibold text-red-600">
+          {errorMessage}
+        </section>
+      )}
 
       <section className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-3xl bg-blue-500 p-6 text-white shadow-sm">

@@ -196,7 +196,7 @@ export default function GuardianPage() {
         <div className="flex items-center justify-between gap-4">
           <div>
             <h1 className="text-3xl font-bold text-blue-900">
-              안녕하세요, {guardianName} 보호자님 👋
+              안녕하세요, {guardianName} 보호자님👋
             </h1>
             <p className="mt-2 text-sm text-slate-500">
               {todayLabel || "오늘 날짜를 불러오는 중입니다"} · 소중한 가족의 돌봄을 함께합니다

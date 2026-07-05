@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { apiClient } from "@/lib/apiClient";
 
 type StepId =
   | "basic"
@@ -275,9 +277,12 @@ const initialForm: FormState = {
 };
 
 export default function GuardianPatientNewPage() {
+  const router = useRouter();
+
   const [currentStep, setCurrentStep] = useState(0);
   const [form, setForm] = useState<FormState>(initialForm);
   const [showErrors, setShowErrors] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const currentStepData = steps[currentStep];
   const progress = Math.round(((currentStep + 1) / steps.length) * 100);
@@ -335,6 +340,35 @@ export default function GuardianPatientNewPage() {
     scrollModalToTop();
   };
 
+  const handleSubmit = async () => {
+    setIsSubmitting(true);
+
+    try {
+      await apiClient("/api/patients/", {
+        method: "POST",
+        body: JSON.stringify({
+          name: form.name.trim(),
+          birth_date: toIsoDate(form.birthDate),
+          gender: form.gender || null,
+          relation: form.relation || null,
+          phone: null,
+          diagnosis: form.diagnosis || null,
+          address: form.address || null,
+          memo: form.specialNote || form.guardianRequest || null,
+          profile: form,
+        }),
+      });
+
+      alert("환자 등록이 완료되었습니다.");
+      router.push("/guardian/patients");
+    } catch (error) {
+      console.error(error);
+      alert("환자 등록에 실패했습니다. 백엔드 서버와 로그인 상태를 확인해 주세요.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleNext = () => {
     setShowErrors(true);
 
@@ -349,9 +383,7 @@ export default function GuardianPatientNewPage() {
       return;
     }
 
-    alert(
-      "현재는 프론트엔드 mock 등록입니다. 이후 FastAPI와 연결하면 입력값을 POST /patients API로 전달하면 됩니다."
-    );
+    void handleSubmit();
   };
 
   return (
@@ -505,9 +537,14 @@ export default function GuardianPatientNewPage() {
               <button
                 type="button"
                 onClick={handleNext}
-                className="rounded-xl bg-[#b85c3d] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
+                disabled={isSubmitting}
+                className="rounded-xl bg-[#b85c3d] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {currentStep === steps.length - 1 ? "등록 완료" : "다음 →"}
+                {currentStep === steps.length - 1
+                  ? isSubmitting
+                    ? "등록 중..."
+                    : "등록 완료"
+                  : "다음 →"}
               </button>
             </div>
           </section>
@@ -1815,4 +1852,15 @@ function scrollModalToTop() {
       scrollTarget.scrollTo({ top: 0, behavior: "smooth" });
     }
   });
+}
+
+// 날짜 변환 함수
+function toIsoDate(value: string) {
+  const [month, day, year] = value.split("/");
+
+  if (!month || !day || !year) {
+    return null;
+  }
+
+  return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
 }

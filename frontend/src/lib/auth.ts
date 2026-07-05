@@ -11,6 +11,7 @@ type DevLoginResponse = {
 type MeResponse = {
   id: string;
   email: string;
+  name: string | null;
   role: UserRole;
   is_active: boolean;
   is_verified: boolean;

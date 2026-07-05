@@ -13,6 +13,7 @@ from app.api.endpoints import (
     admin_notifications,
     admin_report_revisions,
     auth,
+    patients,
     results,
     survey_responses,
     surveys,
@@ -48,6 +49,7 @@ app.add_middleware(
 
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
 app.include_router(users.router, prefix="/api/users", tags=["Users"])
+app.include_router(patients.router, prefix="/api/patients", tags=["Patients"])
 app.include_router(surveys.router, prefix="/api/surveys", tags=["Surveys"])
 app.include_router(
     survey_responses.router,

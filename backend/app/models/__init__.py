@@ -15,6 +15,7 @@ from app.models.survey import (
     SurveyResponse,
     SurveyResponseStatus,
 )
+from app.models.patient import Patient
 
 __all__ = [
     "AuditActorRole",
@@ -27,6 +28,7 @@ __all__ = [
     "NotificationChannel",
     "NotificationStatus",
     "NotificationType",
+    "Patient",
     "ReportRevision",
     "ReportRevisionStatus",
     "Survey",

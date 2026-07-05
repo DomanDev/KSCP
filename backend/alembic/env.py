@@ -7,7 +7,7 @@ from app.core.config import settings
 from app.db.base import Base
 
 # Import only clean rebuild models that should be included in new migrations.
-from app.models import User  # noqa: F401
+from app.models import Patient, User  # noqa: F401
 
 config = context.config
 

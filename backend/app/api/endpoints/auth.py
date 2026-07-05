@@ -38,7 +38,7 @@ def register(
     try:
         user = AuthService.create_user(
             db,
-            UserCreate(email=normalized_email, password=user_in.password, role=user_in.role.value),
+            UserCreate(email=normalized_email, name=user_in.name, password=user_in.password, role=user_in.role.value),
         )
         db.commit()
         db.refresh(user)
@@ -143,6 +143,11 @@ def dev_login(
         UserRole.GUARDIAN: "guardian@test.com",
         UserRole.CAREGIVER: "caregiver@test.com",
     }
+    name_by_role = {
+        UserRole.ADMIN: "관리자",
+        UserRole.GUARDIAN: "보호자",
+        UserRole.CAREGIVER: "간병인",
+    }
 
     email = email_by_role[payload.role]
     user = AuthService.get_user_by_email(db, email)
@@ -152,6 +157,7 @@ def dev_login(
             db,
             UserCreate(
                 email=email,
+                name=name_by_role[payload.role],
                 password="test1234!",
                 role=payload.role,
             ),
@@ -159,6 +165,11 @@ def dev_login(
         user.is_verified = True
         db.commit()
         db.refresh(user)
+    else:
+        if user.name is None:
+            user.name = name_by_role[payload.role]
+            db.commit()
+            db.refresh(user)
 
     access_token = AuthService.create_access_token_for_user(user)
 

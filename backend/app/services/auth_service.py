@@ -39,6 +39,7 @@ class AuthService:
         normalized_email = AuthService.normalize_email(str(user_in.email))
         user = User(
             email=normalized_email,
+            name=user_in.name,
             password_hash=AuthService.hash_password(user_in.password),
             role=user_in.role.value if isinstance(user_in.role, UserRole) else str(user_in.role),
         )

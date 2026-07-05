@@ -8,15 +8,16 @@ from app.models.user import UserRole
 
 class UserCreate(BaseModel):
     email: EmailStr
+    name: str | None = Field(default=None, max_length=50)
     password: str = Field(..., min_length=8, max_length=128)
     role: UserRole = UserRole.USER
 
 
 class UserRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-
     id: UUID
     email: EmailStr
+    name: str | None
     role: UserRole
     is_active: bool
     is_verified: bool

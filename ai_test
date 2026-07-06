@@ -185,7 +185,7 @@ if __name__ == "__main__":
     print("⚡ [시뮬레이션] VIP 돌봄 계획서 및 주간 상세 스케줄 통합 출력 엔진 가동...")
     try:
         
-        MY_API_KEY = os.getenv("OPENAI_API_KEY", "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")
+        MY_API_KEY = os.getenv("OPENAI_API_KEY", "openai 키 입력")
         
         engine = GPTCareEngine(api_key=MY_API_KEY) 
         structured_report = engine.generate_care_plan(mock_database_payload)

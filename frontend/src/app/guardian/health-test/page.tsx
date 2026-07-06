@@ -39,6 +39,7 @@ const dedicatedTestRoutes: Partial<Record<SeniorTestId, string>> = {
   "go-no-go": "/guardian/health-test/go-no-go",
   corsi: "/guardian/health-test/corsi",
   "trail-making": "/guardian/health-test/trail-making",
+  "shape-copy": "/guardian/health-test/shape-copy",
 };
 
 function getTestHref(testId: SeniorTestId, patientId: string) {

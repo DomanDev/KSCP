@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
+import { apiClient } from "@/lib/apiClient";
 import {
   useEffect,
   useState,
@@ -132,367 +133,22 @@ type Patient = {
   seniorTests: SeniorTest[];
 };
 
-const sampleAiSchedules: AiSchedule[] = [
-  {
-    version: "v3",
-    status: "승인 대기",
-    createdAt: "2026-06-01 12:27",
-    summary:
-      "최근 보호자 메모에서 식사량 감소와 배변 문제 가능성이 확인되어, 식사 관찰과 컨디션 확인을 강화한 주간 돌봄 계획입니다.",
-    goals: [
-      "식사량과 수분 섭취 여부를 매 방문마다 확인",
-      "배변 여부와 컨디션 변화를 보호자에게 공유",
-      "무리하지 않는 범위에서 가벼운 활동 유도",
-    ],
-    recommendedSchedule: [
-      "오전: 컨디션 확인, 복약 여부 확인, 식사량 기록",
-      "오후: 가벼운 산책 또는 실내 활동 보조",
-      "저녁: 식사 보조, 배변 여부 확인, 보호자 공유 메모 작성",
-    ],
-    cautions: [
-      "식사를 거부하면 억지로 권하지 않고 보호자에게 공유",
-      "어지럼증이나 급격한 컨디션 저하가 있으면 즉시 기록",
-      "의료 행위는 포함하지 않음",
-    ],
-    weeklySchedule: [
-      {
-        day: "월요일",
-        morning: "기상 후 컨디션 확인, 복약 여부 체크",
-        afternoon: "가벼운 산책 또는 실내 스트레칭 보조",
-        evening: "식사량 기록, 배변 여부 보호자 공유",
-      },
-      {
-        day: "수요일",
-        morning: "수분 섭취량 확인, 식사 준비 보조",
-        afternoon: "인지 자극 대화 및 간단한 활동",
-        evening: "복약 확인, 이상 징후 메모 작성",
-      },
-      {
-        day: "금요일",
-        morning: "주간 컨디션 변화 정리",
-        afternoon: "이동 보조 및 생활공간 정리",
-        evening: "다음 주 요청사항 보호자와 공유",
-      },
-    ],
-    todayPlan: [
-      {
-        time: "09:00",
-        title: "방문 시작 및 안부 확인",
-        detail: "수면 상태, 기분, 통증 여부를 간단히 확인합니다.",
-      },
-      {
-        time: "10:00",
-        title: "복약 및 식사 보조",
-        detail: "복약 여부를 확인하고 식사량을 기록합니다.",
-      },
-      {
-        time: "14:00",
-        title: "가벼운 활동 보조",
-        detail: "컨디션에 따라 실내 걷기 또는 스트레칭을 진행합니다.",
-      },
-      {
-        time: "17:00",
-        title: "보호자 공유 메모 작성",
-        detail: "식사, 배변, 컨디션 변화를 공유 메모로 남깁니다.",
-      },
-    ],
-  },
-  {
-    version: "v2",
-    status: "승인 대기",
-    createdAt: "2026-05-19 09:24",
-    summary:
-      "일상생활 지원을 중심으로 복약 확인, 식사 보조, 가벼운 산책을 포함한 기본 돌봄 계획입니다.",
-    goals: [
-      "일상 루틴 안정화",
-      "복약 여부 확인",
-      "보호자 요청사항 빠른 공유",
-    ],
-    recommendedSchedule: [
-      "오전: 안부 확인 및 복약 체크",
-      "오후: 식사 보조 및 주변 정리",
-      "저녁: 보호자에게 상태 공유",
-    ],
-    cautions: [
-      "활동량은 당일 컨디션에 맞게 조절",
-      "식사량 변화가 있으면 메모 작성",
-      "낙상 위험이 있는 동작은 보조 필요",
-    ],
-    weeklySchedule: [
-      {
-        day: "화요일",
-        morning: "안부 확인 및 복약 체크",
-        afternoon: "식사 보조, 주변 환경 정리",
-        evening: "보호자에게 간단 상태 공유",
-      },
-      {
-        day: "목요일",
-        morning: "컨디션 확인, 수분 섭취 유도",
-        afternoon: "가벼운 산책 보조",
-        evening: "식사량 및 특이사항 기록",
-      },
-    ],
-    todayPlan: [
-      {
-        time: "09:30",
-        title: "안부 확인",
-        detail: "기상 후 상태와 불편한 점을 확인합니다.",
-      },
-      {
-        time: "12:00",
-        title: "점심 식사 보조",
-        detail: "식사량과 식사 거부 여부를 기록합니다.",
-      },
-      {
-        time: "16:30",
-        title: "간단 정리 및 공유",
-        detail: "생활공간 정리 후 보호자에게 메모를 남깁니다.",
-      },
-    ],
-  },
-  {
-    version: "v1",
-    status: "완료",
-    createdAt: "2026-05-05 01:31",
-    summary:
-      "초기 등록 정보를 기반으로 생성된 기본 돌봄 계획입니다. 환자 상태 기록이 적어 일반적인 루틴 중심으로 구성되었습니다.",
-    goals: [
-      "초기 상태 파악",
-      "기본 생활 지원",
-      "보호자와 간병인 간 기록 흐름 확보",
-    ],
-    recommendedSchedule: [
-      "방문 시 컨디션 확인",
-      "식사 및 이동 보조",
-      "방문 후 간단한 기록 작성",
-    ],
-    cautions: [
-      "초기 데이터가 부족하므로 기록 누적 필요",
-      "반복적인 이상 징후는 공유 메모에 작성",
-      "보호자 요청사항을 우선 확인",
-    ],
-    weeklySchedule: [
-      {
-        day: "월요일",
-        morning: "초기 컨디션 확인",
-        afternoon: "식사 및 이동 보조",
-        evening: "방문 기록 작성",
-      },
-      {
-        day: "금요일",
-        morning: "보호자 요청사항 확인",
-        afternoon: "생활 지원",
-        evening: "다음 방문 준비사항 정리",
-      },
-    ],
-    todayPlan: [
-      {
-        time: "10:00",
-        title: "기본 상태 확인",
-        detail: "컨디션, 식사, 이동 상태를 간단히 확인합니다.",
-      },
-      {
-        time: "13:00",
-        title: "일상생활 지원",
-        detail: "필요한 이동과 식사 보조를 진행합니다.",
-      },
-      {
-        time: "16:00",
-        title: "기록 작성",
-        detail: "특이사항을 간단히 정리합니다.",
-      },
-    ],
-  },
-];
-
-const patients: Patient[] = [
-  {
-    id: "jin",
-    name: "진OO",
-    age: "69세",
-    gender: "여자",
-    condition: "중증 치매",
-    diagnosis: "중증 치매",
-    mobility: "휠체어 이동",
-    diet: "부드러운 음식",
-    address: "경기도 성남시 중원구 대원로 106-202",
-    relation: "배우자",
-    caregiver: null,
-    medications: [],
-    emergencyContacts: [
-      { name: "신OO", type: "주 보호자", phone: "010-3333-3333" },
-      { name: "신OO", type: "비상 연락", phone: "010-3333-3333" },
-    ],
-    timeline: [],
-    aiSchedules: [],
-    careRecords: [],
-    memos: [],
-    seniorTests: createEmptySeniorTests(),
-  },
-  {
-    id: "park",
-    name: "박OO",
-    age: "68세",
-    gender: "남자",
-    condition: "정상",
-    diagnosis: "루게릭",
-    mobility: "독립 보행",
-    diet: "일반식",
-    address: "경기도 일산 요진 캐슬 101-1001",
-    relation: "배우자",
-    caregiver: {
-      id: "caregiver-kwon",
-      name: "권수진",
-      phone: "010-1234-5678",
-      wage: "시급 20,170원",
-      status: "수락됨",
-    },
-    medications: [
-      {
-        id: "med-1",
-        name: "루게릭 약",
-        dose: "10mg",
-        timing: ["아침", "저녁"],
-        note: "식후 복용",
-      },
-    ],
-    emergencyContacts: [
-      { name: "신OO", type: "주 보호자", phone: "010-3333-3333" },
-      { name: "신OO", type: "비상 연락", phone: "010-3333-3333" },
-    ],
-    timeline: [
-      {
-        id: "timeline-1",
-        date: "2026.06.01",
-        time: "12:27",
-        type: "ai",
-        title: "AI v3 생성됨",
-        status: "승인 대기",
-        content:
-          "식사 관찰과 컨디션 확인을 강화한 주간 돌봄 계획이 생성되었습니다.",
-      },
-      {
-        id: "timeline-2",
-        date: "2026.05.21",
-        time: "07:29",
-        type: "memo",
-        title: "홍수진 보호자 메모",
-        content: "대소변을 안하시네요.",
-      },
-      {
-        id: "timeline-3",
-        date: "2026.05.21",
-        time: "07:28",
-        type: "memo",
-        title: "홍수진 보호자 메모",
-        content: "식사를 잘 안합니다.",
-      },
-    ],
-    aiSchedules: sampleAiSchedules,
-    careRecords: [],
-    memos: [
-      {
-        id: "memo-1",
-        author: "홍수진",
-        role: "보호자",
-        category: "관찰",
-        content: "대소변을 안하시네요.",
-        createdAt: "5/21 07:29",
-      },
-      {
-        id: "memo-2",
-        author: "홍수진",
-        role: "보호자",
-        category: "관찰",
-        content: "식사를 잘 안합니다.",
-        createdAt: "5/21 07:28",
-      },
-    ],
-    seniorTests: createEmptySeniorTests(),
-  },
-  {
-    id: "kim",
-    name: "김OO",
-    age: "85세",
-    gender: "남자",
-    condition: "경도 치매",
-    diagnosis: "경도 치매",
-    mobility: "보행 보조기 사용",
-    diet: "일반식",
-    address: "서울특별시 노원구 힐스테이트 8동 777호",
-    relation: "자녀",
-    caregiver: {
-      id: "caregiver-seo",
-      name: "서영수",
-      phone: "010-3333-4444",
-      wage: "시급 18,992원",
-      status: "진행 중",
-    },
-    medications: [
-      {
-        id: "med-kim-1",
-        name: "혈압약",
-        dose: "5mg",
-        timing: ["아침"],
-        note: "아침 식사 후 복용",
-      },
-    ],
-    emergencyContacts: [
-      { name: "김OO", type: "주 보호자", phone: "010-4567-8901" },
-    ],
-    timeline: [
-      {
-        id: "kim-timeline-1",
-        date: "2026.06.02",
-        time: "13:10",
-        type: "care-record",
-        title: "서영수 간병인 기록",
-        content: "식사량은 양호했고 산책을 20분 진행했습니다.",
-      },
-    ],
-    aiSchedules: sampleAiSchedules,
-    careRecords: [
-      {
-        id: "kim-record-1",
-        date: "2026.06.02",
-        time: "13:10",
-        caregiverName: "서영수",
-        observation: "식사량 양호, 산책 20분 진행",
-        nextMemo: "다음 방문 시 혈압 측정 여부 확인",
-      },
-    ],
-    memos: [],
-    seniorTests: createEmptySeniorTests(),
-  },
-  {
-    id: "hwang",
-    name: "황OO",
-    age: "83세",
-    gender: "남자",
-    condition: "중증 치매",
-    diagnosis: "중증 치매",
-    mobility: "부분 보조",
-    diet: "부드러운 음식",
-    address: "서울특별시 동대문구 자이 3동 714호",
-    relation: "자녀",
-    caregiver: {
-      id: "caregiver-kwon",
-      name: "권수진",
-      phone: "010-1234-5678",
-      wage: "시급 19,345원",
-      status: "진행 중",
-    },
-    medications: [],
-    emergencyContacts: [
-      { name: "황OO", type: "주 보호자", phone: "010-5678-9012" },
-    ],
-    timeline: [],
-    aiSchedules: sampleAiSchedules,
-    careRecords: [],
-    memos: [],
-    seniorTests: createEmptySeniorTests(),
-  },
-];
+type PatientApiResponse = {
+  id: string;
+  guardian_id: string;
+  name: string;
+  birth_date: string | null;
+  gender: string | null;
+  relation: string | null;
+  phone: string | null;
+  diagnosis: string | null;
+  address: string | null;
+  memo: string | null;
+  care_status: string;
+  profile: Record<string, unknown> | null;
+  created_at: string;
+  updated_at: string;
+};
 
 const tabs: { id: PatientTab; label: string; icon: string }[] = [
   { id: "timeline", label: "케어 타임라인", icon: "⟳" },
@@ -511,13 +167,154 @@ const memoCategories: MemoCategory[] = [
   "중요",
 ];
 
+function mapPatientToDetailItem(patient: PatientApiResponse): Patient {
+  const profile = patient.profile ?? {};
+
+  return {
+    id: patient.id,
+    name: patient.name,
+    age: getAgeText(patient.birth_date),
+    gender: patient.gender ?? "-",
+    condition: patient.diagnosis || "진단 정보 없음",
+    diagnosis: patient.diagnosis || "진단 정보 없음",
+    mobility: getProfileText(
+      profile,
+      ["mobilityType", "mobility", "walkingStatus"],
+      "이동 정보 없음"
+    ),
+    diet: getProfileText(
+      profile,
+      ["mealType", "diet", "meal"],
+      "식이 정보 없음"
+    ),
+    address: patient.address || "주소 정보 없음",
+    relation: patient.relation || "-",
+    caregiver: null,
+    medications: [],
+    emergencyContacts: patient.phone
+      ? [
+          {
+            name: "연락처",
+            type: "등록 연락처",
+            phone: patient.phone,
+          },
+        ]
+      : [],
+    timeline: patient.memo
+      ? [
+          {
+            id: `${patient.id}-memo`,
+            date: formatDateText(patient.created_at),
+            time: formatTimeText(patient.created_at),
+            type: "memo",
+            title: "보호자 메모",
+            content: patient.memo,
+          },
+        ]
+      : [],
+    aiSchedules: [],
+    careRecords: [],
+    memos: patient.memo
+      ? [
+          {
+            id: `${patient.id}-memo`,
+            author: "보호자",
+            role: "보호자",
+            category: "일반",
+            content: patient.memo,
+            createdAt: formatDateTimeText(patient.created_at),
+          },
+        ]
+      : [],
+    seniorTests: createEmptySeniorTests(),
+  };
+}
+
+function getAgeText(birthDate: string | null) {
+  if (!birthDate) {
+    return "-";
+  }
+
+  const birthYear = Number(birthDate.slice(0, 4));
+
+  if (Number.isNaN(birthYear)) {
+    return "-";
+  }
+
+  const currentYear = new Date().getFullYear();
+  return `${currentYear - birthYear}세`;
+}
+
+function getProfileText(
+  profile: Record<string, unknown>,
+  keys: string[],
+  fallback: string
+) {
+  for (const key of keys) {
+    const value = profile[key];
+    const text = stringifyProfileValue(value);
+
+    if (text) {
+      return text;
+    }
+  }
+
+  return fallback;
+}
+
+function stringifyProfileValue(value: unknown) {
+  if (typeof value === "string" && value.trim()) {
+    return value;
+  }
+
+  if (Array.isArray(value) && value.length > 0) {
+    return value.map(String).join(", ");
+  }
+
+  return null;
+}
+
+function formatDateText(value: string) {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "-";
+  }
+
+  return date.toLocaleDateString("ko-KR");
+}
+
+function formatTimeText(value: string) {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "-";
+  }
+
+  return date.toLocaleTimeString("ko-KR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatDateTimeText(value: string) {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "-";
+  }
+
+  return date.toLocaleString("ko-KR", {
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export default function GuardianPatientDetailPage() {
   const params = useParams<{ patientId: string }>();
   const searchParams = useSearchParams();
-
-  const patient = patients.find(
-    (item) => item.id === params.patientId
-  );
 
   const initialTab = getInitialTab(searchParams.get("tab"));
 
@@ -527,13 +324,42 @@ export default function GuardianPatientDetailPage() {
   const [memoCategory, setMemoCategory] =
     useState<MemoCategory>("일반");
 
-  const [memos, setMemos] = useState<SharedMemo[]>(
-    patient?.memos ?? []
-  );
+  const [patient, setPatient] = useState<Patient | null>(null);
+  const [memos, setMemos] = useState<SharedMemo[]>([]);
+  const [seniorTests, setSeniorTests] = useState<SeniorTest[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState("");
 
-  const [seniorTests, setSeniorTests] = useState<SeniorTest[]>(
-    patient?.seniorTests ?? []
-  );
+    useEffect(() => {
+      async function fetchPatient() {
+        try {
+          setIsLoading(true);
+          setErrorMessage("");
+
+          const result = await apiClient<PatientApiResponse>(
+            `/api/patients/${params.patientId}`
+          );
+
+          const mappedPatient = mapPatientToDetailItem(result);
+
+          setPatient(mappedPatient);
+          setMemos(mappedPatient.memos);
+          setSeniorTests(mappedPatient.seniorTests);
+        } catch (error) {
+          console.error(error);
+          setPatient(null);
+          setMemos([]);
+          setSeniorTests([]);
+          setErrorMessage(
+            "환자 정보를 불러오지 못했습니다. 로그인 상태와 환자 정보를 확인해 주세요."
+          );
+        } finally {
+          setIsLoading(false);
+        }
+      }
+
+      void fetchPatient();
+    }, [params.patientId]);
 
   useEffect(() => {
     setActiveTab(getInitialTab(searchParams.get("tab")));
@@ -615,6 +441,27 @@ export default function GuardianPatientDetailPage() {
     };
   }, [patient]);
 
+  if (isLoading) {
+    return (
+      <>
+        <div className="mb-5">
+          <Link
+            href="/guardian/patients"
+            className="text-sm font-semibold text-slate-600 transition hover:text-[#b85c3d]"
+          >
+            ← 환자 관리로
+          </Link>
+        </div>
+
+        <section className="rounded-3xl border border-[#ead7c8] bg-white p-12 text-center shadow-sm">
+          <p className="text-lg font-bold text-slate-700">
+            환자 정보를 불러오는 중입니다.
+          </p>
+        </section>
+      </>
+    );
+  }
+
   if (!patient) {
     return (
       <>
@@ -633,7 +480,7 @@ export default function GuardianPatientDetailPage() {
           </p>
 
           <p className="mt-2 text-sm text-slate-500">
-            현재 등록되지 않은 환자입니다.
+            {errorMessage || "현재 등록되지 않은 환자입니다."}
           </p>
         </section>
       </>

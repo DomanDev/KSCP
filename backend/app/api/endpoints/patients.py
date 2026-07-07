@@ -6,10 +6,31 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db, require_guardian
 from app.models.patient import Patient
 from app.models.user import User
-from app.schemas.patient import PatientCreate, PatientRead
+from app.schemas.patient import PatientCreate, PatientRead, PatientUpdate
 
 router = APIRouter()
 
+def get_patient_or_404(
+    patient_id: UUID,
+    db: Session,
+    current_guardian: User,
+) -> Patient:
+    patient = (
+        db.query(Patient)
+        .filter(
+            Patient.id == patient_id,
+            Patient.guardian_id == current_guardian.id,
+        )
+        .first()
+    )
+
+    if patient is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Patient not found.",
+        )
+
+    return patient
 
 @router.post("/", response_model=PatientRead, status_code=status.HTTP_201_CREATED)
 def create_patient(
@@ -56,19 +77,23 @@ def get_my_patient(
     db: Session = Depends(get_db),
     current_guardian: User = Depends(require_guardian),
 ) -> Patient:
-    patient = (
-        db.query(Patient)
-        .filter(
-            Patient.id == patient_id,
-            Patient.guardian_id == current_guardian.id,
-        )
-        .first()
-    )
+    return get_patient_or_404(patient_id, db, current_guardian)
 
-    if patient is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Patient not found.",
-        )
+@router.patch("/{patient_id}", response_model=PatientRead)
+def update_my_patient(
+    patient_id: UUID,
+    patient_in: PatientUpdate,
+    db: Session = Depends(get_db),
+    current_guardian: User = Depends(require_guardian),
+) -> Patient:
+    patient = get_patient_or_404(patient_id, db, current_guardian)
+
+    update_data = patient_in.model_dump(exclude_unset=True)
+
+    for field, value in update_data.items():
+        setattr(patient, field, value)
+
+    db.commit()
+    db.refresh(patient)
 
     return patient

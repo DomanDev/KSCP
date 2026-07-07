@@ -4,10 +4,16 @@
 backend/.env
 frontend/.env.local
 
+# Virtual environment
+.venv/
+venv/
+
 # python
 .venv/
 backend/.venv/
 __pycache__/
+*.py[cod]
+*$py.class
 
 # node
 node_modules/

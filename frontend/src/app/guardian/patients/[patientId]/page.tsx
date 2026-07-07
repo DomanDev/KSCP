@@ -543,6 +543,12 @@ export default function GuardianPatientDetailPage() {
 
           <div className="flex flex-wrap gap-3">
             <Link
+              href={`/guardian/patients/${patient.id}/edit`}
+              className="whitespace-nowrap rounded-xl border border-[#ead7c8] bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:text-[#b85c3d]"
+            >
+              ✎ 환자 정보 수정
+            </Link>
+            <Link
               href={`/guardian/ai-schedule?patientId=${patient.id}`}
               className="whitespace-nowrap rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
             >

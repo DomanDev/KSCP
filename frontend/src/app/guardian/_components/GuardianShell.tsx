@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+import { apiClient } from "@/lib/apiClient";
 
 const guardianMenuItems = [
   { label: "홈", href: "/guardian", icon: "⌂" },
@@ -16,6 +18,45 @@ const guardianMenuItems = [
   { label: "관심사 그룹", href: "/guardian/groups", icon: "♧" },
 ];
 
+type UserRole = "USER" | "ADMIN" | "GUARDIAN" | "CAREGIVER";
+
+type UserMeResponse = {
+  id: string;
+  email: string;
+  name: string | null;
+  phone: string | null;
+  birth_date: string | null;
+  gender: string | null;
+  address: string | null;
+  role: UserRole;
+  is_active: boolean;
+  is_verified: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+const roleLabelMap: Record<UserRole, string> = {
+  USER: "일반",
+  ADMIN: "관리자",
+  GUARDIAN: "보호자",
+  CAREGIVER: "간병인",
+};
+
+const roleDescriptionMap: Record<UserRole, string> = {
+  USER: "일반 사용자 계정",
+  ADMIN: "서비스 관리 계정",
+  GUARDIAN: "가족 돌봄 관리 계정",
+  CAREGIVER: "간병 업무 관리 계정",
+};
+
+function getFallbackNameFromEmail(email: string) {
+  return email.split("@")[0] || "사용자";
+}
+
+function getInitial(name: string) {
+  return name.trim()[0] ?? "사";
+}
+
 export default function GuardianShell({
   children,
 }: {
@@ -23,6 +64,36 @@ export default function GuardianShell({
 }) {
   const pathname = usePathname();
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [currentUser, setCurrentUser] = useState<UserMeResponse | null>(null);
+
+  useEffect(() => {
+    async function fetchCurrentUser() {
+      try {
+        const me = await apiClient<UserMeResponse>("/api/auth/me");
+        setCurrentUser(me);
+      } catch (error) {
+        console.error(error);
+        setCurrentUser(null);
+      }
+    }
+
+    void fetchCurrentUser();
+
+    window.addEventListener("user-profile-updated", fetchCurrentUser);
+
+    return () => {
+      window.removeEventListener("user-profile-updated", fetchCurrentUser);
+    };
+  }, []);
+
+  const displayName =
+    currentUser?.name?.trim() ||
+    (currentUser ? getFallbackNameFromEmail(currentUser.email) : "사용자");
+
+  const roleLabel = currentUser ? roleLabelMap[currentUser.role] : "계정";
+  const roleDescription = currentUser
+    ? roleDescriptionMap[currentUser.role]
+    : "로그인 정보를 불러오는 중";
 
   return (
     <main className="min-h-screen bg-[#f7f3eb] text-slate-900">
@@ -93,13 +164,15 @@ export default function GuardianShell({
           {!isCollapsed ? (
             <div className="mb-3 rounded-2xl border border-[#ead7c8] bg-white p-4">
               <p className="text-xs font-semibold text-slate-400">
-                보호자 계정
+                {roleLabel} 계정
               </p>
 
-              <p className="mt-1 font-bold text-slate-800">홍수진 보호자님</p>
+              <p className="mt-1 truncate font-bold text-slate-800">
+                {displayName} {roleLabel}님
+              </p>
 
               <p className="mt-1 text-xs text-slate-500">
-                가족 돌봄 관리 계정
+                {roleDescription}
               </p>
 
               <Link
@@ -115,7 +188,7 @@ export default function GuardianShell({
               title="프로필 수정"
               className="mb-3 flex h-11 w-full items-center justify-center rounded-xl border border-[#ead7c8] bg-white text-sm font-bold text-[#b85c3d] transition hover:border-[#b85c3d]"
             >
-              홍
+              프로필
             </Link>
           )}
 

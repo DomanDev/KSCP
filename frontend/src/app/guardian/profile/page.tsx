@@ -1,5 +1,6 @@
 "use client";
 
+import { apiClient } from "@/lib/apiClient";
 import Link from "next/link";
 import {
   useEffect,
@@ -13,6 +14,22 @@ import {
 type ProfileTab = "profile" | "patients" | "account";
 type Gender = "남자" | "여자" | "기타";
 type PasswordStep = "verify" | "change";
+type UserRole = "USER" | "ADMIN" | "GUARDIAN" | "CAREGIVER";
+
+type UserMeResponse = {
+  id: string;
+  email: string;
+  name: string | null;
+  phone: string | null;
+  birth_date: string | null;
+  gender: string | null;
+  address: string | null;
+  role: UserRole;
+  is_active: boolean;
+  is_verified: boolean;
+  created_at: string;
+  updated_at: string;
+};
 
 type ProfileForm = {
   name: string;
@@ -31,54 +48,122 @@ type ManagedPatient = {
   condition: string;
 };
 
-const managedPatients: ManagedPatient[] = [
-  {
-    id: "jin",
-    name: "진OO",
-    age: "69세",
-    gender: "여자",
-    condition: "중증 치매",
-  },
-  {
-    id: "park",
-    name: "박OO",
-    age: "68세",
-    gender: "남자",
-    condition: "정상",
-  },
-  {
-    id: "kim",
-    name: "김OO",
-    age: "85세",
-    gender: "남자",
-    condition: "경도 치매",
-  },
-  {
-    id: "hwang",
-    name: "황OO",
-    age: "83세",
-    gender: "남자",
-    condition: "중증 치매",
-  },
-];
+type PatientApiResponse = {
+  id: string;
+  guardian_id: string;
+  name: string;
+  birth_date: string | null;
+  gender: string | null;
+  relation: string | null;
+  phone: string | null;
+  diagnosis: string | null;
+  address: string | null;
+  memo: string | null;
+  care_status: string;
+  profile: Record<string, unknown> | null;
+  created_at: string;
+  updated_at: string;
+};
 
 const initialProfile: ProfileForm = {
-  name: "홍수진",
-  email: "guardian1@demo.com",
-  phone: "010-1000-8750",
+  name: "",
+  email: "",
+  phone: "",
   birthDate: "",
-  gender: "여자",
+  gender: "기타",
   address: "",
 };
+
+function getAgeText(birthDate: string | null) {
+  if (!birthDate) {
+    return "나이 미입력";
+  }
+
+  const birth = new Date(birthDate);
+  const today = new Date();
+
+  if (Number.isNaN(birth.getTime())) {
+    return "나이 미입력";
+  }
+
+  let age = today.getFullYear() - birth.getFullYear();
+  const hasBirthdayPassed =
+    today.getMonth() > birth.getMonth() ||
+    (today.getMonth() === birth.getMonth() &&
+      today.getDate() >= birth.getDate());
+
+  if (!hasBirthdayPassed) {
+    age -= 1;
+  }
+
+  return `만 ${age}세`;
+}
+
+function mapPatientToManagedPatient(patient: PatientApiResponse): ManagedPatient {
+  return {
+    id: patient.id,
+    name: patient.name,
+    age: getAgeText(patient.birth_date),
+    gender: patient.gender ?? "성별 미입력",
+    condition: patient.diagnosis ?? "진단 정보 없음",
+  };
+}
+
+function toProfileGender(value: string | null): Gender {
+  if (value === "남자" || value === "여자" || value === "기타") {
+    return value;
+  }
+
+  return "기타";
+}
+
+function toRoleLabel(role: UserRole) {
+  const labels: Record<UserRole, string> = {
+    USER: "일반",
+    ADMIN: "관리자",
+    GUARDIAN: "보호자",
+    CAREGIVER: "간병인",
+  };
+
+  return labels[role];
+}
+
+function formatDateTime(value: string) {
+  if (!value) {
+    return "-";
+  }
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "-";
+  }
+
+  return date.toLocaleString("ko-KR", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 export default function GuardianProfilePage() {
   const [activeTab, setActiveTab] = useState<ProfileTab>("profile");
   const [profile, setProfile] = useState<ProfileForm>(initialProfile);
+  const [userRole, setUserRole] = useState<UserRole>("GUARDIAN");
+  const [createdAt, setCreatedAt] = useState("");
+  const [updatedAt, setUpdatedAt] = useState("");
   const [profileImage, setProfileImage] = useState("");
   const [formError, setFormError] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
   const [imageError, setImageError] = useState("");
   const [saveMessage, setSaveMessage] = useState("");
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [managedPatients, setManagedPatients] = useState<ManagedPatient[]>([]);
+  const [isPatientsLoading, setIsPatientsLoading] = useState(false);
+  const [patientsErrorMessage, setPatientsErrorMessage] = useState("");
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const objectUrlRef = useRef<string | null>(null);
@@ -90,6 +175,63 @@ export default function GuardianProfilePage() {
       }
     };
   }, []);
+
+  useEffect(() => {
+    async function fetchProfile() {
+      try {
+        setIsLoading(true);
+
+        const me = await apiClient<UserMeResponse>("/api/auth/me");
+
+        setProfile({
+          name: me.name ?? "",
+          email: me.email,
+          phone: me.phone ?? "",
+          birthDate: me.birth_date ?? "",
+          gender: toProfileGender(me.gender),
+          address: me.address ?? "",
+        });
+
+        setUserRole(me.role);
+        setCreatedAt(me.created_at);
+        setUpdatedAt(me.updated_at);
+        setFormError("");
+      } catch (error) {
+        console.error(error);
+        setFormError("프로필 정보를 불러오지 못했습니다. 로그인 상태를 확인해 주세요.");
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    void fetchProfile();
+  }, []);
+
+  useEffect(() => {
+    if (activeTab !== "patients") {
+      return;
+    }
+
+    async function fetchManagedPatients() {
+      try {
+        setIsPatientsLoading(true);
+        setPatientsErrorMessage("");
+
+        const patients = await apiClient<PatientApiResponse[]>("/api/patients/");
+
+        setManagedPatients(patients.map(mapPatientToManagedPatient));
+      } catch (error) {
+        console.error(error);
+        setPatientsErrorMessage(
+          "관리 환자 목록을 불러오지 못했습니다. 로그인 상태를 확인해 주세요."
+        );
+      } finally {
+        setIsPatientsLoading(false);
+      }
+    }
+
+    void fetchManagedPatients();
+  }, [activeTab]);
 
   const handleProfileChange = (
     key: keyof ProfileForm,
@@ -139,7 +281,7 @@ export default function GuardianProfilePage() {
     setSaveMessage("");
   };
 
-  const handleSaveProfile = (event: FormEvent<HTMLFormElement>) => {
+  const handleSaveProfile = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     if (!profile.name.trim()) {
@@ -152,16 +294,56 @@ export default function GuardianProfilePage() {
       return;
     }
 
-    if (profile.birthDate && !isValidBirthDate(profile.birthDate)) {
-      setFormError("생년월일을 MM/DD/YYYY 형식으로 입력해 주세요.");
-      return;
-    }
-
+    setIsSaving(true);
     setFormError("");
-    setSaveMessage(
-      "프로필 정보가 저장되었습니다. 현재는 프론트엔드 화면에만 반영됩니다."
-    );
+    setSaveMessage("");
+
+    try {
+      const updatedProfile = await apiClient<UserMeResponse>("/api/auth/me", {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: profile.name.trim(),
+          phone: profile.phone || null,
+          birth_date: profile.birthDate || null,
+          gender: profile.gender || null,
+          address: profile.address || null,
+        }),
+      });
+
+      setProfile({
+        name: updatedProfile.name ?? "",
+        email: updatedProfile.email,
+        phone: updatedProfile.phone ?? "",
+        birthDate: updatedProfile.birth_date ?? "",
+        gender: toProfileGender(updatedProfile.gender),
+        address: updatedProfile.address ?? "",
+      });
+
+      setUserRole(updatedProfile.role);
+      setCreatedAt(updatedProfile.created_at);
+      setUpdatedAt(updatedProfile.updated_at);
+
+      setSaveMessage("프로필 정보가 저장되었습니다.");
+      window.dispatchEvent(new Event("user-profile-updated"));
+    } catch (error) {
+      console.error(error);
+      setFormError("프로필 정보 저장에 실패했습니다. 백엔드 서버와 로그인 상태를 확인해 주세요.");
+    } finally {
+      setIsSaving(false);
+    }
   };
+
+  if (isLoading) {
+    return (
+      <main className="mx-auto w-full max-w-4xl">
+        <section className="rounded-3xl border border-[#ead7c8] bg-white p-10 text-center shadow-sm">
+          <p className="font-bold text-slate-700">
+            프로필 정보를 불러오는 중입니다.
+          </p>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <>
@@ -180,7 +362,7 @@ export default function GuardianProfilePage() {
               </h1>
 
               <p className="mt-1 text-sm text-slate-400">
-                보호자 · {profile.email}
+                {toRoleLabel(userRole)} · {profile.email}
               </p>
             </div>
           </div>
@@ -241,8 +423,7 @@ export default function GuardianProfilePage() {
                   <p className="font-bold text-slate-800">프로필 사진</p>
 
                   <p className="mt-2 text-sm leading-6 text-slate-400">
-                    권장 크기 512×512 이상, JPG 또는 PNG 형식을 사용할 수
-                    있습니다.
+                    현재 사진은 화면 미리보기만 지원합니다. 이미지 저장은 추후 파일 업로드 기능에서 연결합니다.
                   </p>
 
                   <input
@@ -336,16 +517,11 @@ export default function GuardianProfilePage() {
 
                 <FormField label="생년월일">
                   <input
+                    type="date"
                     value={profile.birthDate}
                     onChange={(event) =>
-                      handleProfileChange(
-                        "birthDate",
-                        formatBirthDate(event.target.value)
-                      )
+                      handleProfileChange("birthDate", event.target.value)
                     }
-                    placeholder="MM/DD/YYYY"
-                    maxLength={10}
-                    inputMode="numeric"
                     className={inputClassName}
                   />
                 </FormField>
@@ -387,12 +563,15 @@ export default function GuardianProfilePage() {
                 </div>
               )}
 
+              <div className="mt-8 flex justify-center">
               <button
                 type="submit"
-                className="mt-6 rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
+                disabled={isSaving}
+                className="rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                ▣ 저장
+                {isSaving ? "저장 중..." : "▣ 저장"}
               </button>
+            </div>
             </form>
           </section>
         )}
@@ -405,34 +584,70 @@ export default function GuardianProfilePage() {
               icon="♙"
             />
 
-            <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
-              {managedPatients.map((patient) => (
-                <Link
-                  key={patient.id}
-                  href={`/guardian/patients/${patient.id}`}
-                  className="group rounded-2xl border border-[#ead7c8] bg-white p-4 transition hover:-translate-y-0.5 hover:border-[#b85c3d] hover:shadow-md"
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-blue-50 text-lg font-bold text-blue-500">
-                      {patient.name[0]}
-                    </div>
+            <div className="p-5">
+              {isPatientsLoading && (
+                <div className="rounded-2xl border border-[#ead7c8] bg-[#fffaf6] px-4 py-6 text-center text-sm font-semibold text-slate-500">
+                  관리 환자 목록을 불러오는 중입니다.
+                </div>
+              )}
 
-                    <div className="min-w-0">
-                      <h3 className="truncate font-bold text-slate-800 transition group-hover:text-[#b85c3d]">
-                        {patient.name}
-                      </h3>
+              {!isPatientsLoading && patientsErrorMessage && (
+                <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-6 text-center text-sm font-semibold text-red-600">
+                  {patientsErrorMessage}
+                </div>
+              )}
 
-                      <p className="mt-1 text-sm text-slate-500">
-                        {patient.age} · {patient.gender}
-                      </p>
+              {!isPatientsLoading &&
+                !patientsErrorMessage &&
+                managedPatients.length === 0 && (
+                  <div className="rounded-2xl border border-[#ead7c8] bg-[#fffaf6] px-4 py-8 text-center">
+                    <p className="font-bold text-slate-700">등록된 환자가 없습니다.</p>
+                    <p className="mt-2 text-sm text-slate-400">
+                      환자 관리 메뉴에서 환자를 먼저 등록해 주세요.
+                    </p>
 
-                      <p className="mt-1 truncate text-xs text-slate-400">
-                        {patient.condition}
-                      </p>
-                    </div>
+                    <Link
+                      href="/guardian/patients/new"
+                      className="mt-4 inline-flex rounded-xl bg-[#b85c3d] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
+                    >
+                      환자 등록하기
+                    </Link>
                   </div>
-                </Link>
-              ))}
+                )}
+
+              {!isPatientsLoading &&
+                !patientsErrorMessage &&
+                managedPatients.length > 0 && (
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {managedPatients.map((patient) => (
+                      <Link
+                        key={patient.id}
+                        href={`/guardian/patients/${patient.id}`}
+                        className="group rounded-2xl border border-[#ead7c8] bg-white p-4 transition hover:-translate-y-0.5 hover:border-[#b85c3d] hover:shadow-md"
+                      >
+                        <div className="flex items-center gap-4">
+                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-blue-50 text-lg font-bold text-blue-500">
+                            {patient.name[0]}
+                          </div>
+
+                          <div className="min-w-0">
+                            <h3 className="truncate font-bold text-slate-800 transition group-hover:text-[#b85c3d]">
+                              {patient.name}
+                            </h3>
+
+                            <p className="mt-1 text-sm text-slate-500">
+                              {patient.age} · {patient.gender}
+                            </p>
+
+                            <p className="mt-1 truncate text-xs text-slate-400">
+                              {patient.condition}
+                            </p>
+                          </div>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                )}
             </div>
           </section>
         )}
@@ -456,16 +671,16 @@ export default function GuardianProfilePage() {
 
                   <AccountRow label="역할">
                     <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-600">
-                      보호자
+                      {toRoleLabel(userRole)}
                     </span>
                   </AccountRow>
 
                   <AccountRow label="가입일">
-                    <span className="text-slate-700">2026-04-29</span>
+                    <span className="text-slate-700">{formatDateTime(createdAt)}</span>
                   </AccountRow>
 
-                  <AccountRow label="마지막 로그인" isLast>
-                    <span className="text-slate-700">2026-07-03 13:27</span>
+                  <AccountRow label="최근 수정일" isLast>
+                    <span className="text-slate-700">{formatDateTime(updatedAt)}</span>
                   </AccountRow>
                 </div>
               </div>
@@ -567,6 +782,7 @@ function PasswordChangeModal({
     onComplete();
   };
 
+  
   return (
     <div
       className="fixed inset-0 z-[80] flex items-center justify-center bg-black/45 px-4 py-6"

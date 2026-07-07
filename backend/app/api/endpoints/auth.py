@@ -8,7 +8,7 @@ from app.core.config import settings
 from app.models.audit_log import AuditActorRole, AuditLogAction, AuditTargetType
 from app.models.user import User, UserRole
 from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse
-from app.schemas.user import UserCreate, UserRead
+from app.schemas.user import UserCreate, UserRead, UserUpdate
 from app.schemas.auth import DevLoginRequest, DevLoginResponse, LoginRequest, RegisterRequest, TokenResponse
 from app.services.audit_service import AuditService
 from app.services.auth_service import AuthService
@@ -181,4 +181,20 @@ def dev_login(
 
 @router.get("/me", response_model=UserRead)
 def read_me(current_user: User = Depends(require_active_user)) -> User:
+    return current_user
+
+@router.patch("/me", response_model=UserRead)
+def update_me(
+    user_in: UserUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_active_user),
+) -> User:
+    update_data = user_in.model_dump(exclude_unset=True)
+
+    for field, value in update_data.items():
+        setattr(current_user, field, value)
+
+    db.commit()
+    db.refresh(current_user)
+
     return current_user

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
@@ -18,13 +18,23 @@ class UserRead(BaseModel):
     id: UUID
     email: EmailStr
     name: str | None
+    phone: str | None
+    birth_date: date | None
+    gender: str | None
+    address: str | None
     role: UserRole
     is_active: bool
     is_verified: bool
     created_at: datetime
     updated_at: datetime
 
-
+class UserUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=50)
+    phone: str | None = Field(default=None, max_length=30)
+    birth_date: date | None = None
+    gender: str | None = Field(default=None, max_length=20)
+    address: str | None = Field(default=None, max_length=255)
+    
 class UserCreateRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=50)
     dob: str = Field(..., description="YYYY-MM-DD")

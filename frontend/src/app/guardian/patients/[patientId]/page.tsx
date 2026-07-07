@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { apiClient } from "@/lib/apiClient";
 import {
   useEffect,
@@ -312,8 +312,27 @@ function formatDateTimeText(value: string) {
   });
 }
 
+function getApiErrorMessage(error: unknown) {
+  if (!(error instanceof Error) || !error.message) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(error.message) as { detail?: unknown };
+
+    if (typeof parsed.detail === "string") {
+      return parsed.detail;
+    }
+
+    return error.message;
+  } catch {
+    return error.message;
+  }
+}
+
 export default function GuardianPatientDetailPage() {
   const params = useParams<{ patientId: string }>();
+  const router = useRouter();
   const searchParams = useSearchParams();
 
   const initialTab = getInitialTab(searchParams.get("tab"));
@@ -325,6 +344,7 @@ export default function GuardianPatientDetailPage() {
     useState<MemoCategory>("일반");
 
   const [patient, setPatient] = useState<Patient | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [memos, setMemos] = useState<SharedMemo[]>([]);
   const [seniorTests, setSeniorTests] = useState<SeniorTest[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -441,6 +461,43 @@ export default function GuardianPatientDetailPage() {
     };
   }, [patient]);
 
+  const handleDeletePatient = async () => {
+    if (!patient) {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `${patient.name} 환자 정보를 삭제하시겠습니까?\n\n케어 기록 또는 간병인 매칭이 진행된 환자는 삭제할 수 없습니다.`
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    setIsDeleting(true);
+
+    try {
+      await apiClient<void>(`/api/patients/${patient.id}`, {
+        method: "DELETE",
+      });
+
+      alert("환자 정보가 삭제되었습니다.");
+      router.push("/guardian/patients");
+    } catch (error) {
+      const apiErrorMessage = getApiErrorMessage(error);
+
+      if (apiErrorMessage) {
+        alert(apiErrorMessage);
+        return;
+      }
+
+      console.error(error);
+      alert("환자 정보 삭제에 실패했습니다. 백엔드 서버와 로그인 상태를 확인해 주세요.");
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <>
@@ -542,25 +599,33 @@ export default function GuardianPatientDetailPage() {
           </div>
 
           <div className="flex flex-wrap gap-3">
-            <Link
-              href={`/guardian/patients/${patient.id}/edit`}
-              className="whitespace-nowrap rounded-xl border border-[#ead7c8] bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:text-[#b85c3d]"
-            >
-              ✎ 환자 정보 수정
-            </Link>
+            
             <Link
               href={`/guardian/ai-schedule?patientId=${patient.id}`}
               className="whitespace-nowrap rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
             >
               ▣ AI 케어 스케줄 생성
             </Link>
-
             <Link
               href="/guardian/ai-schedule"
               className="whitespace-nowrap rounded-xl border border-[#ead7c8] bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:text-[#b85c3d]"
             >
               ▣ 스케줄 관리
             </Link>
+            <Link
+              href={`/guardian/patients/${patient.id}/edit`}
+              className="whitespace-nowrap rounded-xl border border-[#ead7c8] bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:text-[#b85c3d]"
+            >
+              ✎ 환자 정보 수정
+            </Link>
+            <button
+              type="button"
+              onClick={handleDeletePatient}
+              disabled={isDeleting}
+              className="whitespace-nowrap rounded-xl border border-red-200 bg-red-50 px-5 py-3 text-sm font-semibold text-red-600 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isDeleting ? "삭제 중..." : "삭제"}
+            </button>
           </div>
         </div>
       </header>

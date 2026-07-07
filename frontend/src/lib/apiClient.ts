@@ -19,9 +19,15 @@ export async function apiClient<T>(
     },
   });
 
+  const responseText = await response.text();
+
   if (!response.ok) {
-    throw new Error(await response.text());
+    throw new Error(responseText || "API 요청에 실패했습니다.");
   }
 
-  return response.json();
+  if (response.status === 204 || !responseText) {
+    return undefined as T;
+  }
+
+  return JSON.parse(responseText) as T;
 }

@@ -187,7 +187,7 @@ export default function GuardianShell({ children }: { children: ReactNode }) {
                 className="relative flex h-10 w-10 items-center justify-center rounded-full border border-[#e0cfc0] bg-white text-lg text-slate-700 shadow-sm transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
                 aria-label="알림 열기"
               >
-                ♫
+                🔔
                 {notificationState.unreadCount > 0 && (
                   <span className="absolute -right-2 -top-2 min-w-6 rounded-full bg-[#b85c3d] px-1.5 py-0.5 text-xs font-bold text-white">
                     {notificationState.unreadCount}

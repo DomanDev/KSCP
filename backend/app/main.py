@@ -13,6 +13,7 @@ from app.api.endpoints import (
     admin_notifications,
     admin_report_revisions,
     auth,
+    caregiver_match_requests,
     patients,
     results,
     survey_responses,
@@ -77,7 +78,11 @@ app.include_router(
     tags=["Admin Notifications"],
 )
 app.include_router(results.router, prefix="/api/results", tags=["Results"])
-
+app.include_router(
+    caregiver_match_requests.router,
+    prefix="/api/caregiver-match-requests",
+    tags=["Caregiver Match Requests"],
+)
 
 @app.get("/", tags=["Health Check"])
 def health_check():

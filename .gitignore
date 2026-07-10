@@ -1,0 +1,24 @@
+# env
+.env
+.env.local
+backend/.env
+frontend/.env.local
+
+# Virtual environment
+.venv/
+venv/
+
+# python
+.venv/
+backend/.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# node
+node_modules/
+.next/
+frontend/.next/
+
+# local db
+*.sqlite3

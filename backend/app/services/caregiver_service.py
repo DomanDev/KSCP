@@ -1,0 +1,345 @@
+from datetime import date, datetime, timezone
+from uuid import UUID
+
+from sqlalchemy import func, or_
+from sqlalchemy.orm import Session
+
+from app.models.caregiver import Caregiver, CaregiverStatus
+from app.models.caregiver_assignment import (
+    CaregiverAssignment,
+    CaregiverAssignmentStatus,
+)
+from app.models.patient import Patient
+from app.models.user import User
+from app.schemas.caregiver import CaregiverAssignmentRead
+
+
+class CaregiverService:
+    ADMIN_ALLOWED_ASSIGNMENT_STATUSES = {
+        status.value for status in CaregiverAssignmentStatus
+    }
+
+    @staticmethod
+    def list_available_caregivers(
+        db: Session,
+        *,
+        skip: int = 0,
+        limit: int = 50,
+        search: str | None = None,
+        service: str | None = None,
+        region: str | None = None,
+    ) -> list[Caregiver]:
+        query = db.query(Caregiver).filter(Caregiver.status == CaregiverStatus.ACTIVE.value)
+
+        if search:
+            keyword = f"%{search.strip()}%"
+            query = query.filter(Caregiver.name.ilike(keyword))
+        if service:
+            query = query.filter(Caregiver.services.contains([service]))
+        if region:
+            query = query.filter(Caregiver.service_regions.contains([region]))
+
+        return (
+            query.order_by(Caregiver.rating.desc().nullslast(), Caregiver.created_at.desc())
+            .offset(skip)
+            .limit(limit)
+            .all()
+        )
+
+    @staticmethod
+    def list_admin_caregivers(
+        db: Session,
+        *,
+        skip: int = 0,
+        limit: int = 50,
+        search: str | None = None,
+        status: str | None = None,
+    ) -> list[Caregiver]:
+        query = db.query(Caregiver)
+
+        if search:
+            keyword = f"%{search.strip()}%"
+            query = query.filter(
+                or_(
+                    Caregiver.name.ilike(keyword),
+                    Caregiver.phone.ilike(keyword),
+                )
+            )
+        if status:
+            query = query.filter(Caregiver.status == status)
+
+        return (
+            query.order_by(Caregiver.created_at.desc(), Caregiver.id.desc())
+            .offset(skip)
+            .limit(limit)
+            .all()
+        )
+
+    @staticmethod
+    def get_caregiver(db: Session, caregiver_id: UUID) -> Caregiver | None:
+        return db.query(Caregiver).filter(Caregiver.id == caregiver_id).first()
+
+    @staticmethod
+    def get_active_caregiver(db: Session, caregiver_id: UUID) -> Caregiver | None:
+        return (
+            db.query(Caregiver)
+            .filter(
+                Caregiver.id == caregiver_id,
+                Caregiver.status == CaregiverStatus.ACTIVE.value,
+            )
+            .first()
+        )
+
+    @staticmethod
+    def update_caregiver(
+        db: Session,
+        caregiver: Caregiver,
+        update_data: dict,
+    ) -> Caregiver:
+        status = update_data.get("status")
+        if status is not None and status not in {status.value for status in CaregiverStatus}:
+            raise ValueError("Invalid caregiver status.")
+
+        for field, value in update_data.items():
+            setattr(caregiver, field, value)
+
+        db.commit()
+        db.refresh(caregiver)
+        return caregiver
+
+    @staticmethod
+    def get_owned_patient(db: Session, patient_id: UUID, guardian_id: UUID) -> Patient | None:
+        return (
+            db.query(Patient)
+            .filter(Patient.id == patient_id, Patient.guardian_id == guardian_id)
+            .first()
+        )
+
+    @staticmethod
+    def get_patient(db: Session, patient_id: UUID) -> Patient | None:
+        return db.query(Patient).filter(Patient.id == patient_id).first()
+
+    @staticmethod
+    def create_assignment(
+        db: Session,
+        *,
+        patient: Patient,
+        caregiver: Caregiver,
+        guardian_id: UUID,
+        requested_by: UUID,
+        hourly_rate,
+        memo: str | None,
+        start_date: date | None = None,
+        end_date: date | None = None,
+    ) -> CaregiverAssignment:
+        CaregiverService._validate_assignment_dates(start_date, end_date)
+        assignment = CaregiverAssignment(
+            patient_id=patient.id,
+            guardian_id=guardian_id,
+            caregiver_id=caregiver.id,
+            hourly_rate=hourly_rate,
+            start_date=start_date,
+            end_date=end_date,
+            status=CaregiverAssignmentStatus.REQUESTED.value,
+            memo=memo,
+            requested_by=requested_by,
+        )
+        db.add(assignment)
+        db.commit()
+        db.refresh(assignment)
+        return assignment
+
+    @staticmethod
+    def get_assignment(db: Session, assignment_id: UUID) -> CaregiverAssignment | None:
+        return (
+            db.query(CaregiverAssignment)
+            .filter(CaregiverAssignment.id == assignment_id)
+            .first()
+        )
+
+    @staticmethod
+    def get_guardian_assignment(
+        db: Session,
+        assignment_id: UUID,
+        guardian_id: UUID,
+    ) -> CaregiverAssignment | None:
+        return (
+            db.query(CaregiverAssignment)
+            .filter(
+                CaregiverAssignment.id == assignment_id,
+                CaregiverAssignment.guardian_id == guardian_id,
+            )
+            .first()
+        )
+
+    @staticmethod
+    def list_guardian_assignments(
+        db: Session,
+        *,
+        guardian_id: UUID,
+        skip: int = 0,
+        limit: int = 50,
+    ) -> list[CaregiverAssignmentRead]:
+        rows = (
+            db.query(CaregiverAssignment, Patient, Caregiver)
+            .join(Patient, CaregiverAssignment.patient_id == Patient.id)
+            .join(Caregiver, CaregiverAssignment.caregiver_id == Caregiver.id)
+            .filter(CaregiverAssignment.guardian_id == guardian_id)
+            .order_by(CaregiverAssignment.created_at.desc(), CaregiverAssignment.id.desc())
+            .offset(skip)
+            .limit(limit)
+            .all()
+        )
+        return [
+            CaregiverService._build_assignment_read(assignment, patient, None, caregiver)
+            for assignment, patient, caregiver in rows
+        ]
+
+    @staticmethod
+    def list_admin_assignments(
+        db: Session,
+        *,
+        skip: int = 0,
+        limit: int = 50,
+        status: str | None = None,
+        patient_id: UUID | None = None,
+        guardian_id: UUID | None = None,
+        caregiver_id: UUID | None = None,
+    ) -> list[CaregiverAssignmentRead]:
+        query = (
+            db.query(CaregiverAssignment, Patient, User, Caregiver)
+            .join(Patient, CaregiverAssignment.patient_id == Patient.id)
+            .join(User, CaregiverAssignment.guardian_id == User.id)
+            .join(Caregiver, CaregiverAssignment.caregiver_id == Caregiver.id)
+        )
+
+        if status:
+            query = query.filter(CaregiverAssignment.status == status)
+        if patient_id:
+            query = query.filter(CaregiverAssignment.patient_id == patient_id)
+        if guardian_id:
+            query = query.filter(CaregiverAssignment.guardian_id == guardian_id)
+        if caregiver_id:
+            query = query.filter(CaregiverAssignment.caregiver_id == caregiver_id)
+
+        rows = (
+            query.order_by(CaregiverAssignment.created_at.desc(), CaregiverAssignment.id.desc())
+            .offset(skip)
+            .limit(limit)
+            .all()
+        )
+        return [
+            CaregiverService._build_assignment_read(assignment, patient, guardian, caregiver)
+            for assignment, patient, guardian, caregiver in rows
+        ]
+
+    @staticmethod
+    def cancel_guardian_assignment(
+        db: Session,
+        assignment: CaregiverAssignment,
+        guardian: User,
+    ) -> CaregiverAssignment:
+        if assignment.status in {
+            CaregiverAssignmentStatus.CANCELLED.value,
+            CaregiverAssignmentStatus.COMPLETED.value,
+        }:
+            raise ValueError("Assignment cannot be cancelled.")
+
+        now = datetime.now(timezone.utc)
+        assignment.status = CaregiverAssignmentStatus.CANCELLED.value
+        assignment.cancelled_by = guardian.id
+        assignment.cancelled_at = now
+        db.commit()
+        db.refresh(assignment)
+        return assignment
+
+    @staticmethod
+    def update_admin_assignment(
+        db: Session,
+        assignment: CaregiverAssignment,
+        admin: User,
+        update_data: dict,
+    ) -> CaregiverAssignment:
+        caregiver_id = update_data.get("caregiver_id")
+        if caregiver_id is not None and caregiver_id != assignment.caregiver_id:
+            caregiver = CaregiverService.get_active_caregiver(db, caregiver_id)
+            if caregiver is None:
+                raise ValueError("Caregiver not found.")
+
+        start_date = update_data.get("start_date", assignment.start_date)
+        end_date = update_data.get("end_date", assignment.end_date)
+        CaregiverService._validate_assignment_dates(start_date, end_date)
+
+        status = update_data.get("status")
+        if status is not None:
+            if status not in CaregiverService.ADMIN_ALLOWED_ASSIGNMENT_STATUSES:
+                raise ValueError("Invalid assignment status.")
+            now = datetime.now(timezone.utc)
+            if status in {
+                CaregiverAssignmentStatus.ACCEPTED.value,
+                CaregiverAssignmentStatus.ACTIVE.value,
+            } and assignment.approved_at is None:
+                assignment.approved_by = admin.id
+                assignment.approved_at = now
+            if status == CaregiverAssignmentStatus.CANCELLED.value and assignment.cancelled_at is None:
+                assignment.cancelled_by = admin.id
+                assignment.cancelled_at = now
+
+        for field, value in update_data.items():
+            setattr(assignment, field, value)
+
+        db.commit()
+        db.refresh(assignment)
+        return assignment
+
+    @staticmethod
+    def count_assignments_by_patient(db: Session, patient_ids: list[UUID]) -> dict[UUID, int]:
+        if not patient_ids:
+            return {}
+
+        rows = (
+            db.query(CaregiverAssignment.patient_id, func.count(CaregiverAssignment.id))
+            .filter(CaregiverAssignment.patient_id.in_(patient_ids))
+            .group_by(CaregiverAssignment.patient_id)
+            .all()
+        )
+        return {patient_id: count for patient_id, count in rows}
+
+    @staticmethod
+    def _build_assignment_read(
+        assignment: CaregiverAssignment,
+        patient: Patient | None,
+        guardian: User | None,
+        caregiver: Caregiver | None,
+    ) -> CaregiverAssignmentRead:
+        return CaregiverAssignmentRead(
+            id=assignment.id,
+            patient_id=assignment.patient_id,
+            guardian_id=assignment.guardian_id,
+            caregiver_id=assignment.caregiver_id,
+            patient_name=patient.name if patient is not None else None,
+            patient_gender=patient.gender if patient is not None else None,
+            guardian_name=guardian.name if guardian is not None else None,
+            caregiver_name=caregiver.name if caregiver is not None else None,
+            hourly_rate=assignment.hourly_rate,
+            start_date=assignment.start_date,
+            end_date=assignment.end_date,
+            status=assignment.status,
+            memo=assignment.memo,
+            requested_by=assignment.requested_by,
+            approved_by=assignment.approved_by,
+            cancelled_by=assignment.cancelled_by,
+            requested_at=assignment.requested_at,
+            approved_at=assignment.approved_at,
+            cancelled_at=assignment.cancelled_at,
+            created_at=assignment.created_at,
+            updated_at=assignment.updated_at,
+        )
+
+    @staticmethod
+    def _validate_assignment_dates(
+        start_date: date | None,
+        end_date: date | None,
+    ) -> None:
+        if start_date is not None and end_date is not None and end_date < start_date:
+            raise ValueError("Assignment end date cannot be before start date.")

@@ -1,8 +1,12 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
-from app.api.deps import get_db, require_guardian
+from app.api.deps import (
+    get_db,
+    require_caregiver,
+    require_guardian,
+)
 from app.models.caregiver_match_request import (
     CaregiverMatchRequest,
     CaregiverMatchRequestStatus,
@@ -12,6 +16,7 @@ from app.models.user import User, UserRole
 from app.schemas.caregiver_match_request import (
     CaregiverMatchRequestCreate,
     CaregiverMatchRequestRead,
+    CaregiverReceivedMatchRequestRead,
 )
 
 
@@ -21,6 +26,43 @@ MATCH_REQUEST_ALLOWED_PATIENT_STATUSES = {
     "REGISTERED",
     "MATCHING",
 }
+
+@router.get(
+    "/received",
+    response_model=list[CaregiverReceivedMatchRequestRead],
+)
+def list_received_caregiver_match_requests(
+    status_filter: CaregiverMatchRequestStatus | None = Query(
+        default=None,
+        alias="status",
+    ),
+    db: Session = Depends(get_db),
+    current_caregiver: User = Depends(require_caregiver),
+) -> list[CaregiverMatchRequest]:
+    query = (
+        db.query(CaregiverMatchRequest)
+        .options(
+            joinedload(CaregiverMatchRequest.patient),
+            joinedload(CaregiverMatchRequest.guardian),
+        )
+        .filter(
+            CaregiverMatchRequest.caregiver_id
+            == current_caregiver.id
+        )
+    )
+
+    if status_filter is not None:
+        query = query.filter(
+            CaregiverMatchRequest.status
+            == status_filter.value
+        )
+
+    return (
+        query.order_by(
+            CaregiverMatchRequest.created_at.desc()
+        )
+        .all()
+    )
 
 
 def get_guardian_patient_or_404(

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -26,3 +26,27 @@ class CaregiverMatchRequestRead(BaseModel):
     responded_at: datetime | None
     created_at: datetime
     updated_at: datetime
+
+class CaregiverMatchPatientSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name: str
+    birth_date: date | None
+    gender: str | None
+    diagnosis: str | None
+    care_status: str
+
+
+class CaregiverMatchGuardianSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name: str | None
+
+
+class CaregiverReceivedMatchRequestRead(
+    CaregiverMatchRequestRead
+):
+    patient: CaregiverMatchPatientSummary
+    guardian: CaregiverMatchGuardianSummary

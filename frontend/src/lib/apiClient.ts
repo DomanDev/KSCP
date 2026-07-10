@@ -22,6 +22,11 @@ export async function apiClient<T>(
   const responseText = await response.text();
 
   if (!response.ok) {
+    if (response.status === 401 && typeof window !== "undefined") {
+      localStorage.removeItem("access_token");
+      localStorage.removeItem("user_role");
+    }
+
     throw new Error(responseText || "API 요청에 실패했습니다.");
   }
 

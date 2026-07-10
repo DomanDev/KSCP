@@ -13,8 +13,9 @@ router = APIRouter()
 DELETABLE_CARE_STATUSES = {"REGISTERED"}
 
 PATIENT_DELETE_BLOCKED_MESSAGE = (
-    "케어 기록 또는 간병인 매칭이 진행된 환자는 삭제할 수 없습니다."
+    "케어 기록 또는 간병인 매칭이 진행 중인 환자는 삭제할 수 없습니다."
 )
+
 
 def get_patient_or_404(
     patient_id: UUID,
@@ -38,13 +39,15 @@ def get_patient_or_404(
 
     return patient
 
+
 def ensure_patient_can_be_deleted(patient: Patient) -> None:
     if patient.care_status not in DELETABLE_CARE_STATUSES:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=PATIENT_DELETE_BLOCKED_MESSAGE,
         )
-    
+
+
 @router.post("/", response_model=PatientRead, status_code=status.HTTP_201_CREATED)
 def create_patient(
     patient_in: PatientCreate,
@@ -59,6 +62,8 @@ def create_patient(
         relation=patient_in.relation,
         phone=patient_in.phone,
         diagnosis=patient_in.diagnosis,
+        cognitive_status=patient_in.cognitive_status,
+        mobility_status=patient_in.mobility_status,
         address=patient_in.address,
         memo=patient_in.memo,
         profile=patient_in.profile,
@@ -92,6 +97,7 @@ def get_my_patient(
 ) -> Patient:
     return get_patient_or_404(patient_id, db, current_guardian)
 
+
 @router.patch("/{patient_id}", response_model=PatientRead)
 def update_my_patient(
     patient_id: UUID,
@@ -110,6 +116,7 @@ def update_my_patient(
     db.refresh(patient)
 
     return patient
+
 
 @router.delete("/{patient_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_my_patient(

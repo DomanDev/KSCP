@@ -1,0 +1,99 @@
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class CaregiverSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name: str
+    gender: str | None
+    birth_date: date | None
+    experience_years: int | None
+    introduction: str | None
+    services: list[Any]
+    service_regions: list[Any]
+    languages: list[Any]
+    certifications: list[Any]
+    preferred_work_types: list[Any]
+    availability: dict[str, Any]
+    base_hourly_rate: Decimal | None
+    rating: Decimal | None
+    review_count: int
+    status: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class AdminCaregiverRead(CaregiverSummary):
+    user_id: UUID | None
+    phone: str | None
+    profile: dict[str, Any]
+
+
+class AdminCaregiverUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=50)
+    phone: str | None = Field(default=None, max_length=30)
+    gender: str | None = Field(default=None, max_length=20)
+    birth_date: date | None = None
+    experience_years: int | None = Field(default=None, ge=0, le=80)
+    introduction: str | None = None
+    services: list[Any] | None = None
+    service_regions: list[Any] | None = None
+    languages: list[Any] | None = None
+    certifications: list[Any] | None = None
+    preferred_work_types: list[Any] | None = None
+    availability: dict[str, Any] | None = None
+    base_hourly_rate: Decimal | None = Field(default=None, ge=0)
+    rating: Decimal | None = Field(default=None, ge=0, le=5)
+    review_count: int | None = Field(default=None, ge=0)
+    status: str | None = Field(default=None, max_length=30)
+    profile: dict[str, Any] | None = None
+
+
+class CaregiverAssignmentCreate(BaseModel):
+    patient_id: UUID
+    caregiver_id: UUID
+    hourly_rate: Decimal | None = Field(default=None, ge=0)
+    start_date: date | None = None
+    end_date: date | None = None
+    memo: str | None = None
+
+
+class CaregiverAssignmentUpdate(BaseModel):
+    caregiver_id: UUID | None = None
+    hourly_rate: Decimal | None = Field(default=None, ge=0)
+    start_date: date | None = None
+    end_date: date | None = None
+    status: str | None = Field(default=None, max_length=30)
+    memo: str | None = None
+
+
+class CaregiverAssignmentRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    patient_id: UUID
+    guardian_id: UUID
+    caregiver_id: UUID
+    patient_name: str | None = None
+    patient_gender: str | None = None
+    guardian_name: str | None = None
+    caregiver_name: str | None = None
+    hourly_rate: Decimal | None
+    start_date: date | None
+    end_date: date | None
+    status: str
+    memo: str | None
+    requested_by: UUID | None
+    approved_by: UUID | None
+    cancelled_by: UUID | None
+    requested_at: datetime
+    approved_at: datetime | None
+    cancelled_at: datetime | None
+    created_at: datetime
+    updated_at: datetime

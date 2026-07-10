@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 
 import {
   SENIOR_CARE_UPDATED_EVENT,
@@ -74,7 +74,7 @@ function getTestHref(testId: SeniorTestId, patientId: string) {
   return `/guardian/health-test?patientId=${patientId}&test=${testId}`;
 }
 
-export default function GuardianHealthTestPage() {
+function GuardianHealthTestContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -725,6 +725,14 @@ function PlaceholderTestModal({
         </div>
       </section>
     </div>
+  );
+}
+
+export default function GuardianHealthTestPage() {
+  return (
+    <Suspense fallback={null}>
+      <GuardianHealthTestContent />
+    </Suspense>
   );
 }
 

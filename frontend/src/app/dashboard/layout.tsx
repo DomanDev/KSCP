@@ -10,7 +10,7 @@ export default function DashboardLayout({
       <Sidebar />
 
       <section className="min-h-screen pl-64">
-        <div className="mx-auto max-w-7xl px-8 py-8">{children}</div>
+        <div className="w-full px-8 py-8">{children}</div>
       </section>
     </main>
   );

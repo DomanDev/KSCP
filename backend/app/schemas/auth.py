@@ -1,11 +1,18 @@
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from app.models.user import UserRole
 
 class RegisterRequest(BaseModel):
     email: EmailStr
     name: str | None = Field(default=None, min_length=2, max_length=50)
     password: str = Field(..., min_length=8, max_length=128)
-    role: UserRole
+    role: UserRole = UserRole.USER
+
+    @field_validator("role")
+    @classmethod
+    def reject_admin_self_registration(cls, value: UserRole) -> UserRole:
+        if value == UserRole.ADMIN:
+            raise ValueError("ADMIN registration is not allowed.")
+        return value
 
 class LoginRequest(BaseModel):
     email: EmailStr

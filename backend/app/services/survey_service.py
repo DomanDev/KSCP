@@ -79,6 +79,7 @@ class SurveyService:
         response = SurveyResponse(
             user_id=current_user.id,
             survey_id=response_in.survey_id,
+            patient_id=response_in.patient_id,
             answers=response_in.answers,
             status=SurveyResponseStatus.SUBMITTED.value,
             submitted_at=datetime.now(timezone.utc),

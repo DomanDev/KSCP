@@ -28,6 +28,44 @@ class UserRead(BaseModel):
     created_at: datetime
     updated_at: datetime
 
+
+class AdminUserCreate(BaseModel):
+    email: EmailStr
+    name: str = Field(..., min_length=1, max_length=50)
+    phone: str | None = Field(default=None, max_length=30)
+    role: UserRole
+    password: str | None = Field(default=None, min_length=8, max_length=128)
+
+
+class AdminUserUpdate(BaseModel):
+    email: EmailStr | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=50)
+    phone: str | None = Field(default=None, max_length=30)
+    role: UserRole | None = None
+    is_active: bool | None = None
+
+
+class AdminUserRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    email: EmailStr
+    name: str | None
+    phone: str | None
+    role: UserRole
+    is_active: bool
+    is_verified: bool
+    patient_count: int
+    assignment_count: int
+    last_login_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class AdminPasswordResetRead(BaseModel):
+    user_id: UUID
+    temporary_password: str
+
 class UserUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=50)
     phone: str | None = Field(default=None, max_length=30)

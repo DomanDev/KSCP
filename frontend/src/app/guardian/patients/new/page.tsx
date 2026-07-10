@@ -122,6 +122,28 @@ const assistanceOptions = ["독립", "부분 보조", "완전 보조"];
 const defaultAdl = Object.fromEntries(adlItems.map((item) => [item, "독립"]));
 const defaultIadl = Object.fromEntries(iadlItems.map((item) => [item, "독립"]));
 
+const cognitiveStatusCode: Record<string, string> = {
+  정상: "NORMAL",
+  "경도 치매": "MILD_DEMENTIA",
+  "중증 치매": "SEVERE_DEMENTIA",
+  기타: "OTHER",
+};
+
+const mobilityStatusCode: Record<string, string> = {
+  "독립 보행": "INDEPENDENT",
+  "보행 보조": "WALKER",
+  휠체어: "WHEELCHAIR",
+  "침상 생활": "BEDRIDDEN",
+};
+
+function normalizeCognitiveStatus(value: string) {
+  return cognitiveStatusCode[value] ?? null;
+}
+
+function normalizeMobilityStatus(value: string) {
+  return mobilityStatusCode[value] ?? null;
+}
+
 const steps: {
   id: StepId;
   title: string;
@@ -353,6 +375,8 @@ export default function GuardianPatientNewPage() {
           relation: form.relation || null,
           phone: null,
           diagnosis: form.diagnosis || null,
+          cognitive_status: normalizeCognitiveStatus(form.cognitiveStatus),
+          mobility_status: normalizeMobilityStatus(form.mobilityType),
           address: form.address || null,
           memo: form.specialNote || form.guardianRequest || null,
           profile: form,

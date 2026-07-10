@@ -1,0 +1,1208 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+
+import { apiClient } from "@/lib/apiClient";
+
+type PageMode = "guardian" | "admin";
+
+type PatientOption = {
+  id: string;
+  name: string;
+  label: string;
+  guardianName?: string | null;
+};
+
+type Caregiver = {
+  id: string;
+  user_id?: string | null;
+  name: string;
+  phone?: string | null;
+  gender: string | null;
+  birth_date: string | null;
+  experience_years: number | null;
+  introduction: string | null;
+  services: unknown[];
+  service_regions: unknown[];
+  languages: unknown[];
+  certifications: unknown[];
+  preferred_work_types: unknown[];
+  availability: Record<string, unknown>;
+  base_hourly_rate: string | number | null;
+  rating: string | number | null;
+  review_count: number;
+  status: string;
+  profile?: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+};
+
+type Assignment = {
+  id: string;
+  patient_id: string;
+  guardian_id: string;
+  caregiver_id: string;
+  patient_name: string | null;
+  guardian_name: string | null;
+  caregiver_name: string | null;
+  hourly_rate: string | number | null;
+  status: string;
+  memo: string | null;
+  requested_by: string | null;
+  approved_by: string | null;
+  cancelled_by: string | null;
+  requested_at: string;
+  approved_at: string | null;
+  cancelled_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+type GuardianPatientApiResponse = {
+  id: string;
+  name: string;
+  birth_date: string | null;
+  gender: string | null;
+  diagnosis: string | null;
+  cognitive_status: string | null;
+};
+
+type AdminPatientSummary = {
+  id: string;
+  name: string;
+  age: number | null;
+  gender: string | null;
+  cognitive_status: string | null;
+  guardian_name: string | null;
+};
+
+type ActiveTab = "profile" | "assignment" | "edit";
+type AvailabilityGrid = Record<string, number[]>;
+
+const serviceBadgeStyle: Record<string, string> = {
+  신체: "border-pink-200 bg-pink-50 text-pink-600",
+  수면: "border-purple-200 bg-purple-50 text-purple-600",
+  이동: "border-orange-200 bg-orange-50 text-orange-600",
+  가사: "border-amber-200 bg-amber-50 text-amber-700",
+  안전: "border-sky-200 bg-sky-50 text-sky-600",
+  운동: "border-lime-200 bg-lime-50 text-lime-700",
+  복약: "border-indigo-200 bg-indigo-50 text-indigo-600",
+  인지: "border-teal-200 bg-teal-50 text-teal-600",
+  정서: "border-green-200 bg-green-50 text-green-600",
+};
+
+const assignmentStatusLabel: Record<string, string> = {
+  REQUESTED: "요청",
+  ACCEPTED: "수락",
+  ACTIVE: "진행",
+  CANCELLED: "취소",
+  COMPLETED: "완료",
+};
+
+const weekDays = ["월", "화", "수", "목", "금", "토", "일"];
+const hours = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+
+export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
+  const isAdmin = mode === "admin";
+  const [patients, setPatients] = useState<PatientOption[]>([]);
+  const [caregivers, setCaregivers] = useState<Caregiver[]>([]);
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [selectedPatientId, setSelectedPatientId] = useState("");
+  const [selectedCaregiverId, setSelectedCaregiverId] = useState("");
+  const [detailCaregiverId, setDetailCaregiverId] = useState("");
+  const [hourlyRate, setHourlyRate] = useState("");
+  const [memo, setMemo] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isWorking, setIsWorking] = useState(false);
+  const [message, setMessage] = useState("");
+
+  const detailCaregiver = caregivers.find((caregiver) => caregiver.id === detailCaregiverId);
+
+  const canAssign =
+    Boolean(selectedPatientId) &&
+    Boolean(selectedCaregiverId) &&
+    Number(hourlyRate.replace(/,/g, "")) > 0;
+
+  const sortedAssignments = useMemo(
+    () =>
+      [...assignments].sort((a, b) =>
+        (b.created_at || b.requested_at).localeCompare(a.created_at || a.requested_at)
+      ),
+    [assignments]
+  );
+
+  async function loadData() {
+    try {
+      setIsLoading(true);
+      setMessage("");
+      const [patientResult, caregiverResult, assignmentResult] = await Promise.all([
+        isAdmin ? fetchAdminPatients() : fetchGuardianPatients(),
+        isAdmin
+          ? apiClient<Caregiver[]>("/api/admin/caregivers?limit=100")
+          : apiClient<Caregiver[]>("/api/caregivers/available?limit=100"),
+        isAdmin
+          ? apiClient<Assignment[]>("/api/admin/caregiver-assignments?limit=100")
+          : apiClient<Assignment[]>("/api/caregivers/assignments/me?limit=100"),
+      ]);
+
+      setPatients(patientResult);
+      setCaregivers(caregiverResult);
+      setAssignments(assignmentResult);
+    } catch (error) {
+      console.error(error);
+      setMessage(
+        isAdmin
+          ? "관리자 케어기버 배정 정보를 불러오지 못했습니다."
+          : "케어기버 배정 정보를 불러오지 못했습니다."
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadData();
+    // 최초 로딩만 수행합니다. 이후 새로고침 버튼/액션 후 reload로 갱신합니다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function selectCaregiver(caregiver: Caregiver) {
+    setSelectedCaregiverId(caregiver.id);
+    setDetailCaregiverId(caregiver.id);
+    setHourlyRate(formatNumber(toNumber(caregiver.base_hourly_rate)));
+  }
+
+  async function handleAssign() {
+    if (!canAssign) {
+      return;
+    }
+
+    try {
+      setIsWorking(true);
+      setMessage("");
+      await apiClient(isAdmin ? "/api/admin/caregiver-assignments" : "/api/caregivers/assignments", {
+        method: "POST",
+        body: JSON.stringify({
+          patient_id: selectedPatientId,
+          caregiver_id: selectedCaregiverId,
+          hourly_rate: Number(hourlyRate.replace(/,/g, "")),
+          memo: memo.trim() || null,
+        }),
+      });
+      setMemo("");
+      setMessage("배정 요청이 생성되었습니다.");
+      await loadData();
+    } catch (error) {
+      console.error(error);
+      setMessage("배정 요청을 처리하지 못했습니다.");
+    } finally {
+      setIsWorking(false);
+    }
+  }
+
+  async function updateAssignmentStatus(assignment: Assignment, status: string) {
+    if (!isAdmin) {
+      return;
+    }
+
+    try {
+      setIsWorking(true);
+      setMessage("");
+      await apiClient(`/api/admin/caregiver-assignments/${assignment.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      await loadData();
+    } catch (error) {
+      console.error(error);
+      setMessage("배정 상태를 변경하지 못했습니다.");
+    } finally {
+      setIsWorking(false);
+    }
+  }
+
+  async function cancelAssignment(assignment: Assignment) {
+    if (isAdmin) {
+      await updateAssignmentStatus(assignment, "CANCELLED");
+      return;
+    }
+
+    try {
+      setIsWorking(true);
+      setMessage("");
+      await apiClient(`/api/caregivers/assignments/${assignment.id}/cancel`, {
+        method: "PATCH",
+      });
+      await loadData();
+    } catch (error) {
+      console.error(error);
+      setMessage("배정 취소를 처리하지 못했습니다.");
+    } finally {
+      setIsWorking(false);
+    }
+  }
+
+  return (
+    <>
+      {isAdmin && (
+        <section className="mb-4 flex items-center justify-between rounded-lg border border-purple-200 bg-purple-50 px-4 py-3 text-sm text-slate-700">
+          <span>
+            <strong>관리자 뷰</strong> · 보호자 케어기버 배정 화면을 기준으로 전체 배정과
+            케어기버 프로필을 관리합니다.
+          </span>
+          <Link
+            href="/dashboard/assignments"
+            className="rounded-md bg-[#b85c3d] px-3 py-2 text-xs font-semibold text-white"
+          >
+            배정 관리로 이동
+          </Link>
+        </section>
+      )}
+
+      <section className="mb-4 rounded-lg border border-[#ead7c8] bg-white shadow-sm">
+        <div className="border-b border-[#ead7c8] px-5 py-4">
+          <h1 className="text-xl font-bold text-slate-900">케어기버 배정</h1>
+        </div>
+
+        <div className="grid gap-3 p-5 lg:grid-cols-[180px_minmax(220px,1fr)_160px_90px]">
+          <SelectBox
+            value={selectedPatientId}
+            onChange={setSelectedPatientId}
+            placeholder="환자 선택"
+            options={patients.map((patient) => ({
+              value: patient.id,
+              label: patient.label,
+            }))}
+          />
+
+          <SelectBox
+            value={selectedCaregiverId}
+            onChange={(value) => {
+              setSelectedCaregiverId(value);
+              setDetailCaregiverId(value);
+              const caregiver = caregivers.find((item) => item.id === value);
+              if (caregiver) {
+                setHourlyRate(formatNumber(toNumber(caregiver.base_hourly_rate)));
+              }
+            }}
+            placeholder="케어기버 선택"
+            options={caregivers.map((caregiver) => ({
+              value: caregiver.id,
+              label: `${caregiver.name} · ${formatWon(caregiver.base_hourly_rate)}`,
+            }))}
+          />
+
+          <input
+            value={hourlyRate}
+            onChange={(event) => setHourlyRate(formatNumber(event.target.value.replace(/\D/g, "")))}
+            placeholder="시급(원)"
+            className="rounded-md border border-[#ddcdbd] bg-white px-3 py-2 text-sm outline-none focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
+          />
+
+          <button
+            type="button"
+            onClick={() => void handleAssign()}
+            disabled={!canAssign || isWorking}
+            className="rounded-md bg-[#b85c3d] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+          >
+            배정
+          </button>
+        </div>
+
+        <div className="px-5 pb-5">
+          <input
+            value={memo}
+            onChange={(event) => setMemo(event.target.value)}
+            placeholder="메모 입력"
+            className="w-full rounded-md border border-[#ddcdbd] bg-white px-3 py-2 text-sm outline-none focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
+          />
+        </div>
+      </section>
+
+      {message && (
+        <div className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-700">
+          {message}
+        </div>
+      )}
+
+      <section className="mb-4 rounded-lg border border-[#ead7c8] bg-white shadow-sm">
+        <div className="border-b border-[#ead7c8] px-5 py-4">
+          <h2 className="font-bold text-slate-900">사용 가능한 케어기버</h2>
+        </div>
+
+        <div className="overflow-x-auto p-5">
+          <table className="w-full min-w-[840px] text-left text-sm">
+            <thead className="bg-slate-50 text-slate-600">
+              <tr>
+                <th className="px-3 py-3 font-semibold">이름</th>
+                <th className="px-3 py-3 font-semibold">서비스</th>
+                <th className="px-3 py-3 font-semibold">지역</th>
+                <th className="px-3 py-3 font-semibold">시급</th>
+                <th className="px-3 py-3 font-semibold">평점</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#f0e2d6]">
+              {isLoading ? (
+                <tr>
+                  <td colSpan={5} className="px-3 py-10 text-center text-slate-500">
+                    케어기버 목록을 불러오는 중입니다.
+                  </td>
+                </tr>
+              ) : caregivers.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-3 py-10 text-center text-slate-500">
+                    표시할 케어기버가 없습니다.
+                  </td>
+                </tr>
+              ) : (
+                caregivers.map((caregiver) => (
+                  <tr
+                    key={caregiver.id}
+                    className={selectedCaregiverId === caregiver.id ? "bg-blue-50" : "bg-white"}
+                  >
+                    <td className="px-3 py-4">
+                      <button
+                        type="button"
+                        onClick={() => setDetailCaregiverId(caregiver.id)}
+                        className="font-semibold text-slate-800 underline-offset-4 hover:text-[#b85c3d] hover:underline"
+                      >
+                        {caregiver.name}
+                      </button>
+                    </td>
+                    <td className="px-3 py-4">
+                      <BadgeList values={caregiver.services} />
+                    </td>
+                    <td className="px-3 py-4 text-slate-600">
+                      {stringList(caregiver.service_regions).join(", ") || "-"}
+                    </td>
+                    <td className="px-3 py-4 font-semibold text-slate-700">
+                      {formatWon(caregiver.base_hourly_rate)}
+                    </td>
+                    <td className="px-3 py-4">
+                      <span className="text-yellow-400">{renderStars(toNumber(caregiver.rating))}</span>
+                      <span className="ml-2 text-slate-400">({caregiver.review_count})</span>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="rounded-lg border border-[#ead7c8] bg-white shadow-sm">
+        <div className="border-b border-[#ead7c8] px-5 py-4">
+          <h2 className="font-bold text-slate-900">배정 현황</h2>
+        </div>
+
+        <div className="overflow-x-auto p-5">
+          <table className="w-full min-w-[840px] text-left text-sm">
+            <thead className="bg-slate-50 text-slate-600">
+              <tr>
+                <th className="px-3 py-3 font-semibold">환자</th>
+                <th className="px-3 py-3 font-semibold">케어기버</th>
+                <th className="px-3 py-3 font-semibold">상태</th>
+                <th className="px-3 py-3 font-semibold">시급</th>
+                <th className="px-3 py-3 font-semibold">메모</th>
+                <th className="px-3 py-3 font-semibold">액션</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#f0e2d6]">
+              {sortedAssignments.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-3 py-10 text-center text-slate-500">
+                    아직 배정 내역이 없습니다.
+                  </td>
+                </tr>
+              ) : (
+                sortedAssignments.map((assignment) => (
+                  <tr key={assignment.id} className="bg-white">
+                    <td className="px-3 py-4 font-semibold text-slate-800">
+                      {assignment.patient_name ?? patientNameById(patients, assignment.patient_id)}
+                    </td>
+                    <td className="px-3 py-4 text-slate-700">
+                      {assignment.caregiver_name ?? caregiverNameById(caregivers, assignment.caregiver_id)}
+                    </td>
+                    <td className="px-3 py-4">
+                      <StatusBadge status={assignment.status} />
+                    </td>
+                    <td className="px-3 py-4 font-semibold text-slate-700">
+                      {formatWon(assignment.hourly_rate)}
+                    </td>
+                    <td className="max-w-xs truncate px-3 py-4 text-slate-600">
+                      {assignment.memo || "-"}
+                    </td>
+                    <td className="px-3 py-4">
+                      {isAdmin ? (
+                        <select
+                          value={assignment.status}
+                          disabled={isWorking}
+                          onChange={(event) => void updateAssignmentStatus(assignment, event.target.value)}
+                          className="rounded-md border border-[#ddcdbd] bg-white px-2 py-1.5 text-sm"
+                        >
+                          {["REQUESTED", "ACCEPTED", "ACTIVE", "CANCELLED", "COMPLETED"].map((status) => (
+                            <option key={status} value={status}>
+                              {assignmentStatusLabel[status]}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        assignment.status !== "CANCELLED" && (
+                          <button
+                            type="button"
+                            onClick={() => void cancelAssignment(assignment)}
+                            disabled={isWorking}
+                            className="rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600"
+                          >
+                            취소
+                          </button>
+                        )
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {detailCaregiver && (
+        <CaregiverDetailDrawer
+          caregiver={detailCaregiver}
+          mode={mode}
+          isSelected={detailCaregiver.id === selectedCaregiverId}
+          isWorking={isWorking}
+          onClose={() => setDetailCaregiverId("")}
+          onSelect={selectCaregiver}
+          onSaved={async () => {
+            await loadData();
+            setMessage("케어기버 정보가 수정되었습니다.");
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+async function fetchGuardianPatients(): Promise<PatientOption[]> {
+  const patients = await apiClient<GuardianPatientApiResponse[]>("/api/patients/");
+  return patients.map((patient) => ({
+    id: patient.id,
+    name: patient.name,
+    label: `${patient.name} · ${patient.gender ?? "-"} · ${
+      patient.cognitive_status ?? patient.diagnosis ?? "상태 미입력"
+    }`,
+  }));
+}
+
+async function fetchAdminPatients(): Promise<PatientOption[]> {
+  const patients = await apiClient<AdminPatientSummary[]>("/api/admin/patients?limit=100");
+  return patients.map((patient) => ({
+    id: patient.id,
+    name: patient.name,
+    guardianName: patient.guardian_name,
+    label: `${patient.name} · ${patient.gender ?? "-"}${
+      patient.age !== null ? `/${patient.age}세` : ""
+    } · 보호자 ${patient.guardian_name ?? "-"}`,
+  }));
+}
+
+function CaregiverDetailDrawer({
+  caregiver,
+  mode,
+  isSelected,
+  isWorking,
+  onClose,
+  onSelect,
+  onSaved,
+}: {
+  caregiver: Caregiver;
+  mode: PageMode;
+  isSelected: boolean;
+  isWorking: boolean;
+  onClose: () => void;
+  onSelect: (caregiver: Caregiver) => void;
+  onSaved: () => Promise<void>;
+}) {
+  const isAdmin = mode === "admin";
+  const [activeTab, setActiveTab] = useState<ActiveTab>("profile");
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/45">
+      <button type="button" aria-label="닫기" onClick={onClose} className="absolute inset-0 h-full w-full cursor-default" />
+
+      <aside className="absolute right-0 top-0 flex h-full w-full max-w-[760px] flex-col bg-white shadow-2xl">
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-[#ead7c8] px-6">
+          <button type="button" onClick={onClose} className="text-xl text-slate-400 hover:text-slate-700">
+            ×
+          </button>
+        </header>
+
+        <section className="shrink-0 bg-emerald-50 px-6 py-6">
+          <div className="flex items-center gap-4">
+            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500 text-3xl text-white">
+              ♙
+            </div>
+            <div>
+              <h2 className="text-2xl font-bold text-slate-900">{caregiver.name}</h2>
+              <div className="mt-2 flex items-center gap-2 text-sm">
+                <span className="text-yellow-400">{renderStars(toNumber(caregiver.rating))}</span>
+                <span className="font-semibold text-slate-700">
+                  {toNumber(caregiver.rating).toFixed(1)}
+                </span>
+                <span className="text-slate-500">({caregiver.review_count})</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-5 grid grid-cols-3 gap-3">
+            <StatBox label="기본 시급(원)" value={formatWon(caregiver.base_hourly_rate)} />
+            <StatBox label="서비스 수" value={`${caregiver.services.length}`} />
+            <StatBox label="리뷰 수" value={`${caregiver.review_count}`} />
+          </div>
+        </section>
+
+        <nav className="flex shrink-0 gap-6 border-b border-[#ead7c8] px-6">
+          <DrawerTab active={activeTab === "profile"} onClick={() => setActiveTab("profile")}>
+            프로필
+          </DrawerTab>
+          <DrawerTab active={activeTab === "assignment"} onClick={() => setActiveTab("assignment")}>
+            배정
+          </DrawerTab>
+          {isAdmin && (
+            <DrawerTab active={activeTab === "edit"} onClick={() => setActiveTab("edit")}>
+              편집
+            </DrawerTab>
+          )}
+        </nav>
+
+        <div className="flex-1 overflow-y-auto px-6 py-5">
+          {activeTab === "profile" && <CaregiverProfile caregiver={caregiver} isAdmin={isAdmin} />}
+          {activeTab === "assignment" && <CaregiverAssignmentInfo caregiver={caregiver} />}
+          {activeTab === "edit" && isAdmin && (
+            <CaregiverEditForm caregiver={caregiver} isWorking={isWorking} onSaved={onSaved} />
+          )}
+        </div>
+
+        <footer className="shrink-0 border-t border-[#ead7c8] bg-white px-6 py-4">
+          <button
+            type="button"
+            onClick={() => onSelect(caregiver)}
+            className={`w-full rounded-md px-4 py-3 text-sm font-semibold transition ${
+              isSelected ? "bg-[#1f3b2d] text-white" : "bg-[#b85c3d] text-white hover:bg-[#a64f34]"
+            }`}
+          >
+            {isSelected ? "선택된 케어기버" : "이 케어기버 선택"}
+          </button>
+        </footer>
+      </aside>
+    </div>
+  );
+}
+
+function CaregiverProfile({ caregiver, isAdmin }: { caregiver: Caregiver; isAdmin: boolean }) {
+  const availabilityGrid = normalizeAvailability(caregiver.availability);
+
+  return (
+    <div className="space-y-5">
+      <DetailCard title="자기소개">
+        <p className="text-sm leading-6 text-slate-600">
+          {caregiver.introduction || "등록된 자기소개가 없습니다."}
+        </p>
+      </DetailCard>
+
+      <DetailCard title="서비스">
+        <BadgeList values={caregiver.services} />
+      </DetailCard>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <DetailCard title="서비스 가능 지역">
+          <SimpleTagList values={caregiver.service_regions} tone="blue" />
+        </DetailCard>
+        <DetailCard title="언어">
+          <SimpleTagList values={caregiver.languages} tone="purple" />
+        </DetailCard>
+      </div>
+
+      <DetailCard title="가능 요일 · 시간대">
+        <AvailabilityTable availability={availabilityGrid} />
+        <p className="mt-3 text-xs text-slate-400">
+          실제 방문 일정 확정은 추후 스케줄 기능에서 관리하고, 여기서는 케어기버의 기본 가능 시간대를 참고용으로 표시합니다.
+        </p>
+      </DetailCard>
+
+      <DetailCard title="보유 자격">
+        <SimpleTagList values={caregiver.certifications} tone="slate" />
+      </DetailCard>
+
+      {isAdmin && (
+        <DetailCard title="연락처">
+          <div className="space-y-3 text-sm text-slate-600">
+            <DetailRow label="이메일" value="-" />
+            <DetailRow label="연락처" value={caregiver.phone || "-"} />
+          </div>
+          <p className="mt-3 text-xs text-slate-400">
+            이메일은 현재 caregiver 응답에 포함되어 있지 않아 표시하지 않습니다.
+          </p>
+        </DetailCard>
+      )}
+    </div>
+  );
+}
+
+function CaregiverAssignmentInfo({ caregiver }: { caregiver: Caregiver }) {
+  return (
+    <div className="space-y-5">
+      <DetailCard title="배정 전 확인사항">
+        <div className="space-y-2 text-sm leading-6 text-slate-600">
+          <p>· 보호자 화면에서는 배정 요청이 생성되고, 관리자는 상태를 수락/진행/취소/완료로 관리합니다.</p>
+          <p>· 관리자 화면의 편집 탭은 케어기버 프로필 수정 전용입니다.</p>
+          <p>· 실제 스케줄/청구/돌봄 기록 연동은 다음 단계에서 별도 테이블과 API로 확장합니다.</p>
+        </div>
+      </DetailCard>
+
+      <DetailCard title="케어기버 요약">
+        <div className="space-y-3 text-sm text-slate-600">
+          <DetailRow label="이름" value={caregiver.name} />
+          <DetailRow label="연락처" value={caregiver.phone ?? "관리자 전용 또는 미등록"} />
+          <DetailRow label="시급" value={formatWon(caregiver.base_hourly_rate)} />
+          <DetailRow label="경력" value={caregiver.experience_years !== null ? `${caregiver.experience_years}년` : "-"} />
+          <DetailRow label="지역" value={stringList(caregiver.service_regions).join(", ") || "-"} />
+        </div>
+      </DetailCard>
+    </div>
+  );
+}
+
+function CaregiverEditForm({
+  caregiver,
+  isWorking,
+  onSaved,
+}: {
+  caregiver: Caregiver;
+  isWorking: boolean;
+  onSaved: () => Promise<void>;
+}) {
+  const [name, setName] = useState(caregiver.name);
+  const [phone, setPhone] = useState(caregiver.phone ?? "");
+  const [introduction, setIntroduction] = useState(caregiver.introduction ?? "");
+  const [services, setServices] = useState(stringList(caregiver.services).join(", "));
+  const [regions, setRegions] = useState(stringList(caregiver.service_regions).join(", "));
+  const [languages, setLanguages] = useState(stringList(caregiver.languages).join(", "));
+  const [hourlyRate, setHourlyRate] = useState(formatNumber(toNumber(caregiver.base_hourly_rate)));
+  const [status, setStatus] = useState(caregiver.status);
+  const [availability, setAvailability] = useState<AvailabilityGrid>(
+    normalizeAvailability(caregiver.availability)
+  );
+  const [message, setMessage] = useState("");
+
+  async function save() {
+    try {
+      setMessage("");
+      await apiClient(`/api/admin/caregivers/${caregiver.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          name,
+          phone: phone || null,
+          introduction,
+          services: splitTags(services),
+          service_regions: splitTags(regions),
+          languages: splitTags(languages),
+          base_hourly_rate: Number(hourlyRate.replace(/,/g, "")),
+          status,
+          availability,
+        }),
+      });
+      await onSaved();
+    } catch (error) {
+      console.error(error);
+      setMessage("케어기버 정보를 저장하지 못했습니다.");
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <DetailCard title="프로필 편집">
+        <div className="space-y-4">
+          <TextInput label="이름" value={name} onChange={setName} />
+          <TextInput label="연락처" value={phone} onChange={setPhone} />
+          <label className="block">
+            <span className="text-sm font-semibold text-slate-600">자기소개</span>
+            <textarea
+              value={introduction}
+              onChange={(event) => setIntroduction(event.target.value)}
+              rows={4}
+              className="mt-2 w-full rounded-md border border-[#ddcdbd] px-3 py-2 text-sm outline-none focus:border-[#b85c3d]"
+            />
+          </label>
+          <TextInput label="제공 서비스" value={services} onChange={setServices} />
+          <TextInput label="서비스 가능 지역" value={regions} onChange={setRegions} />
+          <TextInput label="언어" value={languages} onChange={setLanguages} />
+          <TextInput
+            label="기본 시급(원)"
+            value={hourlyRate}
+            onChange={(value) => setHourlyRate(formatNumber(value.replace(/\D/g, "")))}
+          />
+          <label className="block">
+            <span className="text-sm font-semibold text-slate-600">상태</span>
+            <select
+              value={status}
+              onChange={(event) => setStatus(event.target.value)}
+              className="mt-2 w-full rounded-md border border-[#ddcdbd] px-3 py-2 text-sm outline-none focus:border-[#b85c3d]"
+            >
+              <option value="ACTIVE">활성</option>
+              <option value="INACTIVE">비활성</option>
+              <option value="SUSPENDED">정지</option>
+            </select>
+          </label>
+
+          <section>
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <span className="text-sm font-semibold text-slate-600">가능 요일 · 시간대</span>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAvailability(applyAvailabilityPreset("weekday_day"))}
+                  className="rounded-md border border-[#ddcdbd] px-2 py-1 text-xs font-semibold text-slate-600"
+                >
+                  평일 09-17시
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAvailability(applyAvailabilityPreset("weekday_morning"))}
+                  className="rounded-md border border-[#ddcdbd] px-2 py-1 text-xs font-semibold text-slate-600"
+                >
+                  평일 오전
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAvailability(applyAvailabilityPreset("all_day"))}
+                  className="rounded-md border border-[#ddcdbd] px-2 py-1 text-xs font-semibold text-slate-600"
+                >
+                  전 요일
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAvailability(emptyAvailability())}
+                  className="rounded-md border border-[#ddcdbd] px-2 py-1 text-xs font-semibold text-slate-600"
+                >
+                  전체 지우기
+                </button>
+              </div>
+            </div>
+            <EditableAvailabilityTable
+              availability={availability}
+              onToggle={(day, hour) =>
+                setAvailability((current) => toggleAvailabilityHour(current, day, hour))
+              }
+            />
+          </section>
+
+          {message && <p className="text-sm font-semibold text-red-600">{message}</p>}
+
+          <button
+            type="button"
+            disabled={isWorking}
+            onClick={() => void save()}
+            className="rounded-md bg-[#b85c3d] px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            저장
+          </button>
+        </div>
+      </DetailCard>
+    </div>
+  );
+}
+
+function SelectBox({
+  value,
+  onChange,
+  placeholder,
+  options,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  options: { value: string; label: string }[];
+}) {
+  return (
+    <select
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      className="min-w-0 rounded-md border border-[#ddcdbd] bg-white px-3 py-2 text-sm outline-none focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
+    >
+      <option value="">{placeholder}</option>
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function DetailCard({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="rounded-lg border border-[#ead7c8] bg-white">
+      <div className="border-b border-[#ead7c8] px-4 py-3">
+        <h3 className="font-bold text-slate-800">{title}</h3>
+      </div>
+      <div className="p-4">{children}</div>
+    </section>
+  );
+}
+
+function DrawerTab({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`border-b-2 py-4 text-sm font-bold transition ${
+        active ? "border-[#1f3b2d] text-[#1f3b2d]" : "border-transparent text-slate-500 hover:text-[#b85c3d]"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function StatBox({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-[#ead7c8] bg-white px-3 py-3 text-center">
+      <p className="text-xs font-semibold text-slate-400">{label}</p>
+      <p className="mt-2 font-bold text-emerald-600">{value}</p>
+    </div>
+  );
+}
+
+function DetailRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex justify-between gap-4 border-b border-[#f0e2d6] pb-2">
+      <span className="text-slate-400">{label}</span>
+      <span className="text-right font-semibold text-slate-700">{value}</span>
+    </div>
+  );
+}
+
+function TextInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <label className="block">
+      <span className="text-sm font-semibold text-slate-600">{label}</span>
+      <input
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="mt-2 w-full rounded-md border border-[#ddcdbd] px-3 py-2 text-sm outline-none focus:border-[#b85c3d]"
+      />
+    </label>
+  );
+}
+
+function BadgeList({ values }: { values: unknown[] }) {
+  const list = stringList(values);
+  if (list.length === 0) {
+    return <span className="text-slate-400">-</span>;
+  }
+
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {list.map((service) => (
+        <span
+          key={service}
+          className={`rounded-md border px-2 py-1 text-xs font-semibold ${
+            serviceBadgeStyle[service] ?? "border-slate-200 bg-slate-50 text-slate-600"
+          }`}
+        >
+          {serviceIcon(service)} {service}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function SimpleTagList({ values, tone }: { values: unknown[]; tone: "blue" | "purple" | "slate" }) {
+  const list = stringList(values);
+  const toneClass = {
+    blue: "border-blue-200 bg-blue-50 text-blue-600",
+    purple: "border-purple-200 bg-purple-50 text-purple-600",
+    slate: "border-slate-200 bg-slate-50 text-slate-600",
+  }[tone];
+
+  if (list.length === 0) {
+    return <span className="text-slate-400">-</span>;
+  }
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      {list.map((item) => (
+        <span key={item} className={`rounded-md border px-2 py-1 text-xs font-semibold ${toneClass}`}>
+          {item}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function AvailabilityTable({ availability }: { availability: AvailabilityGrid }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[520px] border-collapse text-center text-xs">
+        <thead>
+          <tr>
+            <th className="w-12 border border-slate-100 bg-white px-2 py-2 text-slate-600">요일</th>
+            {hours.map((hour) => (
+              <th key={hour} className="border border-slate-100 bg-white px-2 py-2 text-slate-500">
+                {hour}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {weekDays.map((day) => (
+            <tr key={day}>
+              <td className="border border-slate-100 bg-white px-2 py-2 font-semibold text-slate-600">
+                {day}
+              </td>
+              {hours.map((hour) => {
+                const isAvailable = availability[day]?.includes(hour);
+
+                return (
+                  <td
+                    key={`${day}-${hour}`}
+                    className={`h-7 border border-slate-100 ${
+                      isAvailable ? "bg-emerald-100" : "bg-white"
+                    }`}
+                  />
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function EditableAvailabilityTable({
+  availability,
+  onToggle,
+}: {
+  availability: AvailabilityGrid;
+  onToggle: (day: string, hour: number) => void;
+}) {
+  return (
+    <div className="overflow-x-auto rounded-md border border-[#ead7c8]">
+      <table className="w-full min-w-[520px] border-collapse text-center text-xs">
+        <thead>
+          <tr>
+            <th className="w-12 border border-slate-100 bg-white px-2 py-2 text-slate-600">요일</th>
+            {hours.map((hour) => (
+              <th key={hour} className="border border-slate-100 bg-white px-2 py-2 text-slate-500">
+                {hour}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {weekDays.map((day) => (
+            <tr key={day}>
+              <td className="border border-slate-100 bg-white px-2 py-2 font-semibold text-slate-600">
+                {day}
+              </td>
+              {hours.map((hour) => {
+                const isAvailable = availability[day]?.includes(hour);
+
+                return (
+                  <td key={`${day}-${hour}`} className="border border-slate-100 p-0">
+                    <button
+                      type="button"
+                      aria-label={`${day} ${hour}시`}
+                      onClick={() => onToggle(day, hour)}
+                      className={`h-7 w-full transition ${
+                        isAvailable ? "bg-emerald-200 hover:bg-emerald-300" : "bg-white hover:bg-slate-100"
+                      }`}
+                    />
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const style =
+    status === "CANCELLED"
+      ? "border-red-300 bg-red-50 text-red-600"
+      : status === "ACTIVE" || status === "ACCEPTED"
+        ? "border-green-300 bg-green-50 text-green-600"
+        : "border-yellow-300 bg-yellow-50 text-yellow-700";
+
+  return (
+    <span className={`rounded-md border px-2 py-1 text-xs font-semibold ${style}`}>
+      {assignmentStatusLabel[status] ?? status}
+    </span>
+  );
+}
+
+function stringList(values: unknown[]) {
+  return values.map((value) => String(value)).filter(Boolean);
+}
+
+function splitTags(value: string) {
+  return value
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function toNumber(value: string | number | null | undefined) {
+  if (value === null || value === undefined) {
+    return 0;
+  }
+  const numberValue = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(numberValue) ? numberValue : 0;
+}
+
+function formatWon(value: string | number | null | undefined) {
+  const numberValue = toNumber(value);
+  if (!numberValue) {
+    return "-";
+  }
+  return `${formatNumber(numberValue)}원`;
+}
+
+function formatNumber(value: number | string) {
+  const numberValue =
+    typeof value === "number" ? value : Number(value.toString().replace(/,/g, ""));
+  if (!numberValue) {
+    return "";
+  }
+  return numberValue.toLocaleString("ko-KR");
+}
+
+function renderStars(rating: number) {
+  const fullStars = Math.max(0, Math.min(5, Math.round(rating)));
+  return `${"★".repeat(fullStars)}${"☆".repeat(5 - fullStars)}`;
+}
+
+function serviceIcon(service: string) {
+  const iconMap: Record<string, string> = {
+    신체: "🛏",
+    수면: "🌙",
+    이동: "🚶",
+    가사: "🧺",
+    안전: "🛡",
+    운동: "🏃",
+    복약: "⏰",
+    인지: "🧠",
+    정서: "🌿",
+  };
+  return iconMap[service] ?? "·";
+}
+
+function emptyAvailability(): AvailabilityGrid {
+  return Object.fromEntries(weekDays.map((day) => [day, []])) as AvailabilityGrid;
+}
+
+function normalizeAvailability(value: Record<string, unknown> | null | undefined): AvailabilityGrid {
+  const grid = emptyAvailability();
+
+  if (!value || typeof value !== "object") {
+    return grid;
+  }
+
+  weekDays.forEach((day) => {
+    const directValue = value[day];
+    if (Array.isArray(directValue)) {
+      grid[day] = directValue.map((hour) => Number(hour)).filter((hour) => hours.includes(hour));
+    }
+  });
+
+  const weekdayRanges = value.weekday;
+  if (Array.isArray(weekdayRanges)) {
+    const parsedHours = parseAvailabilityRanges(weekdayRanges);
+    weekDays.slice(0, 5).forEach((day) => {
+      if (grid[day].length === 0) {
+        grid[day] = parsedHours;
+      }
+    });
+  }
+
+  const weekendRanges = value.weekend;
+  if (Array.isArray(weekendRanges)) {
+    const parsedHours = parseAvailabilityRanges(weekendRanges);
+    weekDays.slice(5).forEach((day) => {
+      if (grid[day].length === 0) {
+        grid[day] = parsedHours;
+      }
+    });
+  }
+
+  return grid;
+}
+
+function parseAvailabilityRanges(values: unknown[]) {
+  const parsed = new Set<number>();
+
+  values.forEach((value) => {
+    if (typeof value !== "string") {
+      return;
+    }
+
+    const [startText, endText] = value.split("-");
+    const start = Number(startText);
+    const end = Number(endText);
+
+    if (Number.isNaN(start) || Number.isNaN(end)) {
+      return;
+    }
+
+    hours.forEach((hour) => {
+      if (hour >= start && hour <= end) {
+        parsed.add(hour);
+      }
+    });
+  });
+
+  return [...parsed].sort((a, b) => a - b);
+}
+
+function toggleAvailabilityHour(current: AvailabilityGrid, day: string, hour: number): AvailabilityGrid {
+  const next = { ...current, [day]: [...(current[day] ?? [])] };
+  if (next[day].includes(hour)) {
+    next[day] = next[day].filter((item) => item !== hour);
+  } else {
+    next[day] = [...next[day], hour].sort((a, b) => a - b);
+  }
+  return next;
+}
+
+function applyAvailabilityPreset(type: "weekday_day" | "weekday_morning" | "all_day"): AvailabilityGrid {
+  const grid = emptyAvailability();
+  const selectedHours =
+    type === "weekday_morning"
+      ? [6, 7, 8, 9, 10, 11]
+      : type === "weekday_day"
+        ? [9, 10, 11, 12, 13, 14, 15, 16, 17]
+        : hours;
+  const selectedDays = type === "all_day" ? weekDays : weekDays.slice(0, 5);
+
+  selectedDays.forEach((day) => {
+    grid[day] = selectedHours;
+  });
+
+  return grid;
+}
+
+function patientNameById(patients: PatientOption[], id: string) {
+  return patients.find((patient) => patient.id === id)?.name ?? "-";
+}
+
+function caregiverNameById(caregivers: Caregiver[], id: string) {
+  return caregivers.find((caregiver) => caregiver.id === id)?.name ?? "-";
+}

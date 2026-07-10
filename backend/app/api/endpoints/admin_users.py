@@ -1,0 +1,121 @@
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_db, require_admin
+from app.models.user import User, UserRole
+from app.schemas.user import (
+    AdminPasswordResetRead,
+    AdminUserCreate,
+    AdminUserRead,
+    AdminUserUpdate,
+)
+from app.services.admin_user_service import AdminUserService
+
+router = APIRouter()
+
+
+@router.get("", response_model=list[AdminUserRead])
+def list_admin_users(
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=1, le=100),
+    search: str | None = Query(default=None, min_length=1, max_length=100),
+    role_filter: UserRole | None = Query(default=None, alias="role"),
+    is_active: bool | None = Query(default=None),
+    db: Session = Depends(get_db),
+    _current_admin: User = Depends(require_admin),
+) -> list[AdminUserRead]:
+    return AdminUserService.list_users(
+        db,
+        skip=skip,
+        limit=limit,
+        search=search,
+        role=role_filter.value if role_filter else None,
+        is_active=is_active,
+    )
+
+
+@router.post("", response_model=AdminUserRead, status_code=status.HTTP_201_CREATED)
+def create_admin_user(
+    user_in: AdminUserCreate,
+    db: Session = Depends(get_db),
+    _current_admin: User = Depends(require_admin),
+) -> AdminUserRead:
+    temporary_password = user_in.password or "password123"
+    try:
+        user = AdminUserService.create_user(
+            db,
+            email=str(user_in.email),
+            name=user_in.name,
+            phone=user_in.phone,
+            role=user_in.role,
+            password=temporary_password,
+        )
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Email is already registered.",
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+    return AdminUserService.build_user_read(db, user)
+
+
+@router.get("/{user_id}", response_model=AdminUserRead)
+def get_admin_user(
+    user_id: UUID,
+    db: Session = Depends(get_db),
+    _current_admin: User = Depends(require_admin),
+) -> AdminUserRead:
+    user = AdminUserService.get_user(db, user_id)
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+    return AdminUserService.build_user_read(db, user)
+
+
+@router.patch("/{user_id}", response_model=AdminUserRead)
+def update_admin_user(
+    user_id: UUID,
+    user_in: AdminUserUpdate,
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+) -> AdminUserRead:
+    user = AdminUserService.get_user(db, user_id)
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+
+    try:
+        updated = AdminUserService.update_user(
+            db,
+            user=user,
+            current_admin=current_admin,
+            update_data=user_in.model_dump(exclude_unset=True),
+        )
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Email is already registered.",
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+    return AdminUserService.build_user_read(db, updated)
+
+
+@router.post("/{user_id}/reset-password", response_model=AdminPasswordResetRead)
+def reset_admin_user_password(
+    user_id: UUID,
+    db: Session = Depends(get_db),
+    _current_admin: User = Depends(require_admin),
+) -> AdminPasswordResetRead:
+    user = AdminUserService.get_user(db, user_id)
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+
+    temporary_password = AdminUserService.reset_password(db, user=user)
+    return AdminPasswordResetRead(user_id=user.id, temporary_password=temporary_password)

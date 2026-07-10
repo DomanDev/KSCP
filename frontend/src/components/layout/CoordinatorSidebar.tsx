@@ -134,6 +134,13 @@ export default function CoordinatorSidebar() {
               ? "로그인 정보를 불러오지 못했습니다"
               : "간병 업무 관리 계정"}
           </p>
+
+          <Link
+            href="/coordinator/profile"
+            className="mt-3 flex w-full items-center justify-center rounded-xl border border-[#ead7c8] px-3 py-2 text-sm font-semibold text-slate-600 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
+          >
+            프로필 수정
+          </Link>
         </div>
 
         <Link

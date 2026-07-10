@@ -1,13 +1,27 @@
+import enum
 from datetime import date, datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class CaregiverMatchResponseDecision(str, enum.Enum):
+    ACCEPTED = "ACCEPTED"
+    REJECTED = "REJECTED"
+
+
 class CaregiverMatchRequestCreate(BaseModel):
     patient_id: UUID
     caregiver_id: UUID
     request_message: str | None = Field(
+        default=None,
+        max_length=1000,
+    )
+
+
+class CaregiverMatchRequestRespond(BaseModel):
+    decision: CaregiverMatchResponseDecision
+    response_message: str | None = Field(
         default=None,
         max_length=1000,
     )
@@ -26,6 +40,7 @@ class CaregiverMatchRequestRead(BaseModel):
     responded_at: datetime | None
     created_at: datetime
     updated_at: datetime
+
 
 class CaregiverMatchPatientSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)

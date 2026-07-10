@@ -149,6 +149,12 @@ class SurveyResponse(Base):
         nullable=False,
         index=True,
     )
+    patient_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("patients.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     answers: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     status: Mapped[str] = mapped_column(
         String(30),
@@ -169,3 +175,4 @@ class SurveyResponse(Base):
     )
 
     survey: Mapped[Survey] = relationship(back_populates="responses")
+    patient = relationship("Patient")

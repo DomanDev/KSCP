@@ -41,11 +41,13 @@ def _to_audit_log_read(audit_log: AuditLog) -> AuditLogRead:
     return AuditLogRead(
         id=audit_log.id,
         actor_user_id=audit_log.actor_user_id,
+        actor_name=audit_log.actor.name if audit_log.actor else None,
         actor_role=audit_log.actor_role,
         action=audit_log.action,
         target_type=audit_log.target_type,
         target_id=audit_log.target_id,
         target_user_id=audit_log.target_user_id,
+        target_user_name=audit_log.target_user.name if audit_log.target_user else None,
         request_id=audit_log.request_id,
         ip_address=audit_log.ip_address,
         user_agent=audit_log.user_agent,

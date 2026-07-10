@@ -3,17 +3,22 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_active_user
-from app.core.rate_limit import limiter
 from app.core.config import settings
+from app.core.rate_limit import limiter
 from app.models.audit_log import AuditActorRole, AuditLogAction, AuditTargetType
 from app.models.user import User, UserRole
-from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse
-from app.schemas.user import UserCreate, UserRead, UserUpdate
 from app.schemas.auth import DevLoginRequest, DevLoginResponse, LoginRequest, RegisterRequest, TokenResponse
+from app.schemas.user import UserCreate, UserRead, UserUpdate
 from app.services.audit_service import AuditService
 from app.services.auth_service import AuthService
 
 router = APIRouter()
+
+
+def get_audit_actor_role(user: User) -> AuditActorRole:
+    if user.role == UserRole.ADMIN.value:
+        return AuditActorRole.ADMIN
+    return AuditActorRole.USER
 
 
 @router.post(
@@ -38,14 +43,19 @@ def register(
     try:
         user = AuthService.create_user(
             db,
-            UserCreate(email=normalized_email, name=user_in.name, password=user_in.password, role=user_in.role.value),
+            UserCreate(
+                email=normalized_email,
+                name=user_in.name,
+                password=user_in.password,
+                role=user_in.role.value,
+            ),
         )
         db.commit()
         db.refresh(user)
         AuditService.create_audit_log(
             db,
             actor_user_id=user.id,
-            actor_role=AuditActorRole.USER,
+            actor_role=get_audit_actor_role(user),
             action=AuditLogAction.USER_REGISTERED,
             target_type=AuditTargetType.USER,
             target_id=user.id,
@@ -117,7 +127,7 @@ def login(
     AuditService.create_audit_log(
         db,
         actor_user_id=user.id,
-        actor_role=AuditActorRole(user.role),
+        actor_role=get_audit_actor_role(user),
         action=AuditLogAction.USER_LOGGED_IN,
         target_type=AuditTargetType.USER,
         target_id=user.id,
@@ -126,6 +136,7 @@ def login(
         request=request,
     )
     return TokenResponse(access_token=access_token)
+
 
 @router.post("/dev-login", response_model=DevLoginResponse)
 def dev_login(
@@ -165,11 +176,10 @@ def dev_login(
         user.is_verified = True
         db.commit()
         db.refresh(user)
-    else:
-        if user.name is None:
-            user.name = name_by_role[payload.role]
-            db.commit()
-            db.refresh(user)
+    elif user.name is None:
+        user.name = name_by_role[payload.role]
+        db.commit()
+        db.refresh(user)
 
     access_token = AuthService.create_access_token_for_user(user)
 
@@ -179,9 +189,11 @@ def dev_login(
         role=payload.role,
     )
 
+
 @router.get("/me", response_model=UserRead)
 def read_me(current_user: User = Depends(require_active_user)) -> User:
     return current_user
+
 
 @router.patch("/me", response_model=UserRead)
 def update_me(

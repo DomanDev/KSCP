@@ -23,16 +23,19 @@ def admin_audit_log_context():
 
     admin = User(
         email=admin_email,
+        name="Audit Admin",
         password_hash=AuthService.hash_password("test-password-123"),
         role=UserRole.ADMIN.value,
     )
     user = User(
         email=user_email,
+        name="Audit User",
         password_hash=AuthService.hash_password("test-password-123"),
         role=UserRole.USER.value,
     )
     target_user = User(
         email=target_user_email,
+        name="Audit Target User",
         password_hash=AuthService.hash_password("test-password-123"),
         role=UserRole.USER.value,
     )
@@ -144,6 +147,8 @@ def test_admin_can_list_audit_logs_with_pagination_and_filters(
     data = response.json()
     assert len(data) == 1
     assert data[0]["id"] == str(approved_log.id)
+    assert data[0]["actor_name"] == "Audit Admin"
+    assert data[0]["target_user_name"] == "Audit Target User"
     assert data[0]["action"] == AuditLogAction.ADMIN_APPROVED_REPORT_REVISION.value
     assert data[0]["target_type"] == AuditTargetType.REPORT_REVISION.value
     assert data[0]["metadata"] == approved_log.event_metadata
@@ -190,7 +195,9 @@ def test_admin_can_filter_audit_logs_by_actor_and_target_user(
     data = response.json()
     assert len(data) == 1
     assert data[0]["actor_user_id"] == str(user.id)
+    assert data[0]["actor_name"] == "Audit User"
     assert data[0]["target_user_id"] == str(user.id)
+    assert data[0]["target_user_name"] == "Audit User"
 
 
 def test_admin_can_get_audit_log_detail(admin_audit_log_context) -> None:
@@ -208,7 +215,9 @@ def test_admin_can_get_audit_log_detail(admin_audit_log_context) -> None:
     data = response.json()
     assert data["id"] == str(approved_log.id)
     assert data["actor_user_id"] == str(approved_log.actor_user_id)
+    assert data["actor_name"] == "Audit Admin"
     assert data["target_user_id"] == str(approved_log.target_user_id)
+    assert data["target_user_name"] == "Audit Target User"
     assert data["request_id"] == "req-admin-approval"
     assert data["ip_address"] == "127.0.0.1"
     assert data["user_agent"] == "pytest"

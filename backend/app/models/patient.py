@@ -30,6 +30,8 @@ class Patient(Base):
     relation: Mapped[str | None] = mapped_column(String(50), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
     diagnosis: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    cognitive_status: Mapped[str | None] = mapped_column(String(50), nullable=True, index=True)
+    mobility_status: Mapped[str | None] = mapped_column(String(50), nullable=True, index=True)
     address: Mapped[str | None] = mapped_column(String(255), nullable=True)
     memo: Mapped[str | None] = mapped_column(Text, nullable=True)
     care_status: Mapped[str] = mapped_column(

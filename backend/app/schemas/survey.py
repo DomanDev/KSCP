@@ -40,6 +40,7 @@ class SurveyRead(SurveySummary):
 
 class SurveyResponseCreate(BaseModel):
     survey_id: UUID
+    patient_id: UUID | None = None
     answers: dict[str, Any]
 
 
@@ -49,6 +50,7 @@ class SurveyResponseSummary(BaseModel):
     id: UUID
     user_id: UUID
     survey_id: UUID
+    patient_id: UUID | None
     status: SurveyResponseStatus
     submitted_at: datetime | None
     created_at: datetime

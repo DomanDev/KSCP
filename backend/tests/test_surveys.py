@@ -7,6 +7,7 @@ from app.core.security import create_access_token
 from app.db.session import SessionLocal
 from app.main import app
 from app.models.audit_log import AuditLog, AuditLogAction, AuditTargetType
+from app.models.patient import Patient
 from app.models.survey import Survey, SurveyQuestion, SurveyQuestionType, SurveyResponse
 from app.models.user import User, UserRole
 from app.services.auth_service import AuthService
@@ -40,6 +41,32 @@ def survey_response_context():
 
     try:
         db.add_all([user_a, user_b, survey])
+        db.flush()
+        patient_a = Patient(
+            guardian_id=user_a.id,
+            name="Demo Patient A",
+            birth_date=None,
+            gender="FEMALE",
+            relation="PARENT",
+            phone=None,
+            diagnosis=None,
+            address=None,
+            memo=None,
+            profile={},
+        )
+        patient_b = Patient(
+            guardian_id=user_b.id,
+            name="Demo Patient B",
+            birth_date=None,
+            gender="MALE",
+            relation="PARENT",
+            phone=None,
+            diagnosis=None,
+            address=None,
+            memo=None,
+            profile={},
+        )
+        db.add_all([patient_a, patient_b])
         db.flush()
 
         questions = [
@@ -112,6 +139,8 @@ def survey_response_context():
             "survey_id": str(survey.id),
             "user_a_id": str(user_a.id),
             "user_b_id": str(user_b.id),
+            "patient_a_id": str(patient_a.id),
+            "patient_b_id": str(patient_b.id),
             "user_a_headers": {"Authorization": f"Bearer {create_access_token(user_a.id)}"},
             "user_b_headers": {"Authorization": f"Bearer {create_access_token(user_b.id)}"},
         }
@@ -122,6 +151,9 @@ def survey_response_context():
             | AuditLog.target_user_id.in_([user_a.id, user_b.id])
         ).delete(synchronize_session=False)
         db.query(SurveyResponse).filter(SurveyResponse.survey_id == survey.id).delete()
+        db.query(Patient).filter(Patient.guardian_id.in_([user_a.id, user_b.id])).delete(
+            synchronize_session=False
+        )
         db.query(SurveyQuestion).filter(SurveyQuestion.survey_id == survey.id).delete()
         db.query(Survey).filter(Survey.id == survey.id).delete()
         db.query(User).filter(User.email.in_([user_a_email, user_b_email])).delete(
@@ -156,6 +188,7 @@ def test_user_can_submit_and_read_own_survey_response(survey_response_context) -
     assert submit_response.status_code == 201
     submitted = submit_response.json()
     assert submitted["status"] == "SUBMITTED"
+    assert submitted["patient_id"] is None
     assert submitted["answers"] == valid_answers()
     assert "ai_report" not in submitted
     assert "care_plan" not in submitted
@@ -170,6 +203,7 @@ def test_user_can_submit_and_read_own_survey_response(survey_response_context) -
     assert len(listed) == 1
     assert listed[0]["id"] == submitted["id"]
     assert listed[0]["status"] == "SUBMITTED"
+    assert listed[0]["patient_id"] is None
     assert "answers" not in listed[0]
     assert "ai_report" not in listed[0]
     assert "care_plan" not in listed[0]
@@ -182,6 +216,7 @@ def test_user_can_submit_and_read_own_survey_response(survey_response_context) -
     assert single_response.status_code == 200
     single = single_response.json()
     assert single["id"] == submitted["id"]
+    assert single["patient_id"] is None
     assert single["answers"] == valid_answers()
     assert "ai_report" not in single
     assert "care_plan" not in single
@@ -212,6 +247,63 @@ def test_user_can_submit_and_read_own_survey_response(survey_response_context) -
         assert "answers" not in str(audit_log.event_metadata)
     finally:
         db.close()
+
+
+def test_user_can_submit_survey_response_for_owned_patient(survey_response_context) -> None:
+    submit_response = client.post(
+        "/api/survey-responses",
+        headers=survey_response_context["user_a_headers"],
+        json={
+            "survey_id": survey_response_context["survey_id"],
+            "patient_id": survey_response_context["patient_a_id"],
+            "answers": valid_answers(),
+        },
+    )
+
+    assert submit_response.status_code == 201
+    submitted = submit_response.json()
+    assert submitted["patient_id"] == survey_response_context["patient_a_id"]
+    assert submitted["user_id"] == survey_response_context["user_a_id"]
+
+    db = SessionLocal()
+    try:
+        stored = db.query(SurveyResponse).filter(SurveyResponse.id == uuid.UUID(submitted["id"])).one()
+        assert str(stored.patient_id) == survey_response_context["patient_a_id"]
+        assert str(stored.user_id) == survey_response_context["user_a_id"]
+    finally:
+        db.close()
+
+
+def test_user_cannot_submit_survey_response_for_another_users_patient(
+    survey_response_context,
+) -> None:
+    response = client.post(
+        "/api/survey-responses",
+        headers=survey_response_context["user_a_headers"],
+        json={
+            "survey_id": survey_response_context["survey_id"],
+            "patient_id": survey_response_context["patient_b_id"],
+            "answers": valid_answers(),
+        },
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Patient not found."
+
+
+def test_unknown_patient_id_is_hidden_as_not_found(survey_response_context) -> None:
+    response = client.post(
+        "/api/survey-responses",
+        headers=survey_response_context["user_a_headers"],
+        json={
+            "survey_id": survey_response_context["survey_id"],
+            "patient_id": str(uuid.uuid4()),
+            "answers": valid_answers(),
+        },
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Patient not found."
 
 
 def test_user_cannot_access_another_users_survey_response(survey_response_context) -> None:

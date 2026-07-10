@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_active_user
 from app.models.audit_log import AuditActorRole, AuditLogAction, AuditTargetType
+from app.models.patient import Patient
 from app.models.user import User
 from app.schemas.survey import (
     SurveyResponseCreate,
@@ -39,7 +40,22 @@ def submit_survey_response(
             detail={"message": "Invalid survey answers.", "errors": validation_errors},
         )
 
-    # request body의 user_id는 받지 않고, 인증된 current_user.id로만 소유자를 정한다.
+    if response_in.patient_id is not None:
+        patient = (
+            db.query(Patient)
+            .filter(
+                Patient.id == response_in.patient_id,
+                Patient.guardian_id == current_user.id,
+            )
+            .first()
+        )
+        if patient is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Patient not found.",
+            )
+
+    # request body의 user_id는 신뢰하지 않고 current_user.id로만 소유자를 정한다.
     response = SurveyService.create_response(db, current_user, response_in)
     db.commit()
     db.refresh(response)

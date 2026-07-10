@@ -1,5 +1,11 @@
 from app.models.audit_log import AuditActorRole, AuditLog, AuditLogAction, AuditTargetType
 from app.models.ai_report import AIReport, AIReportGenerationStatus
+from app.models.caregiver import Caregiver, CaregiverStatus
+from app.models.caregiver_assignment import (
+    CaregiverAssignment,
+    CaregiverAssignmentStatus,
+)
+from app.models.invoice import Invoice, InvoiceStatus
 from app.models.notification import (
     Notification,
     NotificationChannel,
@@ -24,6 +30,12 @@ __all__ = [
     "AuditTargetType",
     "AIReport",
     "AIReportGenerationStatus",
+    "Caregiver",
+    "CaregiverAssignment",
+    "CaregiverAssignmentStatus",
+    "CaregiverStatus",
+    "Invoice",
+    "InvoiceStatus",
     "Notification",
     "NotificationChannel",
     "NotificationStatus",

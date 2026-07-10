@@ -1,4 +1,8 @@
+"use client";
+
 import Link from "next/link";
+
+import { logout } from "@/lib/auth";
 
 type SidebarItem = {
   label: string;
@@ -62,6 +66,7 @@ export default function Sidebar() {
       <div className="border-t border-[#e7d8c9] p-3">
         <Link
           href="/"
+          onClick={logout}
           className="flex items-center justify-center gap-2 rounded-xl border border-[#e0cfc0] bg-white px-4 py-3 text-sm font-medium text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
         >
           ↻ 로그아웃

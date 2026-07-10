@@ -41,6 +41,7 @@ def test_register_and_login_create_safe_audit_logs() -> None:
         )
         assert register_response.status_code == 201
         user_id = register_response.json()["id"]
+        assert register_response.json()["role"] == UserRole.USER.value
 
         login_response = client.post(
             "/api/auth/login",
@@ -87,6 +88,62 @@ def test_register_and_login_create_safe_audit_logs() -> None:
         assert "access_token" not in audit_text
     finally:
         _cleanup_auth_audit_test(db, [email], [register_request_id, login_request_id])
+        db.close()
+
+
+def test_register_rejects_admin_self_registration() -> None:
+    email = f"admin-self-register-{uuid.uuid4()}@example.com"
+    response = client.post(
+        "/api/auth/register",
+        json={
+            "email": email,
+            "password": "safe-password-123",
+            "role": UserRole.ADMIN.value,
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_guardian_login_creates_safe_user_audit_role() -> None:
+    db = SessionLocal()
+    email = f"guardian-auth-audit-{uuid.uuid4()}@example.com"
+    password = "safe-password-123"
+    request_id = f"test-login-guardian-{uuid.uuid4()}"
+    user = User(
+        email=email,
+        password_hash=AuthService.hash_password(password),
+        role=UserRole.GUARDIAN.value,
+        is_active=True,
+    )
+
+    try:
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+
+        response = client.post(
+            "/api/auth/login",
+            headers={"x-request-id": request_id},
+            json={"email": email, "password": password},
+        )
+
+        assert response.status_code == 200
+        audit_log = (
+            db.query(AuditLog)
+            .filter(
+                AuditLog.action == AuditLogAction.USER_LOGGED_IN.value,
+                AuditLog.request_id == request_id,
+            )
+            .first()
+        )
+        assert audit_log is not None
+        assert audit_log.actor_role == "USER"
+        assert audit_log.target_type == AuditTargetType.USER.value
+        assert audit_log.actor_user_id == user.id
+        assert audit_log.target_user_id == user.id
+    finally:
+        _cleanup_auth_audit_test(db, [email], [request_id])
         db.close()
 
 

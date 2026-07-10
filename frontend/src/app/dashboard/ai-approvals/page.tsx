@@ -1,0 +1,812 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
+
+import { apiClient } from "@/lib/apiClient";
+
+type GenerationStatus = "PENDING" | "GENERATING" | "GENERATED" | "FAILED";
+type ReviewStatus =
+  | "DRAFT"
+  | "UNDER_REVIEW"
+  | "REVISED"
+  | "APPROVED"
+  | "REJECTED";
+
+type AIApprovalSummary = {
+  id: string;
+  survey_response_id: string;
+  user_id: string;
+  patient_id: string | null;
+  patient_name: string | null;
+  patient_gender: string | null;
+  patient_birth_date: string | null;
+  patient_age: number | null;
+  cognitive_status: string | null;
+  score: number | null;
+  answer_count: number;
+  generation_status: GenerationStatus;
+  review_status: ReviewStatus | null;
+  latest_revision_id: string | null;
+  has_revision: boolean;
+  created_at: string;
+  updated_at: string;
+  generated_at: string | null;
+  approved_at: string | null;
+};
+
+type AIReportDetail = {
+  id: string;
+  survey_response_id: string;
+  user_id: string;
+  provider: string;
+  model_name: string | null;
+  prompt_version: string;
+  generation_status: GenerationStatus;
+  prompt_input_summary: Record<string, unknown> | null;
+  original_result: Record<string, unknown> | null;
+  error_message: string | null;
+  token_usage: Record<string, unknown> | null;
+  created_at: string;
+  updated_at: string;
+  generated_at: string | null;
+};
+
+type ReportRevisionDetail = {
+  id: string;
+  ai_report_id: string;
+  survey_response_id: string;
+  user_id: string;
+  revised_result: Record<string, unknown> | null;
+  revision_note: string | null;
+  review_status: ReviewStatus;
+  reviewed_by: string | null;
+  approved_by: string | null;
+  reviewed_at: string | null;
+  approved_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+type DetailState = {
+  item: AIApprovalSummary;
+  report: AIReportDetail;
+  revision: ReportRevisionDetail | null;
+};
+
+type ApprovalConfirmState = {
+  revisionId: string;
+  patientName: string | null;
+};
+
+type TabKey = "pending" | "approved" | "rejected" | "all";
+
+const tabs: { key: TabKey; label: string }[] = [
+  { key: "pending", label: "승인 대기" },
+  { key: "approved", label: "승인 완료" },
+  { key: "rejected", label: "반려/실패" },
+  { key: "all", label: "전체" },
+];
+
+const generationStatusLabel: Record<GenerationStatus, string> = {
+  PENDING: "생성 대기",
+  GENERATING: "생성 중",
+  GENERATED: "생성 완료",
+  FAILED: "생성 실패",
+};
+
+const reviewStatusLabel: Record<ReviewStatus, string> = {
+  DRAFT: "초안",
+  UNDER_REVIEW: "검토 중",
+  REVISED: "승인 대기",
+  APPROVED: "승인 완료",
+  REJECTED: "반려",
+};
+
+const genderLabel: Record<string, string> = {
+  FEMALE: "여자",
+  MALE: "남자",
+  OTHER: "기타",
+};
+
+const cognitiveStatusLabel: Record<string, string> = {
+  NORMAL: "정상",
+  MILD_COGNITIVE_IMPAIRMENT: "경도 인지장애",
+  MILD_DEMENTIA: "경도 치매",
+  MODERATE_DEMENTIA: "중등도 치매",
+  SEVERE_DEMENTIA: "중증 치매",
+  OTHER: "기타",
+};
+
+function getShortId(value: string | null) {
+  return value ? value.slice(0, 8) : "-";
+}
+
+function formatDateTime(value: string | null) {
+  if (!value) {
+    return "-";
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
+  return new Intl.DateTimeFormat("ko-KR", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
+function stringifyJson(value: unknown) {
+  if (value === null || value === undefined) {
+    return "-";
+  }
+
+  return JSON.stringify(value, null, 2);
+}
+
+function getReviewStatus(item: AIApprovalSummary) {
+  if (item.review_status) {
+    return item.review_status;
+  }
+
+  if (item.generation_status === "GENERATED") {
+    return "DRAFT";
+  }
+
+  return null;
+}
+
+function isApproved(item: AIApprovalSummary) {
+  return item.review_status === "APPROVED";
+}
+
+function isRejectedOrFailed(item: AIApprovalSummary) {
+  return item.generation_status === "FAILED" || item.review_status === "REJECTED";
+}
+
+function isPendingApproval(item: AIApprovalSummary) {
+  if (isApproved(item) || isRejectedOrFailed(item)) {
+    return false;
+  }
+
+  return (
+    item.generation_status === "PENDING" ||
+    item.generation_status === "GENERATING" ||
+    item.generation_status === "GENERATED" ||
+    item.review_status === "DRAFT" ||
+    item.review_status === "UNDER_REVIEW" ||
+    item.review_status === "REVISED"
+  );
+}
+
+function getStatusLabel(item: AIApprovalSummary) {
+  const reviewStatus = getReviewStatus(item);
+  if (reviewStatus) {
+    return reviewStatusLabel[reviewStatus];
+  }
+
+  return generationStatusLabel[item.generation_status];
+}
+
+function getStatusClass(item: AIApprovalSummary) {
+  if (isApproved(item)) {
+    return "border-emerald-200 bg-emerald-50 text-emerald-700";
+  }
+
+  if (isRejectedOrFailed(item)) {
+    return "border-rose-200 bg-rose-50 text-rose-700";
+  }
+
+  return "border-orange-200 bg-orange-50 text-orange-700";
+}
+
+function getGenderLabel(value: string | null) {
+  if (!value) {
+    return "-";
+  }
+
+  return genderLabel[value] ?? value;
+}
+
+function getCognitiveStatusLabel(value: string | null) {
+  if (!value) {
+    return "-";
+  }
+
+  return cognitiveStatusLabel[value] ?? value;
+}
+
+async function fetchRows(): Promise<AIApprovalSummary[]> {
+  return apiClient<AIApprovalSummary[]>("/api/admin/ai-approvals?limit=100");
+}
+
+export default function AdminAIApprovalsPage() {
+  const [rows, setRows] = useState<AIApprovalSummary[]>([]);
+  const [activeTab, setActiveTab] = useState<TabKey>("pending");
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [actionMessage, setActionMessage] = useState("");
+  const [isWorking, setIsWorking] = useState(false);
+  const [detailState, setDetailState] = useState<DetailState | null>(null);
+  const [approvalConfirm, setApprovalConfirm] = useState<ApprovalConfirmState | null>(null);
+
+  const summary = useMemo(
+    () => ({
+      active: rows.filter((item) => !isRejectedOrFailed(item)).length,
+      pending: rows.filter(isPendingApproval).length,
+      approved: rows.filter(isApproved).length,
+      rejected: rows.filter(isRejectedOrFailed).length,
+    }),
+    [rows]
+  );
+
+  const filteredRows = useMemo(() => {
+    if (activeTab === "approved") {
+      return rows.filter(isApproved);
+    }
+    if (activeTab === "rejected") {
+      return rows.filter(isRejectedOrFailed);
+    }
+    if (activeTab === "pending") {
+      return rows.filter(isPendingApproval);
+    }
+    return rows;
+  }, [activeTab, rows]);
+
+  async function loadRows() {
+    try {
+      setIsLoading(true);
+      setErrorMessage("");
+      setRows(await fetchRows());
+    } catch (error) {
+      console.error(error);
+      setErrorMessage(
+        "AI 승인 목록을 불러오지 못했습니다. 관리자 권한과 백엔드 서버 상태를 확인해 주세요."
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadRows();
+  }, []);
+
+  async function runAction(
+    message: string,
+    action: () => Promise<unknown>,
+    options: { keepDetailOpen?: boolean } = {}
+  ) {
+    try {
+      setIsWorking(true);
+      setActionMessage("");
+      await action();
+      await loadRows();
+      if (!options.keepDetailOpen) {
+        setDetailState(null);
+      }
+      setActionMessage(message);
+    } catch (error) {
+      console.error(error);
+      setActionMessage(error instanceof Error ? error.message : "요청 처리에 실패했습니다.");
+    } finally {
+      setIsWorking(false);
+    }
+  }
+
+  async function openDetail(item: AIApprovalSummary) {
+    try {
+      setIsWorking(true);
+      setActionMessage("");
+      const report = await apiClient<AIReportDetail>(`/api/admin/ai-reports/${item.id}`);
+      const revision = item.latest_revision_id
+        ? await apiClient<ReportRevisionDetail>(
+            `/api/admin/report-revisions/${item.latest_revision_id}`
+          )
+        : null;
+
+      setDetailState({ item, report, revision });
+    } catch (error) {
+      console.error(error);
+      setActionMessage("상세 정보를 불러오지 못했습니다.");
+    } finally {
+      setIsWorking(false);
+    }
+  }
+
+  async function triggerGeneration(item: AIApprovalSummary) {
+    await runAction("AI 생성 요청을 처리했습니다.", () =>
+      apiClient(`/api/admin/ai-reports/${item.id}/generate`, {
+        method: "POST",
+      })
+    );
+  }
+
+  async function createRevision(item: AIApprovalSummary) {
+    await runAction("검토 초안을 생성했습니다.", () =>
+      apiClient(`/api/admin/ai-reports/${item.id}/revisions`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      })
+    );
+  }
+
+  async function markRevised(revisionId: string) {
+    await runAction("수정본을 승인 대기 상태로 전환했습니다.", () =>
+      apiClient(`/api/admin/report-revisions/${revisionId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ review_status: "REVISED" }),
+      })
+    );
+  }
+
+  async function approveRevision(revisionId: string) {
+    await runAction("수정본을 승인했습니다.", () =>
+      apiClient(`/api/admin/report-revisions/${revisionId}/approve`, {
+        method: "POST",
+      })
+    );
+  }
+
+  function requestApproval(revisionId: string, patientName: string | null) {
+    setApprovalConfirm({ revisionId, patientName });
+  }
+
+  async function confirmApproval() {
+    if (!approvalConfirm) {
+      return;
+    }
+
+    const { revisionId } = approvalConfirm;
+    setApprovalConfirm(null);
+    await approveRevision(revisionId);
+  }
+
+  return (
+    <>
+      <header className="mb-4">
+        <h1 className="text-2xl font-bold text-slate-900">AI 승인 관리</h1>
+      </header>
+
+      <section className="grid gap-4 lg:grid-cols-3">
+        <SummaryCard label="완료" value={summary.approved} tone="neutral" />
+        <SummaryCard label="활성" value={summary.active} tone="green" />
+        <SummaryCard label="승인 대기" value={summary.pending} tone="orange" />
+      </section>
+
+      <section className="mt-4 rounded-lg border border-[#ead7c8] bg-white p-5 shadow-sm">
+        <div className="flex flex-col gap-4 border-b border-[#ead7c8] pb-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap gap-6">
+            {tabs.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setActiveTab(tab.key)}
+                className={`border-b-2 pb-3 text-sm font-semibold transition ${
+                  activeTab === tab.key
+                    ? "border-slate-900 text-slate-900"
+                    : "border-transparent text-slate-500 hover:text-slate-900"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <p className="text-xs text-slate-400">
+              {filteredRows.length}개 표시 / 전체 {rows.length}개
+            </p>
+            <button
+              type="button"
+              onClick={() => void loadRows()}
+              disabled={isLoading || isWorking}
+              className="rounded-md border border-[#ddcdbd] bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              새로고침
+            </button>
+          </div>
+        </div>
+
+        {errorMessage && (
+          <div className="mt-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">
+            {errorMessage}
+          </div>
+        )}
+
+        {actionMessage && (
+          <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-700">
+            {actionMessage}
+          </div>
+        )}
+
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full min-w-[1160px] border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-[#ead7c8] bg-[#fbfaf8] text-slate-700">
+                <th className="px-4 py-3 font-bold">환자</th>
+                <th className="px-4 py-3 font-bold">성별</th>
+                <th className="px-4 py-3 font-bold">나이</th>
+                <th className="px-4 py-3 font-bold">인지상태</th>
+                <th className="px-4 py-3 font-bold">생성일</th>
+                <th className="px-4 py-3 font-bold">승인일</th>
+                <th className="px-4 py-3 font-bold">상태</th>
+                <th className="px-4 py-3 text-center font-bold">항목</th>
+                <th className="px-4 py-3 text-center font-bold">수정이력</th>
+                <th className="px-4 py-3 font-bold">액션</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {isLoading ? (
+                <tr>
+                  <td colSpan={10} className="px-4 py-12 text-center text-slate-500">
+                    AI 승인 목록을 불러오는 중입니다.
+                  </td>
+                </tr>
+              ) : filteredRows.length === 0 ? (
+                <tr>
+                  <td colSpan={10} className="px-4 py-12 text-center text-slate-500">
+                    표시할 AI 승인 항목이 없습니다.
+                  </td>
+                </tr>
+              ) : (
+                filteredRows.map((item) => (
+                  <tr
+                    key={item.id}
+                    className="border-b border-[#ead7c8] text-slate-700 last:border-b-0 hover:bg-[#fffaf6]"
+                  >
+                    <td className="px-4 py-4">
+                      <div className="font-bold text-slate-900">
+                        {item.patient_name ?? "연결된 환자 없음"}
+                      </div>
+                      <div className="mt-1 text-xs text-slate-400">
+                        응답 {getShortId(item.survey_response_id)}
+                      </div>
+                    </td>
+                    <td className="px-4 py-4">{getGenderLabel(item.patient_gender)}</td>
+                    <td className="px-4 py-4">{item.patient_age ?? "-"}</td>
+                    <td className="px-4 py-4">
+                      {getCognitiveStatusLabel(item.cognitive_status)}
+                    </td>
+                    <td className="px-4 py-4">{formatDateTime(item.created_at)}</td>
+                    <td className="px-4 py-4">{formatDateTime(item.approved_at)}</td>
+                    <td className="px-4 py-4">
+                      <span
+                        className={`rounded-md border px-2 py-1 text-xs font-semibold ${getStatusClass(item)}`}
+                      >
+                        {getStatusLabel(item)}
+                      </span>
+                    </td>
+                    <td className="px-4 py-4 text-center">{item.score ?? item.answer_count}</td>
+                    <td className="px-4 py-4 text-center">{item.has_revision ? "있음" : "-"}</td>
+                    <td className="px-4 py-4">
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void openDetail(item)}
+                          className="rounded-md border border-[#ddcdbd] bg-white px-3 py-1.5 font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
+                        >
+                          상세
+                        </button>
+                        <RowActionButtons
+                          item={item}
+                          isWorking={isWorking}
+                          onGenerate={triggerGeneration}
+                          onCreateRevision={createRevision}
+                          onMarkRevised={markRevised}
+                          onRequestApproval={requestApproval}
+                        />
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {detailState && (
+        <DetailModal
+          detailState={detailState}
+          isWorking={isWorking}
+          onClose={() => setDetailState(null)}
+          onCreateRevision={() => void createRevision(detailState.item)}
+          onMarkRevised={(revisionId) => void markRevised(revisionId)}
+          onRequestApproval={(revisionId) =>
+            requestApproval(revisionId, detailState.item.patient_name)
+          }
+        />
+      )}
+
+      {approvalConfirm && (
+        <ApprovalConfirmDialog
+          patientName={approvalConfirm.patientName}
+          isWorking={isWorking}
+          onCancel={() => setApprovalConfirm(null)}
+          onConfirm={() => void confirmApproval()}
+        />
+      )}
+    </>
+  );
+}
+
+function SummaryCard({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: number;
+  tone: "neutral" | "orange" | "green";
+}) {
+  const toneClass = {
+    neutral: "border-[#ead7c8] text-slate-700",
+    orange: "border-orange-200 text-orange-700",
+    green: "border-emerald-200 text-emerald-700",
+  }[tone];
+
+  return (
+    <div className={`rounded-lg border bg-white px-6 py-5 shadow-sm ${toneClass}`}>
+      <p className="inline-flex rounded-md border border-current px-2 py-1 text-xs font-semibold">
+        {label}
+      </p>
+      <p className="mt-4 text-2xl font-bold text-slate-900">{value}</p>
+    </div>
+  );
+}
+
+function RowActionButtons({
+  item,
+  isWorking,
+  onGenerate,
+  onCreateRevision,
+  onMarkRevised,
+  onRequestApproval,
+}: {
+  item: AIApprovalSummary;
+  isWorking: boolean;
+  onGenerate: (item: AIApprovalSummary) => Promise<void>;
+  onCreateRevision: (item: AIApprovalSummary) => Promise<void>;
+  onMarkRevised: (revisionId: string) => Promise<void>;
+  onRequestApproval: (revisionId: string, patientName: string | null) => void;
+}) {
+  if (item.generation_status === "PENDING") {
+    return (
+      <ActionButton disabled={isWorking} onClick={() => void onGenerate(item)}>
+        생성
+      </ActionButton>
+    );
+  }
+
+  if (item.generation_status !== "GENERATED") {
+    return null;
+  }
+
+  if (!item.latest_revision_id) {
+    return (
+      <ActionButton disabled={isWorking} onClick={() => void onCreateRevision(item)}>
+        초안
+      </ActionButton>
+    );
+  }
+
+  if (item.review_status === "DRAFT" || item.review_status === "UNDER_REVIEW") {
+    return (
+      <ActionButton
+        disabled={isWorking}
+        onClick={() => void onMarkRevised(item.latest_revision_id as string)}
+      >
+        수정
+      </ActionButton>
+    );
+  }
+
+  if (item.review_status === "REVISED") {
+    return (
+      <ActionButton
+        disabled={isWorking}
+        onClick={() => onRequestApproval(item.latest_revision_id as string, item.patient_name)}
+      >
+        승인
+      </ActionButton>
+    );
+  }
+
+  return null;
+}
+
+function ActionButton({
+  children,
+  disabled,
+  onClick,
+}: {
+  children: ReactNode;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className="rounded-md bg-[#b85c3d] px-3 py-1.5 font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      {children}
+    </button>
+  );
+}
+
+function DetailModal({
+  detailState,
+  isWorking,
+  onClose,
+  onCreateRevision,
+  onMarkRevised,
+  onRequestApproval,
+}: {
+  detailState: DetailState;
+  isWorking: boolean;
+  onClose: () => void;
+  onCreateRevision: () => void;
+  onMarkRevised: (revisionId: string) => void;
+  onRequestApproval: (revisionId: string) => void;
+}) {
+  const { item, report, revision } = detailState;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+      <section className="max-h-[90vh] w-full max-w-5xl overflow-y-auto rounded-lg bg-white p-6 shadow-2xl">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="text-sm font-semibold text-[#b85c3d]">
+              AIReport {getShortId(report.id)}
+            </p>
+            <h2 className="mt-2 text-2xl font-bold text-slate-900">AI 승인 상세</h2>
+            <p className="mt-2 text-sm text-slate-500">
+              original_result는 관리자 검토 참고용입니다. 사용자 화면이나 알림에는 노출하지
+              않습니다.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md border border-[#ddcdbd] bg-white px-4 py-2 text-sm font-semibold text-slate-600"
+          >
+            닫기
+          </button>
+        </div>
+
+        <div className="mt-5 grid gap-3 md:grid-cols-3">
+          <InfoBox label="환자" value={item.patient_name ?? "연결된 환자 없음"} />
+          <InfoBox label="생성 상태" value={generationStatusLabel[report.generation_status]} />
+          <InfoBox
+            label="검토 상태"
+            value={revision ? reviewStatusLabel[revision.review_status] : "-"}
+          />
+          <InfoBox label="provider" value={report.provider} />
+          <InfoBox label="생성일" value={formatDateTime(report.created_at)} />
+          <InfoBox label="승인일" value={formatDateTime(revision?.approved_at ?? null)} />
+        </div>
+
+        {report.error_message && (
+          <div className="mt-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">
+            {report.error_message}
+          </div>
+        )}
+
+        <div className="mt-5 grid gap-4 lg:grid-cols-2">
+          <JsonPanel title="AI 원본 결과 original_result" value={report.original_result} />
+          <JsonPanel title="관리자 수정 결과 revised_result" value={revision?.revised_result ?? null} />
+        </div>
+
+        {revision?.revision_note && (
+          <div className="mt-4 rounded-lg border border-[#ead7c8] bg-[#fffaf6] p-4">
+            <p className="text-sm font-bold text-slate-700">revision_note</p>
+            <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">
+              {revision.revision_note}
+            </p>
+          </div>
+        )}
+
+        <div className="mt-6 flex flex-wrap justify-end gap-2">
+          {report.generation_status === "GENERATED" && !revision && (
+            <ActionButton disabled={isWorking} onClick={onCreateRevision}>
+              초안 생성
+            </ActionButton>
+          )}
+          {revision &&
+            (revision.review_status === "DRAFT" ||
+              revision.review_status === "UNDER_REVIEW") && (
+              <ActionButton disabled={isWorking} onClick={() => onMarkRevised(revision.id)}>
+                수정완료
+              </ActionButton>
+            )}
+          {revision?.review_status === "REVISED" && (
+            <ActionButton disabled={isWorking} onClick={() => onRequestApproval(revision.id)}>
+              승인
+            </ActionButton>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function InfoBox({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-[#ead7c8] bg-[#fffaf6] p-4">
+      <p className="text-xs font-semibold text-slate-400">{label}</p>
+      <p className="mt-2 break-all text-sm font-bold text-slate-800">{value}</p>
+    </div>
+  );
+}
+
+function ApprovalConfirmDialog({
+  patientName,
+  isWorking,
+  onCancel,
+  onConfirm,
+}: {
+  patientName: string | null;
+  isWorking: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/30 p-4">
+      <section className="w-full max-w-md rounded-lg bg-white p-5 shadow-2xl">
+        <div className="flex items-start gap-3">
+          <span className="mt-0.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-amber-500 text-xs font-bold text-white">
+            !
+          </span>
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              이 스케줄을 승인하시겠습니까?
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              승인 시 {patientName ?? "해당 사용자"}의 보호자가 최종 승인 내용을 볼 수 있게
+              됩니다.
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            type="button"
+            disabled={isWorking}
+            onClick={onCancel}
+            className="rounded-md border border-[#ddcdbd] bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-400 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            취소
+          </button>
+          <button
+            type="button"
+            disabled={isWorking}
+            onClick={onConfirm}
+            className="rounded-md bg-[#b85c3d] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            승인
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function JsonPanel({ title, value }: { title: string; value: unknown }) {
+  return (
+    <div className="rounded-lg border border-[#ead7c8] bg-slate-950 p-4 text-white">
+      <p className="text-sm font-bold">{title}</p>
+      <pre className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap text-xs leading-5 text-slate-200">
+        {stringifyJson(value)}
+      </pre>
+    </div>
+  );
+}

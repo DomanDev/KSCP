@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 from typing import Any
 from uuid import UUID
@@ -96,3 +96,25 @@ class AIReportAdminDetail(AIReportAdminSummary):
     original_result: dict[str, Any] | None
     error_message: str | None
     token_usage: dict[str, Any] | None
+
+
+class AIApprovalAdminSummary(BaseModel):
+    id: UUID
+    survey_response_id: UUID
+    user_id: UUID
+    patient_id: UUID | None
+    patient_name: str | None
+    patient_gender: str | None
+    patient_birth_date: date | None = None
+    patient_age: int | None
+    cognitive_status: str | None
+    score: int | None
+    answer_count: int
+    generation_status: AIReportGenerationStatus
+    review_status: str | None
+    latest_revision_id: UUID | None
+    has_revision: bool
+    created_at: datetime
+    updated_at: datetime
+    generated_at: datetime | None
+    approved_at: datetime | None

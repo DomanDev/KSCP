@@ -2,11 +2,37 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+
 import { getMe } from "@/lib/auth";
+
+import {
+  assignedPatients,
+  dashboardStats,
+  recentCareRecords,
+  todayCareSchedules,
+  todayChecklistItems,
+  type DashboardStatTone,
+} from "./_data/dashboardMockData";
+
+const statCardClassMap: Record<DashboardStatTone, string> = {
+  blue: "bg-blue-500",
+  purple: "bg-purple-500",
+  emerald: "bg-emerald-500",
+  yellow: "bg-yellow-500",
+};
 
 function formatTodayLabel() {
   const now = new Date();
-  const weekdays = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
+
+  const weekdays = [
+    "일요일",
+    "월요일",
+    "화요일",
+    "수요일",
+    "목요일",
+    "금요일",
+    "토요일",
+  ];
 
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, "0");
@@ -33,9 +59,14 @@ export default function CoordinatorPage() {
         setErrorMessage("");
 
         const me = await getMe();
-        setCaregiverName(me.name || getFallbackNameFromEmail(me.email));
+
+        setCaregiverName(
+          me.name?.trim() ||
+            getFallbackNameFromEmail(me.email)
+        );
       } catch (error) {
         console.error(error);
+
         setErrorMessage(
           "사용자 정보를 불러오지 못했습니다. 로그인 상태와 백엔드 서버를 확인해 주세요."
         );
@@ -53,9 +84,15 @@ export default function CoordinatorPage() {
             <p className="text-sm font-semibold text-[#b85c3d]">
               CareAdvisor 간병인
             </p>
-            <h1 className="mt-2 text-3xl font-bold">안녕하세요, {caregiverName} 간병인님💙</h1>
+
+            <h1 className="mt-2 text-3xl font-bold">
+              안녕하세요, {caregiverName} 간병인님💙
+            </h1>
+
             <p className="mt-2 text-sm text-slate-500">
-              {todayLabel || "오늘 날짜를 불러오는 중입니다"} 오늘도 따뜻한 돌봄 부탁드립니다
+              {todayLabel ||
+                "오늘 날짜를 불러오는 중입니다"}{" "}
+              오늘도 따뜻한 돌봄 부탁드립니다
             </p>
           </div>
 
@@ -84,35 +121,35 @@ export default function CoordinatorPage() {
       )}
 
       <section className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-3xl bg-blue-500 p-6 text-white shadow-sm">
-          <p className="text-sm font-semibold opacity-90">오늘 일정</p>
-          <h2 className="mt-4 text-4xl font-bold">3</h2>
-          <p className="mt-2 text-sm opacity-90">방문 돌봄 2 · 전화 확인 1</p>
-        </div>
+        {dashboardStats.map((stat) => (
+          <article
+            key={stat.id}
+            className={`rounded-3xl p-6 text-white shadow-sm ${
+              statCardClassMap[stat.tone]
+            }`}
+          >
+            <p className="text-sm font-semibold opacity-90">
+              {stat.title}
+            </p>
 
-        <div className="rounded-3xl bg-purple-500 p-6 text-white shadow-sm">
-          <p className="text-sm font-semibold opacity-90">담당 환자</p>
-          <h2 className="mt-4 text-4xl font-bold">5</h2>
-          <p className="mt-2 text-sm opacity-90">활성 배정 기준</p>
-        </div>
+            <h2 className="mt-4 text-4xl font-bold">
+              {stat.value}
+            </h2>
 
-        <div className="rounded-3xl bg-emerald-500 p-6 text-white shadow-sm">
-          <p className="text-sm font-semibold opacity-90">체크리스트 완료율</p>
-          <h2 className="mt-4 text-4xl font-bold">67%</h2>
-          <p className="mt-2 text-sm opacity-90">오늘 6개 중 4개 완료</p>
-        </div>
-
-        <div className="rounded-3xl bg-yellow-500 p-6 text-white shadow-sm">
-          <p className="text-sm font-semibold opacity-90">이번 주 근무시간</p>
-          <h2 className="mt-4 text-4xl font-bold">18h</h2>
-          <p className="mt-2 text-sm opacity-90">예정 포함 24h</p>
-        </div>
+            <p className="mt-2 text-sm opacity-90">
+              {stat.description}
+            </p>
+          </article>
+        ))}
       </section>
 
       <section className="mt-6 grid gap-6 xl:grid-cols-[1.4fr_0.8fr]">
         <div className="rounded-3xl border border-[#ead7c8] bg-white p-6 shadow-sm">
           <div className="mb-5 flex items-center justify-between">
-            <h2 className="text-xl font-bold">오늘의 돌봄 일정</h2>
+            <h2 className="text-xl font-bold">
+              오늘의 돌봄 일정
+            </h2>
+
             <Link
               href="/coordinator/schedules"
               className="text-sm font-semibold text-slate-500 hover:text-[#b85c3d]"
@@ -122,22 +159,24 @@ export default function CoordinatorPage() {
           </div>
 
           <div className="space-y-4">
-            {[
-              ["09:00 - 11:00", "김OO 님 방문 돌봄", "복약 확인 · 식사 보조"],
-              ["13:00 - 15:00", "박OO 님 병원 동행", "이동 보조 · 진료 동행"],
-              ["17:00 - 17:20", "이OO 님 전화 확인", "컨디션 확인 · 보호자 공유"],
-            ].map(([time, title, detail]) => (
+            {todayCareSchedules.map((schedule) => (
               <article
-                key={title}
+                key={schedule.id}
                 className="rounded-3xl border border-[#ead7c8] bg-[#fffaf6] p-5"
               >
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <p className="text-sm font-semibold text-[#b85c3d]">
-                      {time}
+                      {schedule.time}
                     </p>
-                    <h3 className="mt-2 text-lg font-bold">{title}</h3>
-                    <p className="mt-1 text-sm text-slate-500">{detail}</p>
+
+                    <h3 className="mt-2 text-lg font-bold">
+                      {schedule.title}
+                    </h3>
+
+                    <p className="mt-1 text-sm text-slate-500">
+                      {schedule.detail}
+                    </p>
                   </div>
 
                   <button
@@ -153,25 +192,23 @@ export default function CoordinatorPage() {
         </div>
 
         <div className="rounded-3xl border border-[#ead7c8] bg-white p-6 shadow-sm">
-          <h2 className="text-xl font-bold">오늘의 체크리스트</h2>
+          <h2 className="text-xl font-bold">
+            오늘의 체크리스트
+          </h2>
 
           <div className="mt-5 space-y-3">
-            {[
-              ["복약 확인", true],
-              ["식사 여부 확인", true],
-              ["운동 보조", false],
-              ["보호자 전달사항 작성", false],
-            ].map(([label, checked]) => (
+            {todayChecklistItems.map((item) => (
               <label
-                key={String(label)}
+                key={item.id}
                 className="flex items-center gap-3 rounded-2xl border border-[#ead7c8] bg-white p-4 text-sm font-medium text-slate-700"
               >
                 <input
                   type="checkbox"
-                  defaultChecked={Boolean(checked)}
+                  defaultChecked={item.checked}
                   className="h-4 w-4 accent-[#b85c3d]"
                 />
-                <span>{label}</span>
+
+                <span>{item.label}</span>
               </label>
             ))}
           </div>
@@ -187,21 +224,24 @@ export default function CoordinatorPage() {
 
       <section className="mt-6 grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
         <div className="rounded-3xl border border-[#ead7c8] bg-white p-6 shadow-sm">
-          <h2 className="text-xl font-bold">내 담당 환자</h2>
+          <h2 className="text-xl font-bold">
+            내 담당 환자
+          </h2>
 
           <div className="mt-5 space-y-4">
-            {[
-              ["김OO", "오늘 09:00 방문 예정"],
-              ["박OO", "오늘 13:00 병원 동행"],
-              ["이OO", "오늘 17:00 전화 확인"],
-            ].map(([name, detail]) => (
+            {assignedPatients.map((patient) => (
               <div
-                key={name}
+                key={patient.id}
                 className="flex items-center justify-between rounded-2xl border border-[#ead7c8] bg-[#fffaf6] p-4"
               >
                 <div>
-                  <p className="font-bold">{name}</p>
-                  <p className="mt-1 text-sm text-slate-500">{detail}</p>
+                  <p className="font-bold">
+                    {patient.name}
+                  </p>
+
+                  <p className="mt-1 text-sm text-slate-500">
+                    {patient.detail}
+                  </p>
                 </div>
 
                 <Link
@@ -216,20 +256,23 @@ export default function CoordinatorPage() {
         </div>
 
         <div className="rounded-3xl border border-[#ead7c8] bg-white p-6 shadow-sm">
-          <h2 className="text-xl font-bold">최근 돌봄 기록</h2>
+          <h2 className="text-xl font-bold">
+            최근 돌봄 기록
+          </h2>
 
           <div className="mt-5 space-y-4">
-            {[
-              ["어제", "김OO 님 복약 및 식사 보조 완료"],
-              ["2일 전", "박OO 님 병원 동행 기록 작성"],
-              ["3일 전", "이OO 님 상태 확인 및 보호자 전달"],
-            ].map(([date, record]) => (
+            {recentCareRecords.map((careRecord) => (
               <div
-                key={record}
+                key={careRecord.id}
                 className="rounded-2xl border border-[#ead7c8] bg-white p-4"
               >
-                <p className="text-sm font-semibold text-[#b85c3d]">{date}</p>
-                <p className="mt-2 text-sm text-slate-600">{record}</p>
+                <p className="text-sm font-semibold text-[#b85c3d]">
+                  {careRecord.date}
+                </p>
+
+                <p className="mt-2 text-sm text-slate-600">
+                  {careRecord.record}
+                </p>
               </div>
             ))}
           </div>

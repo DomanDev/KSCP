@@ -16,6 +16,10 @@ from app.models.survey import (
     SurveyResponseStatus,
 )
 from app.models.patient import Patient
+from app.models.caregiver_match_request import (
+    CaregiverMatchRequest,
+    CaregiverMatchRequestStatus,
+)
 
 __all__ = [
     "AuditActorRole",
@@ -38,4 +42,6 @@ __all__ = [
     "SurveyResponseStatus",
     "User",
     "UserRole",
+    "CaregiverMatchRequest",
+    "CaregiverMatchRequestStatus",
 ]

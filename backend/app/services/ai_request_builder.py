@@ -42,22 +42,16 @@ class AIReportRequestBuilder:
             "format": AI_REPORT_OUTPUT_FORMAT,
             "required_fields": [
                 "format",
-                "summary",
-                "risk_level",
-                "care_needs",
-                "recommendations",
-                "next_steps",
-                "disclaimer",
+                "weeklySchedule",
+                "vipPlan",
             ],
-            "risk_level_values": ["low", "medium", "high", "unknown"],
-            "recommendations_type": "list[string]",
-            "next_steps_type": "list[string]",
             "disclaimer_requirement": AIReportRequestBuilder.DISCLAIMER_REQUIREMENT,
         }
 
     @staticmethod
     def _safe_input(sanitized_input: dict[str, Any]) -> dict[str, Any]:
         allowed_keys = {
+            #기존 키값
             "input_version",
             "survey_response_id",
             "survey_id",
@@ -67,6 +61,16 @@ class AIReportRequestBuilder:
             "question_type_counts",
             "normalized_answers",
             "excluded_fields",
+
+            #실무에 필요한 키값
+            "profile",
+            "adl",
+            "iadl",
+            "meds_text",
+            "treatments",
+            "routine",
+            "behavior",
+            "clean_notes"
         }
         return {
             key: sanitized_input[key]

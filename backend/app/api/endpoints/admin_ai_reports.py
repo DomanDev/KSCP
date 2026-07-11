@@ -120,7 +120,11 @@ def generate_ai_report(
 
     # original_result는 admin/internal 초안이며 user-facing 결과는 approval 이후 revision에서 나온다.
     status_before = report.generation_status
-    report = AIReportService.generate_report_with_provider(db, report_id, provider)
+    report = AIReportService.generate_report_with_provider(
+        db = db,
+        report_id = report_id,
+        provider = provider
+    )
     db.commit()
     db.refresh(report)
     metadata = {

@@ -82,55 +82,77 @@ class OpenAIProvider:
         # OpenAI-specific payload는 provider boundary 밖으로 노출하지 않는다.
         return {
             "model": self.model_name,
-            "instructions": (
-                "Generate a structured care report from the sanitized input. "
-                "Return only JSON matching the required schema. "
-                "Do not include diagnosis, emergency triage, or personal identifiers "
-                "that were not provided in the sanitized input."
-            ),
-            "input": json.dumps(request, ensure_ascii=False),
-            "text": {
-                "format": {
-                    "type": "json_schema",
-                    "name": "structured_care_report_v1",
-                    "schema": self._output_json_schema(),
-                    "strict": True,
+            "response_format": AIReportOutput,  
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "당신은 노인 및 환자의 기능 평가 지표를 완벽히 해석하여 프리미엄 케어 리포트를 설계하는 최고 수준의 'VIP 전문 홈케어 돌봄 디자이너'입니다.\n"
+                        "반드시 제공되는 입력 데이터를 철저히 분석하여 컴포넌트 퀄리티가 극대화된 [VIP 돌봄 계획서]와 [주간 상세 스케줄]을 누락 없이 동시에 생성하십시오.\n\n"
+                        "[VIP 리포트 생성 표준 지침]:\n"
+                        "1. 모든 텍스트는 의료 행위를 철저히 배제하고 간병인이 수행할 수 있는 '비의료적 생활 보조 및 안전 케어' 관점으로만 작성하세요.\n"
+                        "2. 환자의 실명은 '환자_X' 또는 '어르신'으로 통일해 서술하십시오.\n"
+                        "3. ADL/IADL 평가 중 '부분 보조' 또는 '완전 보조' 항목은 스케줄 내 '필수' 혹은 '권장'으로 격상 배치해야 합니다.\n"
+                        "주의: weeklySchedule 배열에는 7일간의 데이터가 오브젝트 형태로 자세하고, 가독성 좋고, 완벽하게 채워져 있어야 합니다."
+                    )
+                },
+                {
+                    "role": "user",
+                    "content": json.dumps(request["input"], ensure_ascii=False)
                 }
-            },
+            ],
             "temperature": 0.2,
         }
 
     @staticmethod
     def _output_json_schema() -> dict[str, Any]:
         return {
-            "type": "object",
-            "additionalProperties": False,
-            "required": [
-                "format",
-                "summary",
-                "risk_level",
-                "care_needs",
-                "recommendations",
-                "next_steps",
-                "disclaimer",
-            ],
             "properties": {
                 "format": {"type": "string", "const": AI_REPORT_OUTPUT_FORMAT},
-                "summary": {"type": "string"},
-                "risk_level": {
-                    "type": "string",
-                    "enum": ["low", "medium", "high", "unknown"],
-                },
-                "care_needs": {"type": "object"},
-                "recommendations": {
+                "weeklySchedule": {
                     "type": "array",
-                    "items": {"type": "string"},
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "required": ["day", "tasks"],
+                        "properties": {
+                            "day": {"type": "string"},
+                            "tasks": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "additionalProperties": False,
+                                    "required": ["time", "category", "title", "detail", "reason", "priority"],
+                                    "properties": {
+                                        "time": {"type": "string"},
+                                        "category": {"type": "string"},
+                                        "title": {"type": "string"},
+                                        "detail": {"type": "string"},
+                                        "reason": {"type": "string"},
+                                        "priority": {"type": "string", "enum": ["필수", "권장", "선택"]}
+                                    }
+                                }
+                            }
+                        }
+                    }
                 },
-                "next_steps": {
-                    "type": "array",
-                    "items": {"type": "string"},
+                "vipPlan": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["title", "subtitle", "clinicalPurpose", "keyCareRisks"],
+                    "properties": {
+                        "title": {"type": "string"},
+                        "subtitle": {"type": "string"},
+                        "clinicalPurpose": {
+                            "type": "array",
+                            "items": {"type": "string"}
+                        },
+                        "keyCareRisks": {
+                            "type": "array",
+                            "items": {"type": "string"}
+                        }
+                    }
                 },
-                "disclaimer": {"type": "string"},
             },
         }
 

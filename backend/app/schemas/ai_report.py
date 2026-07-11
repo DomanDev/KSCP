@@ -42,7 +42,9 @@ class VipPlanSection(BaseModel):
     subtitle: str = Field(default="어르신 전담 간병인을 위한 VIP 돌봄 계획서")
     clinicalPurpose: list[str] = Field(default_factory=list, description="방향성 문장 리스트")
     keyCareRisks: list[str] = Field(default_factory=list, description="리스크 문장 리스트")
-
+    behavioralInterventions: list[str] = Field(default_factory=list, description="배회, 야간 각성 등 문제 행동 발생 시 구체적인 대처 가이드라인 문장 리스트")
+    environmentalSafetyGuides: list[str] = Field(default_factory=list, description="문턱, 계단 등 주거 환경별 낙상 및 안전 사고 방지 수칙 리스트")
+    emergencyProtocol: dict[str, Any] = Field(default_factory=dict, description="지정 이송 병원 및 119 권한에 따른 초동 비상 연락 매뉴얼")
 
 # OpenAI의 최종 Output이 아래 형태의 JSON만 리턴하도록 강제
 class AIReportOutput(BaseModel):

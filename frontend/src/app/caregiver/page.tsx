@@ -203,7 +203,9 @@ export default function CaregiverDashboardPage() {
 }
 
 function PatientCard({ patient }: { patient: CaregiverPatient }) {
-  const progress = Math.round((patient.completedScheduleCount / patient.totalScheduleCount) * 100);
+  const progress = patient.totalScheduleCount > 0
+    ? Math.round((patient.completedScheduleCount / patient.totalScheduleCount) * 100)
+    : 0;
 
   return (
     <article className="rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm">

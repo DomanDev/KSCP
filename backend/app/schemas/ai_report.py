@@ -37,14 +37,24 @@ class DaySchedule(BaseModel):
     day: str = Field(..., description="요일 (월요일~일요일)")
     tasks: list[TaskItem] = Field(default_factory=list)
 
+class CareRiskItem(BaseModel):
+    risk_factor: str = Field(..., description="예상되는 위험 요소 (예: 야간 낙상, 식사 시 삼킴 장애)")
+    trigger_condition: str = Field(..., description="위험이 발생하는 원인 또는 환경 (예: 안방 문턱, 야간 배뇨 루틴)")
+    prevention_guide: str = Field(..., description="간병인이 반드시 지켜야 할 예방 수칙")
+
+class EmergencyProtocolSection(BaseModel):
+    designated_hospital: str = Field(..., description="지정 이송 병원 정보 및 연락처")
+    first_action: str = Field(..., description="119 호출 권한 및 보호자 즉시 연락 우선순위 매뉴얼")
+    crucial_info: str = Field(..., description="도어락 비밀번호 또는 의료보험 등 비상시 필요한 핵심 정보 요약")
+
 class VipPlanSection(BaseModel):
     title: str = Field(default="Premium Home Caregiver Guide & Plan")
     subtitle: str = Field(default="어르신 전담 간병인을 위한 VIP 돌봄 계획서")
-    clinicalPurpose: list[str] = Field(default_factory=list, description="방향성 문장 리스트")
-    keyCareRisks: list[str] = Field(default_factory=list, description="리스크 문장 리스트")
-    behavioralInterventions: list[str] = Field(default_factory=list, description="배회, 야간 각성 등 문제 행동 발생 시 구체적인 대처 가이드라인 문장 리스트")
+    clinicalPurpose: list[str] = Field(default_factory=list, description="이 리포트가 집중하는 케어 방향성 요약")
+    detailedCareRisks: list[CareRiskItem] = Field(default_factory=list, description="설문 데이터 기반 커스텀 리스크 및 예방 수칙 목록")
+    behavioralInterventions: list[str] = Field(default_factory=list, description="문제행동 감지 시 환자를 진정시키는 구체적 행동 팁 리스트")
     environmentalSafetyGuides: list[str] = Field(default_factory=list, description="문턱, 계단 등 주거 환경별 낙상 및 안전 사고 방지 수칙 리스트")
-    emergencyProtocol: dict[str, Any] = Field(default_factory=dict, description="지정 이송 병원 및 119 권한에 따른 초동 비상 연락 매뉴얼")
+    emergencyProtocol: EmergencyProtocolSection = Field(default_factory=EmergencyProtocolSection, description="응급 상황 발생 시 1초 만에 확인하는 초동 매뉴얼")
 
 # OpenAI의 최종 Output이 아래 형태의 JSON만 리턴하도록 강제
 class AIReportOutput(BaseModel):

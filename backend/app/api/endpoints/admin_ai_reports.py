@@ -13,6 +13,7 @@ from app.services.ai_provider_factory import (
     AIProviderConfigurationError,
     get_configured_ai_provider,
 )
+from app.models.ai_request import AIRequest, AIRequestStatus
 from app.services.ai_report_service import AIReportService
 from app.services.audit_service import AuditService
 
@@ -62,6 +63,17 @@ def create_pending_ai_report_from_response(
     db: Session = Depends(get_db),
     current_admin: User = Depends(require_admin),
 ) -> AIReportAdminRead:
+    #보호자가 이미 요청한 대기실(REQUESTED)에 존재하는지 크로스 체크 가드
+    already_requested = db.query(AIRequest).filter(
+        AIRequest.survey_response_id == response_id,
+        AIRequest.status == AIRequestStatus.REQUESTED.value
+    ).first()
+    
+    if already_requested:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This survey response already has an active caregiver request pending admin approval."
+        )
     duplicate_report = AIReportService.get_duplicate_blocking_report(db, response_id)
     if duplicate_report is not None:
         raise HTTPException(

@@ -166,6 +166,14 @@ class AIReportService:
             expected=AIReportGenerationStatus.GENERATING,
             action="store generated result",
         )
+        # DB에 저장하기 전에 VIP 스키마 규격을 충족하는지 강제 검증
+        from app.schemas.ai_report import AIReportOutput
+        try:
+            AIReportOutput.model_validate(result)
+        except Exception as exc:
+            # 검증 실패 시 에러 상태로 기록 파이프라인 우회
+            return AIReportService.store_failed_result(report, f"Data validation failed: {str(exc)}")
+        
         # original_result는 추적용 AI 원본이며, 사용자가 보는 최종본은 ReportRevision에 저장한다.
         report.generation_status = AIReportGenerationStatus.GENERATED.value
         report.original_result = result
@@ -214,3 +222,19 @@ class AIReportService:
         ):
             return "AI generation provider returned invalid output."
         return "AI generation provider failed."
+    
+    @staticmethod
+    def request_ai_generation(
+        db: Session,
+        survey_response_id: UUID,
+    ) -> AIReport:
+        #보호자의 AI 리포트 생성을 안전하게 접수.
+        #이미 진행 중이거나 생성 완료된 동일 설문의 리포트가 있다면 예외를 발생시킴.
+        # 중복 요청 차단 및 대기 상태 껍데기 생성 로직을 서비스 레이어로 캡슐화
+        duplicate = AIReportService.get_duplicate_blocking_report(db, survey_response_id)
+        if duplicate is not None:
+            raise ValueError(
+                "An active AI report already exists for this survey response."
+            )
+
+        return AIReportService.create_pending_report_from_response(db, survey_response_id)

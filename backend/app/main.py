@@ -8,6 +8,7 @@ from slowapi.middleware import SlowAPIMiddleware
 from app.core.config import settings
 
 from app.api.endpoints import (
+    ai_requests,
     admin_ai_approvals,
     admin_ai_reports,
     admin_audit_logs,
@@ -64,6 +65,11 @@ app.include_router(
     survey_responses.router,
     prefix="/api/survey-responses",
     tags=["Survey Responses"],
+)
+app.include_router(
+    ai_requests.router,
+    prefix="/api/ai-requests",
+    tags=["AI Requests"],
 )
 app.include_router(
     admin_ai_reports.router,

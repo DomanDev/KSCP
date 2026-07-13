@@ -7,6 +7,7 @@ from app.models.ai_report import AIReport, AIReportGenerationStatus
 from app.models.report_revision import ReportRevision
 from app.models.survey import SurveyResponse
 from app.schemas.ai_report import AIApprovalAdminSummary
+from app.models.ai_request import AIRequest, AIRequestStatus
 
 
 class AIApprovalService:
@@ -17,12 +18,20 @@ class AIApprovalService:
         skip: int = 0,
         limit: int = 50,
         generation_status: AIReportGenerationStatus | None = None,
+        status: AIRequestStatus | None = None,  # endpoints 넘어오는 status 파라미터 추가
         user_id: UUID | None = None,
         survey_response_id: UUID | None = None,
     ) -> list[AIApprovalAdminSummary]:
         query = db.query(AIReport).options(
             joinedload(AIReport.survey_response).joinedload(SurveyResponse.patient),
         )
+
+        # status 조건이 들어왔을 경우: ai_requests 테이블과 조인하여 필터링
+        if status is not None:
+            query = query.join(
+                AIRequest,
+                AIRequest.survey_response_id == AIReport.survey_response_id
+            ).filter(AIRequest.status == status.value)
 
         if generation_status is not None:
             query = query.filter(AIReport.generation_status == generation_status.value)

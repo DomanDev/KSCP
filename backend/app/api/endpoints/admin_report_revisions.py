@@ -16,6 +16,8 @@ from app.schemas.report_revision import (
 from app.services.audit_service import AuditService
 from app.services.notification_service import NotificationService
 from app.services.report_revision_service import ReportRevisionService
+from app.models.ai_request import AIRequest, AIRequestStatus
+from datetime import datetime, timezone 
 
 router = APIRouter()
 
@@ -168,6 +170,13 @@ def approve_report_revision(
             revision_id,
             approved_by=current_admin.id,
         )
+        #ai_requests 로그 테이블 상태 업데이트
+        ai_req = db.query(AIRequest).filter(AIRequest.survey_response_id == revision.survey_response_id).first()
+        if ai_req:
+            ai_req.status = AIRequestStatus.APPROVED.value
+            ai_req.approved_by = current_admin.id
+            ai_req.approved_at = datetime.now(timezone.utc)
+
         db.commit()
     except ValueError as exc:
         message = str(exc)

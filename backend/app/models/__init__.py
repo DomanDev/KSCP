@@ -1,5 +1,6 @@
 from app.models.audit_log import AuditActorRole, AuditLog, AuditLogAction, AuditTargetType
 from app.models.ai_report import AIReport, AIReportGenerationStatus
+from app.models.ai_request import AIRequest, AIRequestStatus
 from app.models.caregiver import Caregiver, CaregiverStatus
 from app.models.caregiver_assignment import (
     CaregiverAssignment,
@@ -56,4 +57,6 @@ __all__ = [
     "UserRole",
     "CaregiverMatchRequest",
     "CaregiverMatchRequestStatus",
+    "AIRequest",
+    "AIRequestStatus",
 ]

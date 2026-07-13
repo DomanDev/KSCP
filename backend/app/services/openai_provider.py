@@ -23,14 +23,14 @@ class OpenAIProvider:
     """OpenAI provider boundary for structured AI report generation."""
 
     provider_name = "openai"
-    DEFAULT_MODEL_NAME = "gpt-4o-mini"
+    DEFAULT_MODEL_NAME = "gpt-4.1-mini"
 
     def __init__(
         self,
         *,
         api_key: str | None = None,
         model_name: str | None = None,
-        timeout_seconds: int = 30,
+        timeout_seconds: int = 180,
         prompt_version: str = "care_report_v1",
         client: Any | None = None,
     ) -> None:
@@ -51,9 +51,13 @@ class OpenAIProvider:
         payload = self._build_openai_payload(request)
 
         try:
-            response = self._get_client().responses.create(**payload)
+            response = self._get_client().beta.chat.completions.parse(**payload)
         except Exception as exc:
-            raise OpenAIProviderError(self._safe_provider_error(exc)) from None
+            print("========== OPENAI ERROR ==========")
+            print(type(exc))
+            print(exc)
+            print("==================================")
+            raise
 
         result = self._extract_structured_result(response)
         token_usage = self._extract_token_usage(response)
@@ -111,6 +115,7 @@ class OpenAIProvider:
                     "content": json.dumps(request["input"], ensure_ascii=False)
                 }
             ],
+            "response_format": AIReportOutput,
             "temperature": 0.2,
         }
 
@@ -168,17 +173,32 @@ class OpenAIProvider:
 
     @staticmethod
     def _extract_structured_result(response: Any) -> AIReportOutput:
-        raw_output = getattr(response, "output_text", None)
-        if raw_output is None and isinstance(response, dict):
-            raw_output = response.get("output_text")
-
         try:
-            parsed = json.loads(raw_output) if isinstance(raw_output, str) else raw_output
-            return AIReportOutput.model_validate(parsed)
-        except (TypeError, ValueError, ValidationError):
-            raise OpenAIProviderError(
-                "AI provider returned invalid structured output."
-            ) from None
+            message = response.choices[0].message
+
+            print("========== RAW CONTENT ==========")
+            print(message.content)
+            print("=================================")
+
+            print("========== PARSED ==========")
+            print(message.parsed)
+            print("============================")
+
+            parsed = message.parsed
+
+            if parsed is None:
+                raise OpenAIProviderError(
+                    "AI provider returned invalid structured output."
+                )
+
+            return parsed
+
+        except Exception as exc:
+            print("========== PARSE ERROR ==========")
+            print(type(exc))
+            print(exc)
+            print("=================================")
+            raise
 
     @staticmethod
     def _extract_token_usage(response: Any) -> dict[str, int] | None:

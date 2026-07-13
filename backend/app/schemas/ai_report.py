@@ -62,12 +62,12 @@ class AIReportOutput(BaseModel):
     weeklySchedule: list[DaySchedule] = Field(..., description="7일간의 요일별 요양 상세 스케줄")
     vipPlan: VipPlanSection = Field(..., description="간병인을 위한 VIP 돌봄 계획서 요약 정보")
 
-    @field_validator("format")
-    @classmethod
-    def validate_format(cls, value: str) -> str:
-        if value != AI_REPORT_OUTPUT_FORMAT:
-            raise ValueError("Unsupported AI report output format.")
-        return value
+    #@field_validator("format")
+    #@classmethod
+    #def validate_format(cls, value: str) -> str:
+    #    if value != AI_REPORT_OUTPUT_FORMAT:
+    #        raise ValueError("Unsupported AI report output format.")
+    #    return value
 
     @field_validator("weeklySchedule")
     @classmethod
@@ -75,7 +75,12 @@ class AIReportOutput(BaseModel):
         if len(value) != 7:
             raise ValueError("weeklySchedule 배열에는 7일간의 데이터가 완벽히 채워져 있어야 합니다.")
         return value
-
+    
+class AIReportUpdateRequest(BaseModel):
+    """관리자가 생성된 AI 초안을 직접 검토하고 UI에서 수정 편집하여 반영할 때 사용하는 요청 검증 스키마"""
+    format: str = AI_REPORT_OUTPUT_FORMAT
+    weeklySchedule: list[DaySchedule] = Field(..., description="관리자가 수정 완료한 7일간의 요양 스케줄")
+    vipPlan: VipPlanSection = Field(..., description="관리자가 수정 완료한 계획서 디테일")
 
 class AIProviderTokenUsage(BaseModel):
     prompt_tokens: int | None = Field(default=None, ge=0)
@@ -123,21 +128,28 @@ class AIReportAdminDetail(AIReportAdminSummary):
 
 
 class AIApprovalAdminSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID
     survey_response_id: UUID
     user_id: UUID
+
     patient_id: UUID | None
     patient_name: str | None
     patient_gender: str | None
-    patient_birth_date: date | None = None
+    patient_birth_date: date | None
     patient_age: int | None
-    cognitive_status: str | None
-    score: int | None
-    answer_count: int
+
+    cognitive_status: str | None = None
+    score: int | None = None
+    answer_count: int = 0
+
     generation_status: AIReportGenerationStatus
+
     review_status: str | None
     latest_revision_id: UUID | None
     has_revision: bool
+
     created_at: datetime
     updated_at: datetime
     generated_at: datetime | None

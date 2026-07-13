@@ -160,21 +160,31 @@ class ReportRevisionService:
 
         if revision.review_status == ReportRevisionStatus.APPROVED.value:
             raise ValueError("APPROVED report revisions cannot be approved again.")
+
         if revision.review_status == ReportRevisionStatus.REJECTED.value:
             raise ValueError("REJECTED report revisions cannot be approved.")
-        if revision.review_status != ReportRevisionStatus.REVISED.value:
-            raise ValueError("Only REVISED report revisions can be approved.")
+
+        # DRAFT / UNDER_REVIEW / REVISED 모두 승인 가능
+        if revision.review_status not in {
+            ReportRevisionStatus.DRAFT.value,
+            ReportRevisionStatus.UNDER_REVIEW.value,
+            ReportRevisionStatus.REVISED.value,
+        }:
+            raise ValueError("Invalid report revision status.")
+
         if not isinstance(revision.revised_result, dict):
             raise ValueError("revised_result must be a JSON object before approval.")
 
-        # DB partial unique index와 service check로 AIReport당 APPROVED revision을 하나로 제한한다.
         approved_revision = ReportRevisionService.get_approved_revision_for_report(
             db,
             revision.ai_report_id,
             exclude_revision_id=revision.id,
         )
+
         if approved_revision is not None:
-            raise ValueError("An APPROVED revision already exists for this AI report.")
+            raise ValueError(
+                "An APPROVED revision already exists for this AI report."
+            )
 
         now = datetime.now(timezone.utc)
         revision.review_status = ReportRevisionStatus.APPROVED.value

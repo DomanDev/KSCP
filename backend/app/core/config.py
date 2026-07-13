@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     AI_PROVIDER: str = "placeholder"
     AI_MODEL_NAME: str = "replace-with-provider-model"
     AI_PROMPT_VERSION: str = "care_report_v1"
-    AI_PROVIDER_TIMEOUT_SECONDS: int = 30
+    AI_PROVIDER_TIMEOUT_SECONDS: int = 180
     OPENAI_API_KEY: str = ""
 
     EMAIL_PROVIDER: str = "placeholder"

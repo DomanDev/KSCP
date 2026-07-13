@@ -20,7 +20,7 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
-reusable_oauth2 = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+reusable_oauth2 = OAuth2PasswordBearer(tokenUrl="/api/auth/token")
 
 
 def get_current_user(

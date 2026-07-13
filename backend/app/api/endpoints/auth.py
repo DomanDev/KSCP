@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.security import OAuth2PasswordRequestForm  # 👈 스웨거 Form Data 연동용 추가
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -135,6 +136,34 @@ def login(
         metadata={"endpoint": "login", "success": True},
         request=request,
     )
+    return TokenResponse(access_token=access_token)
+
+# swagger authorize(자물쇠) 인증 처리 전용 엔드포인트 추가
+@router.post("/token", response_model=TokenResponse)
+def login_for_swagger_token(
+    request: Request,
+    form_data: OAuth2PasswordRequestForm = Depends(),
+    db: Session = Depends(get_db),
+) -> TokenResponse:
+    # 자물쇠가 폼 데이터로 쏜 username과 password를 파싱하여 기존 인증 로직에 삽입
+    user = AuthService.authenticate_user(
+        db,
+        email=form_data.username,
+        password=form_data.password,
+    )
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User account is inactive.",
+        )
+    
+    access_token = AuthService.create_access_token_for_user(user)
     return TokenResponse(access_token=access_token)
 
 

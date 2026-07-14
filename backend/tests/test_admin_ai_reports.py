@@ -8,6 +8,7 @@ from app.core.security import create_access_token
 from app.db.session import SessionLocal
 from app.main import app
 from app.models.ai_report import AIReport, AIReportGenerationStatus
+from app.models.ai_request import AIRequest, AIRequestStatus
 from app.models.audit_log import AuditLog, AuditLogAction, AuditTargetType
 from app.models.survey import (
     Survey,
@@ -276,7 +277,118 @@ def test_admin_can_get_ai_report_detail(admin_ai_report_context) -> None:
     assert "token_usage" not in str(audit_log.event_metadata)
     assert "error_message" not in str(audit_log.event_metadata)
 
+def test_admin_can_get_requested_ai_report_detail(
+    admin_ai_report_context,
+) -> None:
+    db = admin_ai_report_context["db"]
+    survey_response = (
+        admin_ai_report_context["survey_response"]
+    )
 
+    report = AIReport(
+        survey_response_id=survey_response.id,
+        user_id=survey_response.user_id,
+        provider="placeholder",
+        prompt_version="care_report_v1",
+        generation_status=(
+            AIReportGenerationStatus.PENDING.value
+        ),
+    )
+    db.add(report)
+    db.flush()
+
+    ai_request = AIRequest(
+        user_id=survey_response.user_id,
+        survey_response_id=survey_response.id,
+        ai_report_id=report.id,
+        status=AIRequestStatus.REQUESTED.value,
+    )
+    db.add(ai_request)
+    db.commit()
+
+    response = client.get(
+        f"/api/admin/ai-reports/{report.id}",
+        headers=admin_ai_report_context[
+            "admin_headers"
+        ],
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["id"] == str(report.id)
+    assert (
+        data["generation_status"]
+        == AIReportGenerationStatus.PENDING.value
+    )
+
+def test_admin_can_get_completed_ai_report_detail(
+    admin_ai_report_context,
+) -> None:
+    db = admin_ai_report_context["db"]
+    survey_response = (
+        admin_ai_report_context["survey_response"]
+    )
+
+    report = AIReport(
+        survey_response_id=survey_response.id,
+        user_id=survey_response.user_id,
+        provider="openai",
+        model_name="test-model",
+        prompt_version="care_report_v1",
+        prompt_input_summary={
+            "answer_keys": ["care_needed_reason"],
+        },
+        original_result={
+            "format": "structured_care_report_v1",
+            "summary": "Completed report.",
+            "risk_level": "low",
+            "care_needs": {},
+            "recommendations": [],
+            "next_steps": [],
+            "disclaimer": (
+                "This AI output requires admin review."
+            ),
+        },
+        generation_status=(
+            AIReportGenerationStatus.GENERATED.value
+        ),
+        generated_at=datetime.now(timezone.utc),
+    )
+    db.add(report)
+    db.flush()
+
+    ai_request = AIRequest(
+        user_id=survey_response.user_id,
+        survey_response_id=survey_response.id,
+        ai_report_id=report.id,
+        status=AIRequestStatus.COMPLETED.value,
+    )
+    db.add(ai_request)
+    db.commit()
+
+    response = client.get(
+        f"/api/admin/ai-reports/{report.id}",
+        headers=admin_ai_report_context[
+            "admin_headers"
+        ],
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["id"] == str(report.id)
+    assert (
+        data["generation_status"]
+        == AIReportGenerationStatus.GENERATED.value
+    )
+    assert (
+        data["original_result"]["summary"]
+        == "Completed report."
+    )
+    
 def test_normal_user_cannot_read_ai_reports(admin_ai_report_context) -> None:
     db = admin_ai_report_context["db"]
     survey_response = admin_ai_report_context["survey_response"]

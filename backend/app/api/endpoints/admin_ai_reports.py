@@ -133,6 +133,20 @@ def generate_ai_report(
             detail="AI report not found.",
         )
 
+    # 1. 이미 생성됐거나 실패한 리포트인지 먼저 검사
+    if (
+        report.generation_status
+        != AIReportGenerationStatus.PENDING.value
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Only PENDING AI reports "
+                "can be generated."
+            ),
+        )
+
+    # 2. PENDING 상태인 경우에만 관리자 승인 여부 검사
     ai_request = (
         db.query(AIRequest)
         .filter(
@@ -151,18 +165,6 @@ def generate_ai_report(
             detail=(
                 "AI request must be approved "
                 "before generation."
-            ),
-        )
-
-    if (
-        report.generation_status
-        != AIReportGenerationStatus.PENDING.value
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                "Only PENDING AI reports "
-                "can be generated."
             ),
         )
 
@@ -219,6 +221,7 @@ def get_ai_report_detail(
     db: Session = Depends(get_db),
     current_admin: User = Depends(require_admin),
 ) -> AIReportAdminDetail:
+    
     report = AIReportService.get_report_by_id(db, report_id)
     if report is None:
         raise HTTPException(
@@ -226,28 +229,6 @@ def get_ai_report_detail(
             detail="AI report not found.",
         )
     
-    ai_request = (
-        db.query(AIRequest)
-        .filter(
-            AIRequest.ai_report_id == report_id,
-        )
-        .one_or_none()
-    )
-
-    # 관리자가 직접 생성한 리포트에는 AIRequest가 없을 수 있다.
-    # 보호자가 요청한 리포트는 반드시 1차 승인 후 생성한다.
-    if (
-        ai_request is not None
-        and ai_request.status
-        != AIRequestStatus.APPROVED.value
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                "AI request must be approved "
-                "before generation."
-            ),
-        )
     AuditService.create_audit_log(
         db,
         actor_user_id=current_admin.id,

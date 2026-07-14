@@ -17,7 +17,6 @@ from app.services.audit_service import AuditService
 from app.services.notification_service import NotificationService
 from app.services.report_revision_service import ReportRevisionService
 from app.models.ai_request import AIRequest, AIRequestStatus
-from datetime import datetime, timezone 
 
 router = APIRouter()
 
@@ -170,8 +169,7 @@ def approve_report_revision(
             revision_id,
             approved_by=current_admin.id,
         )
-        #ai_requests 로그 테이블 상태 업데이트
-        #ReportRevision → AIReport ID 확인 → 같은 AIReport에 연결된 REQUESTED 요청만 APPROVED
+        # 최종 승인된 리포트와 연결된 APPROVED AI 요청을 COMPLETED로 전환한다.
         ai_request = (
             db.query(AIRequest)
             .filter(

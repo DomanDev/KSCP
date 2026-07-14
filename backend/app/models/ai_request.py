@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, func
+from sqlalchemy import DateTime, ForeignKey, Index, String, func, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -18,6 +18,16 @@ class AIRequestStatus(str, enum.Enum):
 
 class AIRequest(Base):
     __tablename__ = "ai_requests"
+
+    __table_args__ = (
+        Index(
+            "uq_ai_requests_requested_survey_response",
+            "survey_response_id",
+            unique=True,
+            postgresql_where=text("status = 'REQUESTED'"),
+            sqlite_where=text("status = 'REQUESTED'"),
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -38,6 +48,13 @@ class AIRequest(Base):
         ForeignKey("survey_responses.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
+    )
+
+    ai_report_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("ai_reports.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
     )
 
     status: Mapped[str] = mapped_column(
@@ -76,3 +93,5 @@ class AIRequest(Base):
         "User",
         foreign_keys=[approved_by],
     )
+
+    ai_report = relationship("AIReport")

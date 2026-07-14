@@ -2,6 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import get_db, require_active_user
 from app.models.audit_log import AuditActorRole, AuditLogAction, AuditTargetType
@@ -40,6 +41,24 @@ def create_ai_request(
             detail="Survey response not found.",
         )
 
+    active_request = (
+        db.query(AIRequest)
+        .filter(
+            AIRequest.survey_response_id == response_id,
+            AIRequest.status == AIRequestStatus.REQUESTED.value,
+        )
+        .first()
+    )
+
+    if active_request is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "An active AI report request already exists "
+                "for this survey response."
+            ),
+        )
+
     # 2. openAI 호출 없이 껍데기 PENDING 리포트만 생성
     duplicate_report = AIReportService.get_duplicate_blocking_report(db, response_id)
     if duplicate_report is not None:
@@ -49,24 +68,41 @@ def create_ai_request(
         )
 
     try:
-        # request_ai_generation 대신 껍데기만 만드는 서비스 함수
-        report = AIReportService.create_pending_report_from_response(db, response_id)
-    except ValueError as exc:
+        report = AIReportService.create_pending_report_from_response(
+            db,
+            response_id,
+        )
+
+        # report.id가 확정되도록 먼저 flush한다.
+        db.flush()
+
+        ai_req_log = AIRequest(
+            user_id=current_user.id,
+            survey_response_id=survey_response.id,
+            ai_report_id=report.id,
+            status=AIRequestStatus.REQUESTED.value,
+        )
+        db.add(ai_req_log)
+
+        db.commit()
+
+    except ValueError:
+        db.rollback()
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Survey response not found.",
         )
 
-    # 3. ai_requests 테이블에도 생성 요청 상태(REQUESTED) 로그 기록 생성
-    ai_req_log = AIRequest(
-        user_id=current_user.id,
-        survey_response_id=survey_response.id,
-        status=AIRequestStatus.REQUESTED.value,  # 승인 대기 상태로 진입
-    )
-    db.add(ai_req_log)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "An active AI report request already exists "
+                "for this survey response."
+            ),
+        )
 
-    # 트랜잭션 커밋 및 리프레시
-    db.commit()
     db.refresh(report)
 
     # 4. Audit 기록 

@@ -171,7 +171,21 @@ def approve_report_revision(
             approved_by=current_admin.id,
         )
         #ai_requests 로그 테이블 상태 업데이트
-        ai_req = db.query(AIRequest).filter(AIRequest.survey_response_id == revision.survey_response_id).first()
+        #ReportRevision → AIReport ID 확인 → 같은 AIReport에 연결된 REQUESTED 요청만 APPROVED
+        ai_req = (
+            db.query(AIRequest)
+            .filter(
+                AIRequest.ai_report_id == revision.ai_report_id,
+                AIRequest.status == AIRequestStatus.REQUESTED.value,
+            )
+            .one_or_none()
+        )
+
+        if ai_req is not None:
+            ai_req.status = AIRequestStatus.APPROVED.value
+            ai_req.approved_by = current_admin.id
+            ai_req.approved_at = datetime.now(timezone.utc)
+
         if ai_req:
             ai_req.status = AIRequestStatus.APPROVED.value
             ai_req.approved_by = current_admin.id

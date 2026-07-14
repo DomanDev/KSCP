@@ -17,6 +17,74 @@ class AIReportRiskLevel(str, Enum):
     HIGH = "high"
     UNKNOWN = "unknown"
 
+class AIReportOutput(BaseModel):
+    format: str = AI_REPORT_OUTPUT_FORMAT
+    summary: str = Field(
+        ...,
+        min_length=1,
+        max_length=2000,
+    )
+    risk_level: AIReportRiskLevel
+    care_needs: dict[str, Any] = Field(default_factory=dict)
+    recommendations: list[str] = Field(
+        default_factory=list,
+        max_length=20,
+    )
+    next_steps: list[str] = Field(
+        default_factory=list,
+        max_length=20,
+    )
+    disclaimer: str = Field(
+        ...,
+        min_length=1,
+        max_length=1000,
+    )
+
+    @field_validator("format")
+    @classmethod
+    def validate_format(cls, value: str) -> str:
+        if value != AI_REPORT_OUTPUT_FORMAT:
+            raise ValueError(
+                "Unsupported AI report output format."
+            )
+        return value
+
+    @field_validator("recommendations", "next_steps")
+    @classmethod
+    def validate_string_list(
+        cls,
+        value: list[str],
+    ) -> list[str]:
+        for item in value:
+            if not item.strip():
+                raise ValueError(
+                    "List items must not be empty."
+                )
+
+            if len(item) > 1000:
+                raise ValueError(
+                    "List items are too long."
+                )
+
+        return value
+
+    @field_validator("disclaimer")
+    @classmethod
+    def validate_disclaimer(cls, value: str) -> str:
+        lowered = value.lower()
+
+        if (
+            "ai" not in lowered
+            or "admin" not in lowered
+            or "review" not in lowered
+        ):
+            raise ValueError(
+                "Disclaimer must state that "
+                "AI output requires admin review."
+            )
+
+        return value
+
 # 타임라인 스키마 정의 (필요시 수정)
 class TaskItem(BaseModel):
     time: str = Field(..., description="시간대 (예: 08:00–09:00)")
@@ -57,7 +125,7 @@ class VipPlanSection(BaseModel):
     emergencyProtocol: EmergencyProtocolSection = Field(default_factory=EmergencyProtocolSection, description="응급 상황 발생 시 1초 만에 확인하는 초동 매뉴얼")
 
 # OpenAI의 최종 Output이 아래 형태의 JSON만 리턴하도록 강제
-class AIReportOutput(BaseModel):
+class VIPCareScheduleOutput(BaseModel):
     format: str = AI_REPORT_OUTPUT_FORMAT
     weeklySchedule: list[DaySchedule] = Field(..., description="7일간의 요일별 요양 상세 스케줄")
     vipPlan: VipPlanSection = Field(..., description="간병인을 위한 VIP 돌봄 계획서 요약 정보")

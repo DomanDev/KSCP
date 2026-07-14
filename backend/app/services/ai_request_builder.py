@@ -42,10 +42,24 @@ class AIReportRequestBuilder:
             "format": AI_REPORT_OUTPUT_FORMAT,
             "required_fields": [
                 "format",
-                "weeklySchedule",
-                "vipPlan",
+                "summary",
+                "risk_level",
+                "care_needs",
+                "recommendations",
+                "next_steps",
+                "disclaimer",
             ],
-            "disclaimer_requirement": AIReportRequestBuilder.DISCLAIMER_REQUIREMENT,
+            "risk_level_values": [
+                "low",
+                "medium",
+                "high",
+                "unknown",
+            ],
+            "recommendations_type": "list[string]",
+            "next_steps_type": "list[string]",
+            "disclaimer_requirement": (
+                AIReportRequestBuilder.DISCLAIMER_REQUIREMENT
+            ),
         }
 
     @staticmethod

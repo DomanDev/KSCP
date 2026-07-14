@@ -54,7 +54,10 @@ class SanitizedSurveyInputBuilder:
             question = questions_by_key.get(question_key)
             question_type = getattr(question, "question_type", None)
 
-            if question is None:
+            if (
+                question is None
+                or question_type in SanitizedSurveyInputBuilder.FREE_TEXT_TYPES
+            ):
                 excluded_fields.append(question_key)
                 continue
 

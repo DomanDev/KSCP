@@ -159,18 +159,19 @@ class ReportRevisionService:
             raise ValueError("Report revision not found.")
 
         if revision.review_status == ReportRevisionStatus.APPROVED.value:
-            raise ValueError("APPROVED report revisions cannot be approved again.")
+            raise ValueError(
+                "APPROVED report revisions cannot be approved again."
+            )
 
         if revision.review_status == ReportRevisionStatus.REJECTED.value:
-            raise ValueError("REJECTED report revisions cannot be approved.")
+            raise ValueError(
+                "REJECTED report revisions cannot be approved."
+            )
 
-        # DRAFT / UNDER_REVIEW / REVISED 모두 승인 가능
-        if revision.review_status not in {
-            ReportRevisionStatus.DRAFT.value,
-            ReportRevisionStatus.UNDER_REVIEW.value,
-            ReportRevisionStatus.REVISED.value,
-        }:
-            raise ValueError("Invalid report revision status.")
+        if revision.review_status != ReportRevisionStatus.REVISED.value:
+            raise ValueError(
+                "Only REVISED report revisions can be approved."
+            )
 
         if not isinstance(revision.revised_result, dict):
             raise ValueError("revised_result must be a JSON object before approval.")

@@ -3,6 +3,9 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
+from pydantic import ValidationError
+
+from app.schemas.ai_report import AIReportOutput
 
 from sqlalchemy.orm import Session, joinedload
 
@@ -104,9 +107,22 @@ class AIReportService:
 
         try:
             # provider에는 raw survey answer가 아니라 sanitized prompt_input_summary만 전달한다.
-            provider_response = provider.generate_report(report.prompt_input_summary or {})
+            provider_response = provider.generate_report(
+                report.prompt_input_summary or {}
+            )
             result = provider_response.result_dict()
             token_usage = provider_response.token_usage_dict()
+
+            # 외부 provider 결과는 저장 전에 출력 계약을 검증한다.
+            AIReportOutput.model_validate(result)
+
+        except ValidationError:
+            AIReportService.store_failed_result(
+                report,
+                "AI provider returned invalid structured output.",
+            )
+            return report
+
         except Exception as exc:
             AIReportService.store_failed_result(report, str(exc))
             return report
@@ -166,13 +182,6 @@ class AIReportService:
             expected=AIReportGenerationStatus.GENERATING,
             action="store generated result",
         )
-        # DB에 저장하기 전에 VIP 스키마 규격을 충족하는지 강제 검증
-        from app.schemas.ai_report import AIReportOutput
-        try:
-            AIReportOutput.model_validate(result)
-        except Exception as exc:
-            # 검증 실패 시 에러 상태로 기록 파이프라인 우회
-            return AIReportService.store_failed_result(report, f"Data validation failed: {str(exc)}")
         
         # original_result는 추적용 AI 원본이며, 사용자가 보는 최종본은 ReportRevision에 저장한다.
         report.generation_status = AIReportGenerationStatus.GENERATED.value

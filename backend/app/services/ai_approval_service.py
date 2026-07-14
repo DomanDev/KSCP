@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timezone
 from uuid import UUID
 
 from sqlalchemy.orm import Session, joinedload
@@ -30,8 +30,10 @@ class AIApprovalService:
         if status is not None:
             query = query.join(
                 AIRequest,
-                AIRequest.survey_response_id == AIReport.survey_response_id
-            ).filter(AIRequest.status == status.value)
+                AIRequest.ai_report_id == AIReport.id,
+            ).filter(
+                AIRequest.status == status.value,
+            )
 
         if generation_status is not None:
             query = query.filter(AIReport.generation_status == generation_status.value)
@@ -46,15 +48,32 @@ class AIApprovalService:
             .limit(limit)
             .all()
         )
+
         revisions_by_report_id = AIApprovalService._latest_revisions_by_report_id(
             db,
             [report.id for report in reports],
+        )
+        report_ids = [report.id for report in reports]
+
+        revisions_by_report_id = (
+            AIApprovalService._latest_revisions_by_report_id(
+                db,
+                report_ids,
+            )
+        )
+
+        requests_by_report_id = (
+            AIApprovalService._requests_by_report_id(
+                db,
+                report_ids,
+            )
         )
 
         return [
             AIApprovalService._build_summary(
                 report,
                 revisions_by_report_id.get(report.id),
+                requests_by_report_id.get(report.id),
             )
             for report in reports
         ]
@@ -81,11 +100,31 @@ class AIApprovalService:
         for revision in revisions:
             latest_by_report_id.setdefault(revision.ai_report_id, revision)
         return latest_by_report_id
+    
+    @staticmethod
+    def _requests_by_report_id(
+        db: Session,
+        report_ids: list[UUID],
+    ) -> dict[UUID, AIRequest]:
+        if not report_ids:
+            return {}
 
+        requests = (
+            db.query(AIRequest)
+            .filter(AIRequest.ai_report_id.in_(report_ids))
+            .all()
+        )
+
+        return {
+            ai_request.ai_report_id: ai_request
+            for ai_request in requests
+        }
+    
     @staticmethod
     def _build_summary(
         report: AIReport,
         latest_revision: ReportRevision | None,
+        ai_request: AIRequest | None,
     ) -> AIApprovalAdminSummary:
         survey_response = report.survey_response
         patient = survey_response.patient if survey_response is not None else None
@@ -94,6 +133,16 @@ class AIApprovalService:
             id=report.id,
             survey_response_id=report.survey_response_id,
             user_id=report.user_id,
+            ai_request_id=(
+                ai_request.id
+                if ai_request is not None
+                else None
+            ),
+            request_status=(
+                ai_request.status
+                if ai_request is not None
+                else None
+            ),
             patient_id=patient.id if patient is not None else None,
             patient_name=patient.name if patient is not None else None,
             patient_gender=patient.gender if patient is not None else None,
@@ -114,6 +163,7 @@ class AIApprovalService:
             updated_at=report.updated_at,
             generated_at=report.generated_at,
             approved_at=latest_revision.approved_at if latest_revision is not None else None,
+            
         )
 
     @staticmethod
@@ -126,3 +176,66 @@ class AIApprovalService:
         if (today.month, today.day) < (birth_date.month, birth_date.day):
             age -= 1
         return age
+    
+    @staticmethod
+    def get_request_by_report_id(
+        db: Session,
+        ai_report_id: UUID,
+        *,
+        for_update: bool = False,
+    ) -> AIRequest | None:
+        query = db.query(AIRequest).filter(
+            AIRequest.ai_report_id == ai_report_id
+        )
+
+        if for_update:
+            query = query.with_for_update()
+
+        return query.one_or_none()
+
+    @staticmethod
+    def approve_request(
+        db: Session,
+        ai_report_id: UUID,
+        *,
+        approved_by: UUID,
+    ) -> AIRequest:
+        ai_request = AIApprovalService.get_request_by_report_id(
+            db,
+            ai_report_id,
+            for_update=True,
+        )
+
+        if ai_request is None:
+            raise ValueError("AI request not found.")
+
+        if ai_request.status != AIRequestStatus.REQUESTED.value:
+            raise ValueError(
+                "Only REQUESTED AI requests can be approved."
+            )
+
+        report = (
+            db.query(AIReport)
+            .filter(AIReport.id == ai_report_id)
+            .with_for_update()
+            .one_or_none()
+        )
+
+        if report is None:
+            raise ValueError("AI report not found.")
+
+        if (
+            report.generation_status
+            != AIReportGenerationStatus.PENDING.value
+        ):
+            raise ValueError(
+                "Only PENDING AI reports can be approved."
+            )
+
+        now = datetime.now(timezone.utc)
+
+        ai_request.status = AIRequestStatus.APPROVED.value
+        ai_request.approved_by = approved_by
+        ai_request.approved_at = now
+
+        return ai_request

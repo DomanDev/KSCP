@@ -194,6 +194,17 @@ class AIReportAdminDetail(AIReportAdminSummary):
     error_message: str | None
     token_usage: dict[str, Any] | None
 
+class AIRequestAdminRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    user_id: UUID
+    survey_response_id: UUID
+    ai_report_id: UUID
+    status: str
+    approved_by: UUID | None
+    approved_at: datetime | None
+    created_at: datetime
 
 class AIApprovalAdminSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -201,6 +212,9 @@ class AIApprovalAdminSummary(BaseModel):
     id: UUID
     survey_response_id: UUID
     user_id: UUID
+
+    ai_request_id: UUID | None
+    request_status: str | None
 
     patient_id: UUID | None
     patient_name: str | None

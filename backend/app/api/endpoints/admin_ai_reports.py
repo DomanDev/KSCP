@@ -29,6 +29,7 @@ def get_ai_provider() -> AIProvider:
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="AI provider is not configured.",
         )
+    
 
 
 @router.get("", response_model=list[AIReportAdminSummary])
@@ -110,7 +111,10 @@ def create_pending_ai_report_from_response(
     return AIReportAdminRead.model_validate(report)
 
 
-@router.post("/{report_id}/generate", response_model=AIReportAdminDetail)
+@router.post(
+    "/{report_id}/generate",
+    response_model=AIReportAdminDetail,
+)
 def generate_ai_report(
     report_id: UUID,
     request: Request,
@@ -118,49 +122,95 @@ def generate_ai_report(
     current_admin: User = Depends(require_admin),
     provider: AIProvider = Depends(get_ai_provider),
 ) -> AIReportAdminDetail:
-    report = AIReportService.get_report_by_id(db, report_id)
+    report = AIReportService.get_report_by_id(
+        db,
+        report_id,
+    )
+
     if report is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="AI report not found.",
         )
-    if report.generation_status != AIReportGenerationStatus.PENDING.value:
+
+    ai_request = (
+        db.query(AIRequest)
+        .filter(
+            AIRequest.ai_report_id == report.id,
+        )
+        .one_or_none()
+    )
+
+    if (
+        ai_request is not None
+        and ai_request.status
+        != AIRequestStatus.APPROVED.value
+    ):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Only PENDING AI reports can be generated.",
+            detail=(
+                "AI request must be approved "
+                "before generation."
+            ),
         )
 
-    # original_result는 admin/internal 초안이며 user-facing 결과는 approval 이후 revision에서 나온다.
+    if (
+        report.generation_status
+        != AIReportGenerationStatus.PENDING.value
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Only PENDING AI reports "
+                "can be generated."
+            ),
+        )
+
     status_before = report.generation_status
+
     report = AIReportService.generate_report_with_provider(
-        db = db,
-        report_id = report_id,
-        provider = provider
+        db=db,
+        report_id=report_id,
+        provider=provider,
     )
+
     db.commit()
     db.refresh(report)
+
     metadata = {
         "endpoint": "trigger_ai_generation",
-        "success": report.generation_status == AIReportGenerationStatus.GENERATED.value,
+        "success": (
+            report.generation_status
+            == AIReportGenerationStatus.GENERATED.value
+        ),
         "status_before": status_before,
         "status_after": report.generation_status,
         "ai_report_id": report.id,
     }
-    if report.generation_status == AIReportGenerationStatus.FAILED.value:
-        metadata["safe_failure_category"] = "ai_generation_failed"
+
+    if (
+        report.generation_status
+        == AIReportGenerationStatus.FAILED.value
+    ):
+        metadata["safe_failure_category"] = (
+            "ai_generation_failed"
+        )
+
     AuditService.create_audit_log(
         db,
         actor_user_id=current_admin.id,
         actor_role=AuditActorRole.ADMIN,
-        action=AuditLogAction.ADMIN_TRIGGERED_AI_GENERATION,
+        action=(
+            AuditLogAction.ADMIN_TRIGGERED_AI_GENERATION
+        ),
         target_type=AuditTargetType.AI_REPORT,
         target_id=report.id,
         target_user_id=report.user_id,
         metadata=metadata,
         request=request,
     )
-    return AIReportAdminDetail.model_validate(report)
 
+    return AIReportAdminDetail.model_validate(report)
 
 @router.get("/{report_id}", response_model=AIReportAdminDetail)
 def get_ai_report_detail(
@@ -174,6 +224,29 @@ def get_ai_report_detail(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="AI report not found.",
+        )
+    
+    ai_request = (
+        db.query(AIRequest)
+        .filter(
+            AIRequest.ai_report_id == report_id,
+        )
+        .one_or_none()
+    )
+
+    # 관리자가 직접 생성한 리포트에는 AIRequest가 없을 수 있다.
+    # 보호자가 요청한 리포트는 반드시 1차 승인 후 생성한다.
+    if (
+        ai_request is not None
+        and ai_request.status
+        != AIRequestStatus.APPROVED.value
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "AI request must be approved "
+                "before generation."
+            ),
         )
     AuditService.create_audit_log(
         db,

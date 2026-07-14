@@ -8,6 +8,7 @@ from app.core.security import create_access_token
 from app.db.session import SessionLocal
 from app.main import app
 from app.models.ai_report import AIReport, AIReportGenerationStatus
+from app.models.ai_request import AIRequest, AIRequestStatus
 from app.models.audit_log import AuditLog, AuditLogAction, AuditTargetType
 from app.models.notification import (
     Notification,
@@ -82,11 +83,24 @@ def report_revision_context():
             generated_at=datetime.now(timezone.utc),
         )
         db.add(report)
+        db.flush()
+
+        ai_request = AIRequest(
+            user_id=user.id,
+            survey_response_id=survey_response.id,
+            ai_report_id=report.id,
+            status=AIRequestStatus.APPROVED.value,
+            approved_by=admin.id,
+            approved_at=datetime.now(timezone.utc),
+        )
+        db.add(ai_request)
         db.commit()
+
         db.refresh(user)
         db.refresh(admin)
         db.refresh(survey_response)
         db.refresh(report)
+        db.refresh(ai_request)
 
         yield {
             "db": db,
@@ -95,6 +109,7 @@ def report_revision_context():
             "survey": survey,
             "survey_response": survey_response,
             "report": report,
+            "ai_request": ai_request,
             "original_result": original_result,
             "user_headers": {"Authorization": f"Bearer {create_access_token(user.id)}"},
             "admin_headers": {"Authorization": f"Bearer {create_access_token(admin.id)}"},
@@ -109,6 +124,7 @@ def report_revision_context():
             synchronize_session=False
         )
         db.query(ReportRevision).filter(ReportRevision.ai_report_id == report.id).delete()
+        db.query(AIRequest).filter(AIRequest.ai_report_id == report.id).delete()
         db.query(AIReport).filter(AIReport.id == report.id).delete()
         db.query(SurveyResponse).filter(SurveyResponse.id == survey_response.id).delete()
         db.query(Survey).filter(Survey.id == survey.id).delete()
@@ -524,6 +540,9 @@ def test_admin_can_approve_revised_report_revision(report_revision_context) -> N
     db = report_revision_context["db"]
     report = report_revision_context["report"]
     admin = report_revision_context["admin"]
+    ai_request = report_revision_context["ai_request"]
+    initial_request_approved_at = ai_request.approved_at
+
     create_response = client.post(
         f"/api/admin/ai-reports/{report.id}/revisions",
         headers=report_revision_context["admin_headers"],
@@ -560,7 +579,12 @@ def test_admin_can_approve_revised_report_revision(report_revision_context) -> N
     assert data["revised_result"] == report_revision_context["original_result"]
 
     db.refresh(report)
+    db.refresh(ai_request)
+
     assert report.original_result == report_revision_context["original_result"]
+    assert ai_request.status == AIRequestStatus.COMPLETED.value
+    assert ai_request.approved_by == admin.id
+    assert ai_request.approved_at == initial_request_approved_at
 
     notification = (
         db.query(Notification)

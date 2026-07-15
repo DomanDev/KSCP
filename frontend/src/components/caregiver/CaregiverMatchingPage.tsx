@@ -41,6 +41,7 @@ type Caregiver = {
 type Assignment = {
   id: string;
   patient_id: string;
+  report_revision_id: string | null;
   guardian_id: string;
   caregiver_id: string;
   patient_name: string | null;
@@ -77,6 +78,18 @@ type AdminPatientSummary = {
   guardian_name: string | null;
 };
 
+type ApprovedResultApiResponse = {
+  id: string;
+  patient_id: string | null;
+  patient_name: string | null;
+  survey_response_id: string;
+  ai_report_id: string;
+  result: Record<string, unknown> | null;
+  approved_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 type ActiveTab = "profile" | "assignment" | "edit";
 type AvailabilityGrid = Record<string, number[]>;
 
@@ -107,6 +120,7 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
   const isAdmin = mode === "admin";
   const [patients, setPatients] = useState<PatientOption[]>([]);
   const [caregivers, setCaregivers] = useState<Caregiver[]>([]);
+  const [approvedResults, setApprovedResults] = useState<ApprovedResultApiResponse[]>([]);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState("");
   const [selectedCaregiverId, setSelectedCaregiverId] = useState("");
@@ -118,11 +132,41 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
   const [message, setMessage] = useState("");
 
   const detailCaregiver = caregivers.find((caregiver) => caregiver.id === detailCaregiverId);
+  const selectedApprovedResult = useMemo(() => {
+    if (isAdmin || !selectedPatientId) {
+      return undefined;
+    }
 
+    return approvedResults
+      .filter(
+        (result) =>
+          result.patient_id === selectedPatientId
+      )
+      .sort(
+        (first, second) =>
+          getTimestamp(
+            second.approved_at ??
+              second.created_at
+          ) -
+          getTimestamp(
+            first.approved_at ??
+              first.created_at
+          )
+      )[0];
+  }, [
+    approvedResults,
+    isAdmin,
+    selectedPatientId,
+  ]);
   const canAssign =
+    !isAdmin &&
     Boolean(selectedPatientId) &&
+    Boolean(selectedApprovedResult) &&
     Boolean(selectedCaregiverId) &&
-    Number(hourlyRate.replace(/,/g, "")) > 0;
+    Number(
+      hourlyRate.replace(/,/g, "")
+    ) > 0 &&
+    !isWorking;
 
   const sortedAssignments = useMemo(
     () =>
@@ -136,19 +180,28 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
     try {
       setIsLoading(true);
       setMessage("");
-      const [patientResult, caregiverResult, assignmentResult] = await Promise.all([
-        isAdmin ? fetchAdminPatients() : fetchGuardianPatients(),
+      const [patientResult,caregiverResult, assignmentResult, approvedResult] = await Promise.all([
+        isAdmin  ? fetchAdminPatients() : fetchGuardianPatients(),
         isAdmin
           ? apiClient<Caregiver[]>("/api/admin/caregivers?limit=100")
           : apiClient<Caregiver[]>("/api/caregivers/available?limit=100"),
         isAdmin
           ? apiClient<Assignment[]>("/api/admin/caregiver-assignments?limit=100")
           : apiClient<Assignment[]>("/api/caregivers/assignments/me?limit=100"),
+
+        isAdmin
+          ? Promise.resolve<ApprovedResultApiResponse[]>(
+              []
+            )
+          : apiClient<ApprovedResultApiResponse[]>(
+              "/api/results/me"
+            ),
       ]);
 
       setPatients(patientResult);
       setCaregivers(caregiverResult);
       setAssignments(assignmentResult);
+      setApprovedResults(approvedResult);
     } catch (error) {
       console.error(error);
       setMessage(
@@ -167,35 +220,58 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function selectCaregiver(caregiver: Caregiver) {
-    setSelectedCaregiverId(caregiver.id);
-    setDetailCaregiverId(caregiver.id);
-    setHourlyRate(formatNumber(toNumber(caregiver.base_hourly_rate)));
-  }
-
   async function handleAssign() {
-    if (!canAssign) {
+    if (
+      isAdmin ||
+      !canAssign ||
+      !selectedApprovedResult
+    ) {
       return;
     }
 
     try {
       setIsWorking(true);
       setMessage("");
-      await apiClient(isAdmin ? "/api/admin/caregiver-assignments" : "/api/caregivers/assignments", {
-        method: "POST",
-        body: JSON.stringify({
-          patient_id: selectedPatientId,
-          caregiver_id: selectedCaregiverId,
-          hourly_rate: Number(hourlyRate.replace(/,/g, "")),
-          memo: memo.trim() || null,
-        }),
-      });
+
+      await apiClient(
+        "/api/caregivers/assignments",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            patient_id: selectedPatientId,
+
+            report_revision_id:
+              selectedApprovedResult.id,
+
+            caregiver_id:
+              selectedCaregiverId,
+
+            hourly_rate: Number(
+              hourlyRate.replace(/,/g, "")
+            ),
+
+            start_date: null,
+            end_date: null,
+
+            memo:
+              memo.trim() || null,
+          }),
+        }
+      );
+
       setMemo("");
-      setMessage("배정 요청이 생성되었습니다.");
+
+      setMessage(
+        "최종 승인된 AI 케어 스케줄을 기준으로 케어기버 배정 요청을 보냈습니다."
+      );
+
       await loadData();
     } catch (error) {
       console.error(error);
-      setMessage("배정 요청을 처리하지 못했습니다.");
+
+      setMessage(
+        "배정 요청을 처리하지 못했습니다. 동일한 환자와 케어기버 사이에 진행 중인 요청이 있는지 확인해 주세요."
+      );
     } finally {
       setIsWorking(false);
     }
@@ -259,66 +335,86 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
           </Link>
         </section>
       )}
+      {!isAdmin && (
+        <section className="mb-4 rounded-lg border border-[#ead7c8] bg-white shadow-sm">
+          <div className="border-b border-[#ead7c8] px-5 py-4">
+            <h1 className="text-xl font-bold text-slate-900">케어기버 배정</h1>
+          </div>
 
-      <section className="mb-4 rounded-lg border border-[#ead7c8] bg-white shadow-sm">
-        <div className="border-b border-[#ead7c8] px-5 py-4">
-          <h1 className="text-xl font-bold text-slate-900">케어기버 배정</h1>
-        </div>
+          <div className="grid gap-3 p-5 md:grid-cols-2 xl:grid-cols-[180px_minmax(0,1fr)_160px_112px]">
+            <SelectBox
+              value={selectedPatientId}
+              onChange={setSelectedPatientId}
+              placeholder="환자 선택"
+              options={patients.map((patient) => ({
+                value: patient.id,
+                label: patient.label,
+              }))}
+            />
 
-        <div className="grid gap-3 p-5 lg:grid-cols-[180px_minmax(220px,1fr)_160px_90px]">
-          <SelectBox
-            value={selectedPatientId}
-            onChange={setSelectedPatientId}
-            placeholder="환자 선택"
-            options={patients.map((patient) => ({
-              value: patient.id,
-              label: patient.label,
-            }))}
-          />
+            <SelectBox
+              value={selectedCaregiverId}
+              onChange={(value) => {
+                setSelectedCaregiverId(value);
+                setDetailCaregiverId(value);
+                const caregiver = caregivers.find((item) => item.id === value);
+                if (caregiver) {
+                  setHourlyRate(formatNumber(toNumber(caregiver.base_hourly_rate)));
+                }
+              }}
+              placeholder="케어기버 선택"
+              options={caregivers.map((caregiver) => ({
+                value: caregiver.id,
+                label: `${caregiver.name} (기본 시급: ${formatWon(caregiver.base_hourly_rate)})`,
+              }))}
+            />
 
-          <SelectBox
-            value={selectedCaregiverId}
-            onChange={(value) => {
-              setSelectedCaregiverId(value);
-              setDetailCaregiverId(value);
-              const caregiver = caregivers.find((item) => item.id === value);
-              if (caregiver) {
-                setHourlyRate(formatNumber(toNumber(caregiver.base_hourly_rate)));
-              }
-            }}
-            placeholder="케어기버 선택"
-            options={caregivers.map((caregiver) => ({
-              value: caregiver.id,
-              label: `${caregiver.name} · ${formatWon(caregiver.base_hourly_rate)}`,
-            }))}
-          />
+            <input
+              value={hourlyRate}
+              onChange={(event) => setHourlyRate(formatNumber(event.target.value.replace(/\D/g, "")))}
+              placeholder="시급(원)"
+              className="min-w-0 w-full rounded-md border border-[#ddcdbd] bg-white px-3 py-2 text-sm outline-none focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
+            />
 
-          <input
-            value={hourlyRate}
-            onChange={(event) => setHourlyRate(formatNumber(event.target.value.replace(/\D/g, "")))}
-            placeholder="시급(원)"
-            className="rounded-md border border-[#ddcdbd] bg-white px-3 py-2 text-sm outline-none focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
-          />
-
-          <button
-            type="button"
-            onClick={() => void handleAssign()}
-            disabled={!canAssign || isWorking}
-            className="rounded-md bg-[#b85c3d] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
-          >
-            배정
-          </button>
-        </div>
-
-        <div className="px-5 pb-5">
-          <input
-            value={memo}
-            onChange={(event) => setMemo(event.target.value)}
-            placeholder="메모 입력"
-            className="w-full rounded-md border border-[#ddcdbd] bg-white px-3 py-2 text-sm outline-none focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
-          />
-        </div>
-      </section>
+            <button
+              type="button"
+              onClick={() => void handleAssign()}
+              disabled={!canAssign}
+              className="min-h-10 w-full whitespace-nowrap rounded-md bg-[#b85c3d] px-3 py-2 text-sm font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+            >
+              {isWorking
+                ? "요청 중..."
+                : "배정 요청"}
+            </button>
+          </div>
+          <div className="px-5 pb-3">
+            {!selectedPatientId ? (
+              <p className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-500">
+                간병인 요청을 생성할 환자를 선택해
+                주세요.
+              </p>
+            ) : selectedApprovedResult ? (
+              <p className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">
+                이 환자의 가장 최근 최종 승인 AI 케어
+                스케줄을 기준으로 배정 요청이 생성됩니다.
+              </p>
+            ) : (
+              <p className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">
+                이 환자는 최종 승인된 AI 케어 스케줄이
+                없어 케어기버 요청을 생성할 수 없습니다.
+              </p>
+            )}
+          </div>
+          <div className="px-5 pb-5">
+            <input
+              value={memo}
+              onChange={(event) => setMemo(event.target.value)}
+              placeholder="메모 입력"
+              className="w-full rounded-md border border-[#ddcdbd] bg-white px-3 py-2 text-sm outline-none focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
+            />
+          </div>
+        </section>
+      )}
 
       {message && (
         <div className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-700">
@@ -448,15 +544,22 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
                           ))}
                         </select>
                       ) : (
-                        assignment.status !== "CANCELLED" && (
+                        assignment.status === "REQUESTED" ||
+                        assignment.status === "ACCEPTED" ? (
                           <button
                             type="button"
-                            onClick={() => void cancelAssignment(assignment)}
+                            onClick={() =>
+                              void cancelAssignment(assignment)
+                            }
                             disabled={isWorking}
-                            className="rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600"
+                            className="rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
                           >
-                            취소
+                            요청 취소
                           </button>
+                        ) : (
+                          <span className="text-xs text-slate-400">
+                            변경 불가
+                          </span>
                         )
                       )}
                     </td>
@@ -469,16 +572,19 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
       </section>
 
       {detailCaregiver && (
-        <CaregiverDetailDrawer
+        <CaregiverDetailModal
           caregiver={detailCaregiver}
           mode={mode}
-          isSelected={detailCaregiver.id === selectedCaregiverId}
           isWorking={isWorking}
-          onClose={() => setDetailCaregiverId("")}
-          onSelect={selectCaregiver}
+          onClose={() =>
+            setDetailCaregiverId("")
+          }
           onSaved={async () => {
             await loadData();
-            setMessage("케어기버 정보가 수정되었습니다.");
+
+            setMessage(
+              "케어기버 정보가 수정되었습니다."
+            );
           }}
         />
       )}
@@ -509,33 +615,54 @@ async function fetchAdminPatients(): Promise<PatientOption[]> {
   }));
 }
 
-function CaregiverDetailDrawer({
+function CaregiverDetailModal({
   caregiver,
   mode,
-  isSelected,
   isWorking,
   onClose,
-  onSelect,
   onSaved,
 }: {
   caregiver: Caregiver;
   mode: PageMode;
-  isSelected: boolean;
   isWorking: boolean;
   onClose: () => void;
-  onSelect: (caregiver: Caregiver) => void;
   onSaved: () => Promise<void>;
 }) {
   const isAdmin = mode === "admin";
   const [activeTab, setActiveTab] = useState<ActiveTab>("profile");
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/45">
-      <button type="button" aria-label="닫기" onClick={onClose} className="absolute inset-0 h-full w-full cursor-default" />
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+      role="presentation"
+    >
+      <button
+        type="button"
+        aria-label="케어기버 상세 팝업 닫기"
+        onClick={onClose}
+        className="absolute inset-0 z-0 h-full w-full cursor-default"
+      />
 
-      <aside className="absolute right-0 top-0 flex h-full w-full max-w-[760px] flex-col bg-white shadow-2xl">
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="caregiver-detail-title"
+        className="relative z-10 flex max-h-[90vh] w-full max-w-[760px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+      >
         <header className="flex h-14 shrink-0 items-center justify-between border-b border-[#ead7c8] px-6">
-          <button type="button" onClick={onClose} className="text-xl text-slate-400 hover:text-slate-700">
+          <h2
+            id="caregiver-detail-title"
+            className="font-bold text-slate-800"
+          >
+            케어기버 상세 정보
+          </h2>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="닫기"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+          >
             ×
           </button>
         </header>
@@ -545,59 +672,117 @@ function CaregiverDetailDrawer({
             <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500 text-3xl text-white">
               ♙
             </div>
+
             <div>
-              <h2 className="text-2xl font-bold text-slate-900">{caregiver.name}</h2>
+              <h3 className="text-2xl font-bold text-slate-900">
+                {caregiver.name}
+              </h3>
+
               <div className="mt-2 flex items-center gap-2 text-sm">
-                <span className="text-yellow-400">{renderStars(toNumber(caregiver.rating))}</span>
-                <span className="font-semibold text-slate-700">
-                  {toNumber(caregiver.rating).toFixed(1)}
+                <span className="text-yellow-400">
+                  {renderStars(
+                    toNumber(caregiver.rating)
+                  )}
                 </span>
-                <span className="text-slate-500">({caregiver.review_count})</span>
+
+                <span className="font-semibold text-slate-700">
+                  {toNumber(
+                    caregiver.rating
+                  ).toFixed(1)}
+                </span>
+
+                <span className="text-slate-500">
+                  ({caregiver.review_count})
+                </span>
               </div>
             </div>
           </div>
 
           <div className="mt-5 grid grid-cols-3 gap-3">
-            <StatBox label="기본 시급(원)" value={formatWon(caregiver.base_hourly_rate)} />
-            <StatBox label="서비스 수" value={`${caregiver.services.length}`} />
-            <StatBox label="리뷰 수" value={`${caregiver.review_count}`} />
+            <StatBox
+              label="기본 시급(원)"
+              value={formatWon(
+                caregiver.base_hourly_rate
+              )}
+            />
+
+            <StatBox
+              label="서비스 수"
+              value={`${caregiver.services.length}`}
+            />
+
+            <StatBox
+              label="리뷰 수"
+              value={`${caregiver.review_count}`}
+            />
           </div>
         </section>
 
         <nav className="flex shrink-0 gap-6 border-b border-[#ead7c8] px-6">
-          <DrawerTab active={activeTab === "profile"} onClick={() => setActiveTab("profile")}>
+          <DrawerTab
+            active={activeTab === "profile"}
+            onClick={() =>
+              setActiveTab("profile")
+            }
+          >
             프로필
           </DrawerTab>
-          <DrawerTab active={activeTab === "assignment"} onClick={() => setActiveTab("assignment")}>
+
+          <DrawerTab
+            active={activeTab === "assignment"}
+            onClick={() =>
+              setActiveTab("assignment")
+            }
+          >
             배정
           </DrawerTab>
+
           {isAdmin && (
-            <DrawerTab active={activeTab === "edit"} onClick={() => setActiveTab("edit")}>
+            <DrawerTab
+              active={activeTab === "edit"}
+              onClick={() =>
+                setActiveTab("edit")
+              }
+            >
               편집
             </DrawerTab>
           )}
         </nav>
 
         <div className="flex-1 overflow-y-auto px-6 py-5">
-          {activeTab === "profile" && <CaregiverProfile caregiver={caregiver} isAdmin={isAdmin} />}
-          {activeTab === "assignment" && <CaregiverAssignmentInfo caregiver={caregiver} />}
-          {activeTab === "edit" && isAdmin && (
-            <CaregiverEditForm caregiver={caregiver} isWorking={isWorking} onSaved={onSaved} />
+          {activeTab === "profile" && (
+            <CaregiverProfile
+              caregiver={caregiver}
+              isAdmin={isAdmin}
+            />
           )}
+
+          {activeTab === "assignment" && (
+            <CaregiverAssignmentInfo
+              caregiver={caregiver}
+            />
+          )}
+
+          {activeTab === "edit" &&
+            isAdmin && (
+              <CaregiverEditForm
+                caregiver={caregiver}
+                isWorking={isWorking}
+                onSaved={onSaved}
+              />
+            )}
         </div>
 
         <footer className="shrink-0 border-t border-[#ead7c8] bg-white px-6 py-4">
           <button
             type="button"
-            onClick={() => onSelect(caregiver)}
-            className={`w-full rounded-md px-4 py-3 text-sm font-semibold transition ${
-              isSelected ? "bg-[#1f3b2d] text-white" : "bg-[#b85c3d] text-white hover:bg-[#a64f34]"
-            }`}
+            onClick={onClose}
+            className="w-full rounded-md bg-[#1f3b2d] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#162c21]"
           >
-            {isSelected ? "선택된 케어기버" : "이 케어기버 선택"}
+            닫기
           </button>
         </footer>
-      </aside>
+      </section>
     </div>
   );
 }
@@ -1205,4 +1390,15 @@ function patientNameById(patients: PatientOption[], id: string) {
 
 function caregiverNameById(caregivers: Caregiver[], id: string) {
   return caregivers.find((caregiver) => caregiver.id === id)?.name ?? "-";
+}
+
+function getTimestamp(
+  value: string
+): number {
+  const timestamp =
+    new Date(value).getTime();
+
+  return Number.isNaN(timestamp)
+    ? 0
+    : timestamp;
 }

@@ -10,13 +10,20 @@ from app.models.caregiver_assignment import (
     CaregiverAssignmentStatus,
 )
 from app.models.patient import Patient
+from app.models.report_revision import (
+    ReportRevision,
+    ReportRevisionStatus,
+)
+from app.models.survey import SurveyResponse
 from app.models.user import User
 from app.schemas.caregiver import CaregiverAssignmentRead
 
 
 class CaregiverService:
-    ADMIN_ALLOWED_ASSIGNMENT_STATUSES = {
-        status.value for status in CaregiverAssignmentStatus
+    ACTIVE_ASSIGNMENT_STATUSES = {
+        CaregiverAssignmentStatus.REQUESTED.value,
+        CaregiverAssignmentStatus.ACCEPTED.value,
+        CaregiverAssignmentStatus.ACTIVE.value,
     }
 
     @staticmethod
@@ -116,6 +123,52 @@ class CaregiverService:
         )
 
     @staticmethod
+    def get_owned_approved_schedule(
+        db: Session,
+        *,
+        report_revision_id: UUID,
+        patient_id: UUID,
+        guardian_id: UUID,
+    ) -> ReportRevision | None:
+        return (
+            db.query(ReportRevision)
+            .join(
+                SurveyResponse,
+                ReportRevision.survey_response_id
+                == SurveyResponse.id,
+            )
+            .filter(
+                ReportRevision.id == report_revision_id,
+                ReportRevision.user_id == guardian_id,
+                ReportRevision.review_status
+                == ReportRevisionStatus.APPROVED.value,
+                SurveyResponse.patient_id == patient_id,
+                SurveyResponse.user_id == guardian_id,
+            )
+            .first()
+        )
+    
+    @staticmethod
+    def get_active_assignment_for_pair(
+        db: Session,
+        *,
+        patient_id: UUID,
+        caregiver_id: UUID,
+    ) -> CaregiverAssignment | None:
+        return (
+            db.query(CaregiverAssignment)
+            .filter(
+                CaregiverAssignment.patient_id == patient_id,
+                CaregiverAssignment.caregiver_id
+                == caregiver_id,
+                CaregiverAssignment.status.in_(
+                    CaregiverService.ACTIVE_ASSIGNMENT_STATUSES
+                ),
+            )
+            .first()
+        )
+    
+    @staticmethod
     def get_patient(db: Session, patient_id: UUID) -> Patient | None:
         return db.query(Patient).filter(Patient.id == patient_id).first()
 
@@ -125,6 +178,7 @@ class CaregiverService:
         *,
         patient: Patient,
         caregiver: Caregiver,
+        report_revision_id: UUID,
         guardian_id: UUID,
         requested_by: UUID,
         hourly_rate,
@@ -135,6 +189,7 @@ class CaregiverService:
         CaregiverService._validate_assignment_dates(start_date, end_date)
         assignment = CaregiverAssignment(
             patient_id=patient.id,
+            report_revision_id=report_revision_id,
             guardian_id=guardian_id,
             caregiver_id=caregiver.id,
             hourly_rate=hourly_rate,
@@ -315,6 +370,7 @@ class CaregiverService:
         return CaregiverAssignmentRead(
             id=assignment.id,
             patient_id=assignment.patient_id,
+            report_revision_id=assignment.report_revision_id,
             guardian_id=assignment.guardian_id,
             caregiver_id=assignment.caregiver_id,
             patient_name=patient.name if patient is not None else None,

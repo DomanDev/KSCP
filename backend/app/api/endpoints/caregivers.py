@@ -56,6 +56,23 @@ def create_caregiver_assignment(
             detail="Patient not found.",
         )
 
+    approved_schedule = (
+        CaregiverService.get_owned_approved_schedule(
+            db,
+            report_revision_id=(
+                assignment_in.report_revision_id
+            ),
+            patient_id=assignment_in.patient_id,
+            guardian_id=current_guardian.id,
+        )
+    )
+
+    if approved_schedule is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Approved care schedule not found.",
+        )
+    
     caregiver = CaregiverService.get_active_caregiver(db, assignment_in.caregiver_id)
     if caregiver is None:
         raise HTTPException(
@@ -63,10 +80,30 @@ def create_caregiver_assignment(
             detail="Caregiver not found.",
         )
 
+    active_assignment = (
+        CaregiverService.get_active_assignment_for_pair(
+            db,
+            patient_id=assignment_in.patient_id,
+            caregiver_id=assignment_in.caregiver_id,
+        )
+    )
+
+    if active_assignment is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "An active caregiver assignment already exists "
+                "for this patient and caregiver."
+            ),
+        )
+
     assignment = CaregiverService.create_assignment(
         db,
         patient=patient,
         caregiver=caregiver,
+        report_revision_id=(
+            approved_schedule.id
+        ),
         guardian_id=current_guardian.id,
         requested_by=current_guardian.id,
         hourly_rate=assignment_in.hourly_rate,

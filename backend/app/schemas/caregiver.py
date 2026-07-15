@@ -57,6 +57,7 @@ class AdminCaregiverUpdate(BaseModel):
 
 class CaregiverAssignmentCreate(BaseModel):
     patient_id: UUID
+    report_revision_id: UUID
     caregiver_id: UUID
     hourly_rate: Decimal | None = Field(default=None, ge=0)
     start_date: date | None = None
@@ -78,6 +79,7 @@ class CaregiverAssignmentRead(BaseModel):
 
     id: UUID
     patient_id: UUID
+    report_revision_id: UUID | None
     guardian_id: UUID
     caregiver_id: UUID
     patient_name: str | None = None

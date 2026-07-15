@@ -129,6 +129,11 @@ class SurveyResponse(Base):
             ")",
             name="ck_survey_responses_status_valid",
         ),
+        UniqueConstraint(
+            "survey_id",
+            "patient_id",
+            name="uq_survey_responses_survey_patient",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(

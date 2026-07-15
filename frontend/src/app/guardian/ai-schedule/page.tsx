@@ -101,6 +101,34 @@ type AiScheduleVersion = {
 
 type ScheduleView = "vip" | "weekly";
 
+type SurveyResponseApiResponse = {
+  id: string;
+  user_id: string;
+  survey_id: string;
+  patient_id: string | null;
+  status: string;
+  submitted_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+type AIRequestStatus =
+  | "REQUESTED"
+  | "APPROVED"
+  | "REJECTED"
+  | "COMPLETED";
+
+type AIRequestApiResponse = {
+  id: string;
+  user_id: string;
+  survey_response_id: string;
+  ai_report_id: string;
+  status: AIRequestStatus;
+  approved_by: string | null;
+  approved_at: string | null;
+  created_at: string;
+};
+
 const EMPTY_VIP_PLAN: VipPlan = {
   title: "AI 케어 스케줄",
   subtitle: "최종 승인된 돌봄 계획",
@@ -130,15 +158,44 @@ export default function GuardianAiSchedulePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
 
+  const [surveyResponses, setSurveyResponses] =
+    useState<SurveyResponseApiResponse[]>([]);
+
+  const [aiRequests, setAiRequests] =
+    useState<AIRequestApiResponse[]>([]);
+
+  const [isRequesting, setIsRequesting] =
+    useState(false);
+
+    
+  type RequestFeedback = {
+    type: "success" | "error";
+    message: string;
+  };
+
+  const [requestFeedback, setRequestFeedback] =
+    useState<RequestFeedback | null>(null);
+
   useEffect(() => {
     async function loadPageData() {
       try {
         setIsLoading(true);
         setErrorMessage("");
 
-        const [patientRows, resultRows] = await Promise.all([
+        const [
+          patientRows,
+          resultRows,
+          surveyResponseRows,
+          aiRequestRows,
+        ] = await Promise.all([
           apiClient<PatientApiResponse[]>("/api/patients/"),
           apiClient<UserResultApiResponse[]>("/api/results/me"),
+          apiClient<SurveyResponseApiResponse[]>(
+            "/api/survey-responses/me"
+          ),
+          apiClient<AIRequestApiResponse[]>(
+            "/api/ai-requests/me"
+          ),
         ]);
 
         const mappedPatients = patientRows.map(mapPatient);
@@ -147,6 +204,8 @@ export default function GuardianAiSchedulePage() {
 
         setPatients(mappedPatients);
         setSchedules(mappedSchedules);
+        setSurveyResponses(surveyResponseRows);
+        setAiRequests(aiRequestRows);
 
         const queryPatientId = new URLSearchParams(
           window.location.search
@@ -186,6 +245,49 @@ export default function GuardianAiSchedulePage() {
     (patient) => patient.id === selectedPatientId
   );
 
+  const selectedSurveyResponse = useMemo(() => {
+    if (!selectedPatientId) {
+      return undefined;
+    }
+
+    return surveyResponses
+      .filter(
+        (response) =>
+          response.patient_id === selectedPatientId
+      )
+      .sort(
+        (first, second) =>
+          getTimestamp(second.updated_at) -
+          getTimestamp(first.updated_at)
+      )[0];
+  }, [surveyResponses, selectedPatientId]);
+
+  const selectedAiRequest = useMemo(() => {
+    if (!selectedSurveyResponse) {
+      return undefined;
+    }
+
+    return aiRequests
+      .filter(
+        (request) =>
+          request.survey_response_id ===
+          selectedSurveyResponse.id
+      )
+      .sort(
+        (first, second) =>
+          getTimestamp(second.created_at) -
+          getTimestamp(first.created_at)
+      )[0];
+  }, [aiRequests, selectedSurveyResponse]);
+
+  const canRequestSchedule =
+    Boolean(selectedSurveyResponse) &&
+    !isRequesting &&
+    (
+      !selectedAiRequest ||
+      selectedAiRequest.status === "COMPLETED"
+    );
+
   const patientSchedules = useMemo(() => {
     if (!selectedPatientId) {
       return [];
@@ -207,6 +309,7 @@ export default function GuardianAiSchedulePage() {
   function handleSelectPatient(patientId: string) {
     setSelectedPatientId(patientId);
     setSelectedView("weekly");
+    setRequestFeedback(null);
 
     const nextSchedule = schedules
       .filter(
@@ -220,6 +323,51 @@ export default function GuardianAiSchedulePage() {
   function handleSelectVersion(scheduleId: string) {
     setSelectedVersionId(scheduleId);
     setSelectedView("weekly");
+  }
+
+  async function handleRequestSchedule() {
+    if (
+      !selectedPatient ||
+      !selectedSurveyResponse ||
+      !canRequestSchedule
+    ) {
+      return;
+    }
+
+    try {
+      setIsRequesting(true);
+      setRequestFeedback(null);
+
+      const createdRequest =
+        await apiClient<AIRequestApiResponse>(
+          `/api/ai-requests/from-response/${selectedSurveyResponse.id}`,
+          {
+            method: "POST",
+          }
+        );
+
+      setAiRequests((current) => [
+        createdRequest,
+        ...current.filter(
+          (request) =>
+            request.id !== createdRequest.id
+        ),
+      ]);
+
+      setRequestFeedback({
+        type: "success",
+        message: `${selectedPatient.name} 환자의 AI 케어 스케줄 생성 요청이 접수되었습니다.`
+      });
+    } catch (error) {
+      console.error(error);
+
+      setRequestFeedback({
+        type: "error",
+        message: "AI 케어 스케줄 생성 요청에 실패했습니다. 이미 진행 중인 요청이 있는지 확인해 주세요."
+      });
+    } finally {
+      setIsRequesting(false);
+    }
   }
 
   if (isLoading) {
@@ -246,38 +394,96 @@ export default function GuardianAiSchedulePage() {
             </div>
 
             <p className="mt-2 text-sm text-slate-500">
-              관리자가 최종 승인한 AI 케어 스케줄을
-              환자별로 확인합니다.
+              AI 케어 스케줄 생성을 요청하고 관리자가
+              최종 승인한 결과를 환자별로 확인합니다.
             </p>
           </div>
 
-          <select
-            value={selectedPatientId}
-            onChange={(event) =>
-              handleSelectPatient(event.target.value)
-            }
-            disabled={patients.length === 0}
-            className="min-w-64 rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm font-semibold outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/20 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
-          >
-            {patients.length === 0 ? (
-              <option value="">등록된 환자가 없습니다</option>
-            ) : (
-              <>
-                <option value="">환자 선택</option>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <select
+              aria-label="AI 케어 스케줄을 확인할 환자 선택"
+              value={selectedPatientId}
+              onChange={(event) =>
+                handleSelectPatient(event.target.value)
+              }
+              disabled={patients.length === 0}
+              className="min-w-64 rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm font-semibold outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/20 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+            >
+              {patients.length === 0 ? (
+                <option value="">
+                  등록된 환자가 없습니다
+                </option>
+              ) : (
+                <>
+                  <option value="">환자 선택</option>
 
-                {patients.map((patient) => (
-                  <option
-                    key={patient.id}
-                    value={patient.id}
-                  >
-                    {patient.name}
-                  </option>
-                ))}
-              </>
-            )}
-          </select>
+                  {patients.map((patient) => (
+                    <option
+                      key={patient.id}
+                      value={patient.id}
+                    >
+                      {patient.name}
+                    </option>
+                  ))}
+                </>
+              )}
+            </select>
+
+            <button
+              type="button"
+              onClick={handleRequestSchedule}
+              disabled={!canRequestSchedule}
+              className={`rounded-xl px-5 py-3 text-sm font-semibold transition ${
+                canRequestSchedule
+                  ? "bg-[#b85c3d] text-white hover:bg-[#a64f34]"
+                  : "cursor-not-allowed bg-slate-200 text-slate-400"
+              }`}
+            >
+              {getRequestButtonLabel(
+                selectedSurveyResponse,
+                selectedAiRequest,
+                isRequesting
+              )}
+            </button>
+          </div>
         </div>
       </header>
+
+      {selectedPatient && (
+        <section className="mb-5 rounded-2xl border border-[#ead7c8] bg-white px-5 py-4 shadow-sm">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-bold text-slate-800">
+                AI 생성 요청 상태
+              </p>
+
+              <p className="mt-1 text-sm text-slate-500">
+                {getRequestStatusDescription(
+                  selectedSurveyResponse,
+                  selectedAiRequest
+                )}
+              </p>
+            </div>
+
+            <RequestStatusBadge
+              surveyResponse={selectedSurveyResponse}
+              aiRequest={selectedAiRequest}
+            />
+          </div>
+
+          {requestFeedback && (
+            <p
+              className={`mt-3 rounded-xl px-4 py-3 text-sm font-semibold ${
+                requestFeedback.type === "success"
+                  ? "bg-green-50 text-green-700"
+                  : "bg-red-50 text-red-600"
+              }`}
+            >
+              {requestFeedback.message}
+            </p>
+          )}
+        </section>
+      )}
 
       {patients.length === 0 ? (
         <NoPatientView />
@@ -313,6 +519,62 @@ export default function GuardianAiSchedulePage() {
         </section>
       )}
     </>
+  );
+}
+
+function RequestStatusBadge({
+  surveyResponse,
+  aiRequest,
+}: {
+  surveyResponse:
+    | SurveyResponseApiResponse
+    | undefined;
+  aiRequest:
+    | AIRequestApiResponse
+    | undefined;
+}) {
+  let label = "요청 가능";
+  let className =
+    "border-blue-200 bg-blue-50 text-blue-600";
+
+  if (!surveyResponse) {
+    label = "설문 없음";
+    className =
+      "border-slate-200 bg-slate-50 text-slate-500";
+  } else if (aiRequest) {
+    switch (aiRequest.status) {
+      case "REQUESTED":
+        label = "승인 대기";
+        className =
+          "border-yellow-200 bg-yellow-50 text-yellow-700";
+        break;
+
+      case "APPROVED":
+        label = "생성 · 검토 중";
+        className =
+          "border-orange-200 bg-orange-50 text-orange-600";
+        break;
+
+      case "REJECTED":
+        label = "반려됨";
+        className =
+          "border-red-200 bg-red-50 text-red-600";
+        break;
+
+      case "COMPLETED":
+        label = "최종 승인 완료";
+        className =
+          "border-green-200 bg-green-50 text-green-600";
+        break;
+    }
+  }
+
+  return (
+    <span
+      className={`w-fit rounded-lg border px-3 py-2 text-xs font-bold ${className}`}
+    >
+      {label}
+    </span>
   );
 }
 
@@ -1115,4 +1377,77 @@ function formatApiDateTime(
     hour: "2-digit",
     minute: "2-digit",
   }).format(date);
+}
+
+function getRequestButtonLabel(
+  surveyResponse:
+    | SurveyResponseApiResponse
+    | undefined,
+  aiRequest:
+    | AIRequestApiResponse
+    | undefined,
+  isRequesting: boolean
+): string {
+  if (isRequesting) {
+    return "요청 중...";
+  }
+
+  if (!surveyResponse) {
+    return "설문 응답 없음";
+  }
+
+  if (!aiRequest) {
+    return "AI 스케줄 생성 요청";
+  }
+
+  switch (aiRequest.status) {
+    case "REQUESTED":
+      return "관리자 승인 대기";
+
+    case "APPROVED":
+      return "AI 생성 · 최종 검토 중";
+
+    case "REJECTED":
+      return "요청 반려됨";
+
+    case "COMPLETED":
+      return "새 스케줄 생성 요청";
+
+    default:
+      return "AI 스케줄 생성 요청";
+  }
+}
+
+function getRequestStatusDescription(
+  surveyResponse:
+    | SurveyResponseApiResponse
+    | undefined,
+  aiRequest:
+    | AIRequestApiResponse
+    | undefined
+): string {
+  if (!surveyResponse) {
+    return "이 환자에게 연결된 설문 응답이 없습니다.";
+  }
+
+  if (!aiRequest) {
+    return "설문 작성이 완료되었습니다. AI 케어 스케줄 생성을 요청할 수 있습니다.";
+  }
+
+  switch (aiRequest.status) {
+    case "REQUESTED":
+      return "생성 요청이 접수됐으며 관리자 승인을 기다리고 있습니다.";
+
+    case "APPROVED":
+      return "관리자가 요청을 승인했습니다. AI 생성 또는 최종 검토가 진행 중입니다.";
+
+    case "REJECTED":
+      return "관리자가 요청을 반려했습니다.";
+
+    case "COMPLETED":
+      return "최종 승인이 완료되었습니다. 기존 결과를 열람하거나 새 버전을 요청할 수 있습니다.";
+
+    default:
+      return "요청 상태를 확인하고 있습니다.";
+  }
 }

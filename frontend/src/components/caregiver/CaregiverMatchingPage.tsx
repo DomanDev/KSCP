@@ -108,6 +108,7 @@ const serviceBadgeStyle: Record<string, string> = {
 const assignmentStatusLabel: Record<string, string> = {
   REQUESTED: "요청",
   ACCEPTED: "수락",
+  REJECTED: "거절",
   ACTIVE: "진행",
   CANCELLED: "취소",
   COMPLETED: "완료",
@@ -537,7 +538,7 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
                           onChange={(event) => void updateAssignmentStatus(assignment, event.target.value)}
                           className="rounded-md border border-[#ddcdbd] bg-white px-2 py-1.5 text-sm"
                         >
-                          {["REQUESTED", "ACCEPTED", "ACTIVE", "CANCELLED", "COMPLETED"].map((status) => (
+                          {["REQUESTED", "ACCEPTED", "REJECTED", "ACTIVE", "CANCELLED", "COMPLETED"].map((status) => (
                             <option key={status} value={status}>
                               {assignmentStatusLabel[status]}
                             </option>
@@ -1225,6 +1226,8 @@ function StatusBadge({ status }: { status: string }) {
       ? "border-red-300 bg-red-50 text-red-600"
       : status === "ACTIVE" || status === "ACCEPTED"
         ? "border-green-300 bg-green-50 text-green-600"
+        : status === "COMPLETED"
+        ? "border-purple-300 bg-purple-50 text-purple-600"
         : "border-yellow-300 bg-yellow-50 text-yellow-700";
 
   return (

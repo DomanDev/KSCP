@@ -17,7 +17,6 @@ from app.services.audit_service import AuditService
 from app.services.notification_service import NotificationService
 from app.services.report_revision_service import ReportRevisionService
 from app.models.ai_request import AIRequest, AIRequestStatus
-from datetime import datetime, timezone 
 
 router = APIRouter()
 
@@ -161,8 +160,45 @@ def approve_report_revision(
     db: Session = Depends(get_db),
     current_admin: User = Depends(require_admin),
 ) -> ReportRevisionRead:
-    existing_revision = ReportRevisionService.get_revision_by_id(db, revision_id)
-    status_before = existing_revision.review_status if existing_revision is not None else None
+    existing_revision = (
+        ReportRevisionService.get_revision_by_id(
+            db,
+            revision_id,
+        )
+    )
+
+    if existing_revision is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Report revision not found.",
+        )
+
+    status_before = existing_revision.review_status
+
+    ai_request = (
+        db.query(AIRequest)
+        .filter(
+            AIRequest.ai_report_id
+            == existing_revision.ai_report_id
+        )
+        .with_for_update()
+        .first()
+    )
+
+    if ai_request is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Linked AI request not found.",
+        )
+
+    if ai_request.status != AIRequestStatus.APPROVED.value:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Only APPROVED AI requests can be "
+                "completed by final approval."
+            ),
+        )
 
     try:
         revision = ReportRevisionService.approve_revision(
@@ -170,32 +206,48 @@ def approve_report_revision(
             revision_id,
             approved_by=current_admin.id,
         )
-        #ai_requests 로그 테이블 상태 업데이트
-        ai_req = db.query(AIRequest).filter(AIRequest.survey_response_id == revision.survey_response_id).first()
-        if ai_req:
-            ai_req.status = AIRequestStatus.APPROVED.value
-            ai_req.approved_by = current_admin.id
-            ai_req.approved_at = datetime.now(timezone.utc)
+
+        # 최종 승인까지 끝났으므로 보호자의 AI 요청을 완료 처리합니다.
+        ai_request.status = AIRequestStatus.COMPLETED.value
 
         db.commit()
+        db.refresh(revision)
+        db.refresh(ai_request)
+
     except ValueError as exc:
+        db.rollback()
+
         message = str(exc)
+
         if message == "Report revision not found.":
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Report revision not found.",
             )
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=message)
-    except IntegrityError:
-        db.rollback()
+
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="An APPROVED revision already exists for this AI report.",
+            detail=message,
         )
 
-    db.refresh(revision)
-    # notification 실패가 approval 자체를 되돌리면 안 되므로 best-effort로 처리한다.
-    NotificationService.create_final_result_ready_notification_safely(db, revision)
+    except IntegrityError:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "An APPROVED revision already exists "
+                "for this AI report."
+            ),
+        )
+
+    # 알림 생성 실패가 최종 승인을 취소하지 않도록
+    # 기존과 같이 best-effort로 처리합니다.
+    NotificationService.create_final_result_ready_notification_safely(
+        db,
+        revision,
+    )
+
     AuditService.create_audit_log(
         db,
         actor_user_id=current_admin.id,
@@ -215,6 +267,7 @@ def approve_report_revision(
         },
         request=request,
     )
+
     return ReportRevisionRead.model_validate(revision)
 
 

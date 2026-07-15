@@ -22,7 +22,6 @@ class AIReportService:
     DUPLICATE_BLOCKING_STATUSES = {
         AIReportGenerationStatus.PENDING.value,
         AIReportGenerationStatus.GENERATING.value,
-        AIReportGenerationStatus.GENERATED.value,
     }
 
     @staticmethod

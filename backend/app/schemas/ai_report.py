@@ -6,7 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.ai_report import AIReportGenerationStatus
-
+from app.models.ai_request import AIRequestStatus
 
 AI_REPORT_OUTPUT_FORMAT = "structured_care_report_v1"
 
@@ -131,6 +131,9 @@ class AIApprovalAdminSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+    ai_request_id: UUID | None
+    request_status: AIRequestStatus | None
+
     survey_response_id: UUID
     user_id: UUID
 

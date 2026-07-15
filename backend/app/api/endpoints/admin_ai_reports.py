@@ -129,6 +129,24 @@ def generate_ai_report(
             status_code=status.HTTP_409_CONFLICT,
             detail="Only PENDING AI reports can be generated.",
         )
+    
+    linked_request = (
+        db.query(AIRequest)
+        .filter(AIRequest.ai_report_id == report.id)
+        .first()
+    )
+
+    if linked_request is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This AI report is not linked to an AI request.",
+        )
+
+    if linked_request.status != AIRequestStatus.APPROVED.value:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="AI request approval is required before generation.",
+    )
 
     # original_result는 admin/internal 초안이며 user-facing 결과는 approval 이후 revision에서 나온다.
     status_before = report.generation_status

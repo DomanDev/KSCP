@@ -13,6 +13,7 @@ from app.db.base import Base
 class CaregiverAssignmentStatus(str, enum.Enum):
     REQUESTED = "REQUESTED"
     ACCEPTED = "ACCEPTED"
+    REJECTED = "REJECTED"
     ACTIVE = "ACTIVE"
     CANCELLED = "CANCELLED"
     COMPLETED = "COMPLETED"
@@ -22,7 +23,7 @@ class CaregiverAssignment(Base):
     __tablename__ = "caregiver_assignments"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('REQUESTED', 'ACCEPTED', 'ACTIVE', 'CANCELLED', 'COMPLETED')",
+            "status IN ('REQUESTED', 'ACCEPTED', 'REJECTED', 'ACTIVE', 'CANCELLED', 'COMPLETED')",
             name="ck_caregiver_assignments_status_valid",
         ),
     )

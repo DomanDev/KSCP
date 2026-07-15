@@ -3,7 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, require_guardian
+from app.api.deps import get_db, require_guardian, require_caregiver
 from app.models.user import User
 from app.schemas.caregiver import (
     CaregiverAssignmentCreate,
@@ -118,6 +118,171 @@ def create_caregiver_assignment(
         caregiver,
     )
 
+@router.get(
+    "/assignments/received",
+    response_model=list[CaregiverAssignmentRead],
+)
+def list_received_assignments(
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_caregiver: User = Depends(
+        require_caregiver
+    ),
+) -> list[CaregiverAssignmentRead]:
+    caregiver = (
+        CaregiverService.get_caregiver_by_user_id(
+            db,
+            current_caregiver.id,
+        )
+    )
+
+    if caregiver is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Caregiver profile not found.",
+        )
+
+    return CaregiverService.list_received_assignments(
+        db,
+        caregiver_id=caregiver.id,
+        skip=skip,
+        limit=limit,
+    )
+
+@router.patch(
+    "/assignments/{assignment_id}/accept",
+    response_model=CaregiverAssignmentRead,
+)
+def accept_received_assignment(
+    assignment_id: UUID,
+    db: Session = Depends(get_db),
+    current_caregiver: User = Depends(
+        require_caregiver
+    ),
+) -> CaregiverAssignmentRead:
+    caregiver = (
+        CaregiverService.get_caregiver_by_user_id(
+            db,
+            current_caregiver.id,
+        )
+    )
+
+    if caregiver is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Caregiver profile not found.",
+        )
+
+    assignment = (
+        CaregiverService.get_received_assignment(
+            db,
+            assignment_id=assignment_id,
+            caregiver_id=caregiver.id,
+        )
+    )
+
+    if assignment is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Assignment request not found.",
+        )
+
+    try:
+        updated_assignment = (
+            CaregiverService.accept_received_assignment(
+                db,
+                assignment=assignment,
+                caregiver_user=current_caregiver,
+            )
+        )
+    except ValueError as exc:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        )
+
+    result = CaregiverService.get_assignment_read(
+        db,
+        updated_assignment.id,
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Assignment not found.",
+        )
+
+    return result
+
+@router.patch(
+    "/assignments/{assignment_id}/reject",
+    response_model=CaregiverAssignmentRead,
+)
+def reject_received_assignment(
+    assignment_id: UUID,
+    db: Session = Depends(get_db),
+    current_caregiver: User = Depends(
+        require_caregiver
+    ),
+) -> CaregiverAssignmentRead:
+    caregiver = (
+        CaregiverService.get_caregiver_by_user_id(
+            db,
+            current_caregiver.id,
+        )
+    )
+
+    if caregiver is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Caregiver profile not found.",
+        )
+
+    assignment = (
+        CaregiverService.get_received_assignment(
+            db,
+            assignment_id=assignment_id,
+            caregiver_id=caregiver.id,
+        )
+    )
+
+    if assignment is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Assignment request not found.",
+        )
+
+    try:
+        updated_assignment = (
+            CaregiverService.reject_received_assignment(
+                db,
+                assignment=assignment,
+                caregiver_user=current_caregiver,
+            )
+        )
+    except ValueError as exc:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        )
+
+    result = CaregiverService.get_assignment_read(
+        db,
+        updated_assignment.id,
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Assignment not found.",
+        )
+
+    return result
 
 @router.get("/assignments/me", response_model=list[CaregiverAssignmentRead])
 def list_my_caregiver_assignments(

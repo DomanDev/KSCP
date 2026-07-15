@@ -85,6 +85,21 @@ class CaregiverService:
     @staticmethod
     def get_caregiver(db: Session, caregiver_id: UUID) -> Caregiver | None:
         return db.query(Caregiver).filter(Caregiver.id == caregiver_id).first()
+    
+    @staticmethod
+    def get_caregiver_by_user_id(
+        db: Session,
+        user_id: UUID,
+    ) -> Caregiver | None:
+        return (
+            db.query(Caregiver)
+            .filter(
+                Caregiver.user_id == user_id,
+                Caregiver.status
+                == CaregiverStatus.ACTIVE.value,
+            )
+            .first()
+        )
 
     @staticmethod
     def get_active_caregiver(db: Session, caregiver_id: UUID) -> Caregiver | None:
@@ -249,6 +264,234 @@ class CaregiverService:
             CaregiverService._build_assignment_read(assignment, patient, None, caregiver)
             for assignment, patient, caregiver in rows
         ]
+
+    @staticmethod
+    def list_received_assignments(
+        db: Session,
+        *,
+        caregiver_id: UUID,
+        skip: int = 0,
+        limit: int = 50,
+    ) -> list[CaregiverAssignmentRead]:
+        rows = (
+            db.query(
+                CaregiverAssignment,
+                Patient,
+                User,
+                Caregiver,
+            )
+            .join(
+                Patient,
+                CaregiverAssignment.patient_id
+                == Patient.id,
+            )
+            .join(
+                User,
+                CaregiverAssignment.guardian_id
+                == User.id,
+            )
+            .join(
+                Caregiver,
+                CaregiverAssignment.caregiver_id
+                == Caregiver.id,
+            )
+            .filter(
+                CaregiverAssignment.caregiver_id
+                == caregiver_id
+            )
+            .order_by(
+                CaregiverAssignment.created_at.desc(),
+                CaregiverAssignment.id.desc(),
+            )
+            .offset(skip)
+            .limit(limit)
+            .all()
+        )
+
+        return [
+            CaregiverService._build_assignment_read(
+                assignment,
+                patient,
+                guardian,
+                caregiver,
+            )
+            for (
+                assignment,
+                patient,
+                guardian,
+                caregiver,
+            ) in rows
+        ]
+
+    @staticmethod
+    def get_received_assignment(
+        db: Session,
+        *,
+        assignment_id: UUID,
+        caregiver_id: UUID,
+    ) -> CaregiverAssignment | None:
+        return (
+            db.query(CaregiverAssignment)
+            .filter(
+                CaregiverAssignment.id == assignment_id,
+                CaregiverAssignment.caregiver_id
+                == caregiver_id,
+            )
+            .with_for_update()
+            .first()
+        )
+
+    @staticmethod
+    def accept_received_assignment(
+        db: Session,
+        *,
+        assignment: CaregiverAssignment,
+        caregiver_user: User,
+    ) -> CaregiverAssignment:
+        if (
+            assignment.status
+            != CaregiverAssignmentStatus.REQUESTED.value
+        ):
+            raise ValueError(
+                "Only requested assignments can be accepted."
+            )
+
+        existing_confirmed_assignment = (
+            db.query(CaregiverAssignment)
+            .filter(
+                CaregiverAssignment.patient_id
+                == assignment.patient_id,
+                CaregiverAssignment.id != assignment.id,
+                CaregiverAssignment.status.in_(
+                    [
+                        CaregiverAssignmentStatus.ACCEPTED.value,
+                        CaregiverAssignmentStatus.ACTIVE.value,
+                    ]
+                ),
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if existing_confirmed_assignment is not None:
+            raise ValueError(
+                "The patient already has a confirmed caregiver assignment."
+            )
+
+        now = datetime.now(timezone.utc)
+
+        assignment.status = (
+            CaregiverAssignmentStatus.ACCEPTED.value
+        )
+        assignment.approved_by = caregiver_user.id
+        assignment.approved_at = now
+
+        patient = CaregiverService.get_patient(
+            db,
+            assignment.patient_id,
+        )
+
+        if patient is not None:
+            patient.care_status = "ASSIGNED"
+
+        other_pending_assignments = (
+            db.query(CaregiverAssignment)
+            .filter(
+                CaregiverAssignment.patient_id
+                == assignment.patient_id,
+                CaregiverAssignment.id != assignment.id,
+                CaregiverAssignment.status
+                == CaregiverAssignmentStatus.REQUESTED.value,
+            )
+            .all()
+        )
+
+        for other_assignment in other_pending_assignments:
+            other_assignment.status = (
+                CaregiverAssignmentStatus.CANCELLED.value
+            )
+            other_assignment.cancelled_at = now
+
+        db.commit()
+        db.refresh(assignment)
+
+        return assignment
+
+    @staticmethod
+    def reject_received_assignment(
+        db: Session,
+        *,
+        assignment: CaregiverAssignment,
+        caregiver_user: User,
+    ) -> CaregiverAssignment:
+        if (
+            assignment.status
+            != CaregiverAssignmentStatus.REQUESTED.value
+        ):
+            raise ValueError(
+                "Only requested assignments can be rejected."
+            )
+
+        now = datetime.now(timezone.utc)
+
+        assignment.status = (
+            CaregiverAssignmentStatus.REJECTED.value
+        )
+
+        # 현재 모델에는 rejected_by/rejected_at이 없으므로
+        # MVP에서는 처리 주체와 시각 필드를 재사용합니다.
+        assignment.cancelled_by = caregiver_user.id
+        assignment.cancelled_at = now
+
+        db.commit()
+        db.refresh(assignment)
+
+        return assignment
+
+    @staticmethod
+    def get_assignment_read(
+        db: Session,
+        assignment_id: UUID,
+    ) -> CaregiverAssignmentRead | None:
+        row = (
+            db.query(
+                CaregiverAssignment,
+                Patient,
+                User,
+                Caregiver,
+            )
+            .join(
+                Patient,
+                CaregiverAssignment.patient_id
+                == Patient.id,
+            )
+            .join(
+                User,
+                CaregiverAssignment.guardian_id
+                == User.id,
+            )
+            .join(
+                Caregiver,
+                CaregiverAssignment.caregiver_id
+                == Caregiver.id,
+            )
+            .filter(
+                CaregiverAssignment.id == assignment_id
+            )
+            .first()
+        )
+
+        if row is None:
+            return None
+
+        assignment, patient, guardian, caregiver = row
+
+        return CaregiverService._build_assignment_read(
+            assignment,
+            patient,
+            guardian,
+            caregiver,
+        )
 
     @staticmethod
     def list_admin_assignments(

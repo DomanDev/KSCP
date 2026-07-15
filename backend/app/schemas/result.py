@@ -7,9 +7,15 @@ from pydantic import BaseModel
 
 class UserResultSummary(BaseModel):
     id: UUID
+
+    patient_id: UUID | None
+    patient_name: str | None
+
     survey_response_id: UUID
     ai_report_id: UUID
+
     result: dict[str, Any]
+
     approved_at: datetime | None
     created_at: datetime
     updated_at: datetime

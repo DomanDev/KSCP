@@ -14,13 +14,41 @@ from app.services.result_service import ResultService
 router = APIRouter()
 
 
-def _to_user_result(revision: ReportRevision) -> UserResultRead:
-    # user-facing result는 승인된 ReportRevision.revised_result만 노출한다.
+def _to_user_result(
+    revision: ReportRevision,
+) -> UserResultRead:
+    """
+    최종 승인된 ReportRevision을
+    보호자용 케어 스케줄 응답으로 변환합니다.
+    """
+
+    survey_response = revision.survey_response
+
+    patient = (
+        survey_response.patient
+        if survey_response is not None
+        else None
+    )
+
     return UserResultRead(
         id=revision.id,
+
+        patient_id=(
+            patient.id
+            if patient is not None
+            else None
+        ),
+        patient_name=(
+            patient.name
+            if patient is not None
+            else None
+        ),
+
         survey_response_id=revision.survey_response_id,
         ai_report_id=revision.ai_report_id,
+
         result=revision.revised_result or {},
+
         approved_at=revision.approved_at,
         created_at=revision.created_at,
         updated_at=revision.updated_at,

@@ -2,9 +2,13 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
-from app.models.report_revision import ReportRevision, ReportRevisionStatus
+from app.models.report_revision import (
+    ReportRevision,
+    ReportRevisionStatus,
+)
+from app.models.survey import SurveyResponse
 
 
 class ResultService:
@@ -13,12 +17,26 @@ class ResultService:
         db: Session,
         user_id: UUID,
     ) -> list[ReportRevision]:
-        # user-facing 결과는 current_user 소유 + APPROVED revision만 조회한다.
+        """
+        로그인한 보호자에게 속한 최종 승인 결과를 조회합니다.
+
+        결과를 환자별로 구분할 수 있도록
+        SurveyResponse와 Patient를 함께 로딩합니다.
+        """
+
         return (
             db.query(ReportRevision)
+            .options(
+                joinedload(
+                    ReportRevision.survey_response
+                ).joinedload(
+                    SurveyResponse.patient
+                )
+            )
             .filter(
                 ReportRevision.user_id == user_id,
-                ReportRevision.review_status == ReportRevisionStatus.APPROVED.value,
+                ReportRevision.review_status
+                == ReportRevisionStatus.APPROVED.value,
             )
             .order_by(
                 ReportRevision.approved_at.desc(),
@@ -34,13 +52,26 @@ class ResultService:
         user_id: UUID,
         result_id: UUID,
     ) -> ReportRevision | None:
-        # 소유권 실패와 미승인 상태를 모두 None으로 숨겨 endpoint가 404로 응답하게 한다.
+        """
+        보호자 본인의 최종 승인 결과 하나를 조회합니다.
+
+        미승인 결과와 다른 보호자의 결과는 반환하지 않습니다.
+        """
+
         return (
             db.query(ReportRevision)
+            .options(
+                joinedload(
+                    ReportRevision.survey_response
+                ).joinedload(
+                    SurveyResponse.patient
+                )
+            )
             .filter(
                 ReportRevision.id == result_id,
                 ReportRevision.user_id == user_id,
-                ReportRevision.review_status == ReportRevisionStatus.APPROVED.value,
+                ReportRevision.review_status
+                == ReportRevisionStatus.APPROVED.value,
             )
             .first()
         )

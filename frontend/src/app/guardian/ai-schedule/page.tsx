@@ -222,7 +222,7 @@ export default function GuardianAiSchedulePage() {
             (patient) => patient.id === queryPatientId
           )
             ? queryPatientId
-            : mappedPatients[0]?.id ?? "";
+            : "";
 
         setSelectedPatientId(initialPatientId);
 
@@ -457,41 +457,46 @@ export default function GuardianAiSchedulePage() {
             </p>
           </div>
 
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <select
-              aria-label="AI 케어 스케줄을 확인할 환자 선택"
-              value={selectedPatientId}
-              onChange={(event) =>
-                handleSelectPatient(event.target.value)
-              }
-              disabled={patients.length === 0}
-              className="min-w-64 rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm font-semibold outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/20 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
-            >
-              {patients.length === 0 ? (
-                <option value="">
-                  등록된 환자가 없습니다
-                </option>
-              ) : (
-                <>
-                  <option value="">환자 선택</option>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <label className="flex items-center gap-2">
+              <span className="shrink-0 text-sm font-semibold text-slate-700">
+                환자 선택:
+              </span>
 
-                  {patients.map((patient) => (
-                    <option
-                      key={patient.id}
-                      value={patient.id}
-                    >
-                      {patient.name}
-                    </option>
-                  ))}
-                </>
-              )}
-            </select>
+              <select
+                value={selectedPatientId}
+                onChange={(event) =>
+                  handleSelectPatient(event.target.value)
+                }
+                disabled={patients.length === 0}
+                className="w-32 rounded-xl border border-[#ddcdbd] bg-white px-3 py-3 text-sm font-semibold outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/20 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+              >
+                {patients.length === 0 ? (
+                  <option value="">
+                    등록 환자 없음
+                  </option>
+                ) : (
+                  <>
+                    <option value="">미선택</option>
+
+                    {patients.map((patient) => (
+                      <option
+                        key={patient.id}
+                        value={patient.id}
+                      >
+                        {patient.name}
+                      </option>
+                    ))}
+                  </>
+                )}
+              </select>
+            </label>
 
             <button
               type="button"
               onClick={handleRequestSchedule}
               disabled={!canRequestSchedule}
-              className={`rounded-xl px-5 py-3 text-sm font-semibold transition ${
+              className={`w-full whitespace-nowrap rounded-xl px-4 py-3 text-sm font-semibold transition sm:w-52 ${
                 canRequestSchedule
                   ? "bg-[#b85c3d] text-white hover:bg-[#a64f34]"
                   : "cursor-not-allowed bg-slate-200 text-slate-400"
@@ -502,16 +507,6 @@ export default function GuardianAiSchedulePage() {
                 selectedAiRequest,
                 isRequesting
               )}
-            </button>
-            <button
-              type="button"
-              onClick={handleRefreshStatus}
-              disabled={isRefreshing}
-              className="rounded-xl border border-[#ddcdbd] bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d] disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
-            >
-              {isRefreshing
-                ? "상태 확인 중..."
-                : "상태 새로고침"}
             </button>
           </div>
         </div>
@@ -1115,6 +1110,23 @@ function WeeklySchedule({
 }: {
   schedule: AiScheduleVersion;
 }) {
+  const [openDayIndexes, setOpenDayIndexes] =
+    useState<number[]>([]);
+
+  useEffect(() => {
+    setOpenDayIndexes([]);
+  }, [schedule.id]);
+
+  function toggleDay(dayIndex: number) {
+    setOpenDayIndexes((current) =>
+      current.includes(dayIndex)
+        ? current.filter(
+            (index) => index !== dayIndex
+          )
+        : [...current, dayIndex]
+    );
+  }
+
   if (schedule.weeklySchedule.length === 0) {
     return (
       <section className="rounded-3xl border border-dashed border-[#ead7c8] p-10 text-center">
@@ -1126,67 +1138,103 @@ function WeeklySchedule({
   }
 
   return (
-    <div className="grid gap-4 xl:grid-cols-3">
+    <div className="grid items-start gap-4 xl:grid-cols-3">
       {schedule.weeklySchedule.map(
-        (daySchedule, dayIndex) => (
-          <section
-            key={`${daySchedule.day}-${dayIndex}`}
-            className="overflow-hidden rounded-2xl border border-[#ead7c8] bg-white"
-          >
-            <div className="border-b border-[#ead7c8] bg-[#fffaf6] px-4 py-3">
-              <h3 className="font-bold">
-                {daySchedule.day}
-              </h3>
-            </div>
+        (daySchedule, dayIndex) => {
+          const isOpen =
+            openDayIndexes.includes(dayIndex);
 
-            {daySchedule.tasks.length === 0 ? (
-              <p className="p-4 text-sm text-slate-400">
-                등록된 일정이 없습니다.
-              </p>
-            ) : (
-              <div className="divide-y divide-[#f0e2d6]">
-                {daySchedule.tasks.map(
-                  (task, taskIndex) => (
-                    <article
-                      key={`${daySchedule.day}-${task.time}-${task.title}-${taskIndex}`}
-                      className="p-4"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="font-bold text-slate-900">
-                            {task.time}
-                          </p>
+          const panelId =
+            `weekly-schedule-${schedule.id}-${dayIndex}`;
 
-                          <div className="mt-2 flex flex-wrap items-center gap-2">
-                            <span className="rounded-md border border-orange-200 bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-600">
-                              {task.category}
-                            </span>
+          return (
+            <section
+              key={`${daySchedule.day}-${dayIndex}`}
+              className="overflow-hidden rounded-2xl border border-[#ead7c8] bg-white shadow-sm"
+            >
+              <button
+                type="button"
+                onClick={() => toggleDay(dayIndex)}
+                aria-expanded={isOpen}
+                aria-controls={panelId}
+                className="flex w-full items-center justify-between gap-3 bg-[#fffaf6] px-4 py-4 text-left transition hover:bg-[#fff1e8]"
+              >
+                <div>
+                  <h3 className="text-lg font-bold text-slate-900">
+                    {daySchedule.day}
+                  </h3>
 
-                            <span className="font-semibold text-slate-800">
-                              {task.title}
-                            </span>
-                          </div>
-                        </div>
+                  <p className="mt-1 text-xs text-slate-400">
+                    일정 {daySchedule.tasks.length}개
+                  </p>
+                </div>
 
-                        <PriorityBadge
-                          priority={task.priority}
-                        />
-                      </div>
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#ead7c8] bg-white text-sm font-bold text-[#b85c3d] transition-transform ${
+                    isOpen ? "rotate-180" : ""
+                  }`}
+                  aria-hidden="true"
+                >
+                  ▼
+                </span>
+              </button>
 
-                      <p className="mt-3 text-sm leading-6 text-slate-500">
-                        {task.detail}
-                      </p>
+              {isOpen && (
+                <div
+                  id={panelId}
+                  className="border-t border-[#ead7c8]"
+                >
+                  {daySchedule.tasks.length === 0 ? (
+                    <p className="p-4 text-sm text-slate-400">
+                      등록된 일정이 없습니다.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-[#f0e2d6]">
+                      {daySchedule.tasks.map(
+                        (task, taskIndex) => (
+                          <article
+                            key={`${daySchedule.day}-${task.time}-${task.title}-${taskIndex}`}
+                            className="p-4"
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                <p className="font-bold text-slate-900">
+                                  {task.time}
+                                </p>
 
-                      <p className="mt-2 text-xs leading-5 text-slate-400">
-                        선정 이유: {task.reason}
-                      </p>
-                    </article>
-                  )
-                )}
-              </div>
-            )}
-          </section>
-        )
+                                <div className="mt-2 flex flex-wrap items-center gap-2">
+                                  <span className="rounded-md border border-orange-200 bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-600">
+                                    {task.category}
+                                  </span>
+
+                                  <span className="font-semibold text-slate-800">
+                                    {task.title}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <PriorityBadge
+                                priority={task.priority}
+                              />
+                            </div>
+
+                            <p className="mt-3 text-sm leading-6 text-slate-500">
+                              {task.detail}
+                            </p>
+
+                            <p className="mt-2 text-xs leading-5 text-slate-400">
+                              선정 이유: {task.reason}
+                            </p>
+                          </article>
+                        )
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          );
+        }
       )}
     </div>
   );

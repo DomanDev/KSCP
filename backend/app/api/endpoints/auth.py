@@ -8,6 +8,8 @@ from app.core.config import settings
 from app.core.rate_limit import limiter
 from app.models.audit_log import AuditActorRole, AuditLogAction, AuditTargetType
 from app.models.user import User, UserRole
+from decimal import Decimal
+from app.models.caregiver import Caregiver, CaregiverStatus
 from app.schemas.auth import DevLoginRequest, DevLoginResponse, LoginRequest, RegisterRequest, TokenResponse
 from app.schemas.user import UserCreate, UserRead, UserUpdate
 from app.services.audit_service import AuditService
@@ -166,6 +168,69 @@ def login_for_swagger_token(
     access_token = AuthService.create_access_token_for_user(user)
     return TokenResponse(access_token=access_token)
 
+def ensure_dev_caregiver_profile(
+    db: Session,
+    caregiver_user: User,
+) -> Caregiver:
+    """개발용 간병인 계정에 연결된 프로필을 보장합니다."""
+
+    caregiver = (
+        db.query(Caregiver)
+        .filter(Caregiver.user_id == caregiver_user.id)
+        .first()
+    )
+
+    if caregiver is not None:
+        return caregiver
+
+    caregiver = Caregiver(
+        user_id=caregiver_user.id,
+        name=caregiver_user.name or "테스트 간병인",
+        phone="010-0000-0000",
+        gender="FEMALE",
+        experience_years=5,
+        introduction="환자의 일상생활 지원과 안전 관리를 돕는 테스트 간병인입니다.",
+        services=[
+            "신체",
+            "이동",
+            "복약",
+            "인지",
+            "정서",
+        ],
+        service_regions=[
+            "서울",
+            "경기",
+        ],
+        languages=[
+            "한국어",
+        ],
+        certifications=[
+            "요양보호사",
+        ],
+        preferred_work_types=[
+            "방문형",
+            "주간",
+        ],
+        availability={
+            "월": [9, 10, 11, 13, 14, 15, 16, 17],
+            "화": [9, 10, 11, 13, 14, 15, 16, 17],
+            "수": [9, 10, 11, 13, 14, 15, 16, 17],
+            "목": [9, 10, 11, 13, 14, 15, 16, 17],
+            "금": [9, 10, 11, 13, 14, 15, 16, 17],
+        },
+        base_hourly_rate=Decimal("18000"),
+        rating=Decimal("4.80"),
+        review_count=12,
+        status=CaregiverStatus.ACTIVE.value,
+        profile={
+            "is_dev_profile": True,
+        },
+    )
+
+    db.add(caregiver)
+    db.flush()
+
+    return caregiver
 
 @router.post("/dev-login", response_model=DevLoginResponse)
 def dev_login(
@@ -209,6 +274,10 @@ def dev_login(
         user.name = name_by_role[payload.role]
         db.commit()
         db.refresh(user)
+
+    if user.role == UserRole.CAREGIVER.value:
+        ensure_dev_caregiver_profile(db, user)
+        db.commit()
 
     access_token = AuthService.create_access_token_for_user(user)
 

@@ -104,6 +104,14 @@ type FormState = {
   specialNote: string;
 };
 
+type PatientCreateResponse = {
+  id: string;
+};
+
+type ActiveSurveyResponse = {
+  id: string;
+};
+
 const adlItems = ["식사", "목욕/세면", "착탈의", "화장실", "이동", "체위변경"];
 
 const iadlItems = [
@@ -298,6 +306,38 @@ const initialForm: FormState = {
   specialNote: "",
 };
 
+function buildSurveyAnswers(form: FormState) {
+  return {
+    diagnosis: form.diagnosis,
+    allergy: form.allergy,
+    cognitiveStatus: form.cognitiveStatus,
+    consciousness: form.consciousness,
+    mobilityType: form.mobilityType,
+    mealType: form.mealType,
+
+    // 현재 설문 문항이 TEXTAREA이므로 객체를 JSON 문자열로 변환합니다.
+    adl: JSON.stringify(form.adl),
+    iadl: JSON.stringify(form.iadl),
+
+    medicationName: form.medicationName,
+    medicationDose: form.medicationDose,
+    medicationTime: form.medicationTime.join(", "),
+    medicationNote: form.medicationNote,
+
+    dailyRoutine: form.dailyRoutine,
+    riskBehaviors: form.riskBehaviors.join(", "),
+    emergencyHospital: form.emergencyHospital,
+
+    workType: form.workType,
+    workDays: form.workDays.join(", "),
+    workTime: form.workTime,
+    breakTime: form.breakTime,
+
+    guardianRequest: form.guardianRequest,
+    specialNote: form.specialNote,
+  };
+}
+
 export default function GuardianPatientNewPage() {
   const router = useRouter();
 
@@ -365,29 +405,85 @@ export default function GuardianPatientNewPage() {
   const handleSubmit = async () => {
     setIsSubmitting(true);
 
+    let createdPatientId: string | null = null;
+
     try {
-      await apiClient("/api/patients/", {
+      const patient = await apiClient<PatientCreateResponse>(
+        "/api/patients/",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            name: form.name.trim(),
+            birth_date: toIsoDate(form.birthDate),
+            gender: form.gender || null,
+            relation: form.relation || null,
+            phone: null,
+            diagnosis: form.diagnosis || null,
+            cognitive_status: normalizeCognitiveStatus(
+              form.cognitiveStatus
+            ),
+            mobility_status: normalizeMobilityStatus(
+              form.mobilityType
+            ),
+            address: form.address || null,
+            memo:
+              form.specialNote ||
+              form.guardianRequest ||
+              null,
+
+            // 기본정보와 설문 분리는 추후 진행하며,
+            // 현재는 기존 동작을 유지합니다.
+            profile: form,
+          }),
+        }
+      );
+
+      createdPatientId = patient.id;
+
+      const activeSurvey =
+        await apiClient<ActiveSurveyResponse>(
+          "/api/surveys/active"
+        );
+
+      await apiClient("/api/survey-responses", {
         method: "POST",
         body: JSON.stringify({
-          name: form.name.trim(),
-          birth_date: toIsoDate(form.birthDate),
-          gender: form.gender || null,
-          relation: form.relation || null,
-          phone: null,
-          diagnosis: form.diagnosis || null,
-          cognitive_status: normalizeCognitiveStatus(form.cognitiveStatus),
-          mobility_status: normalizeMobilityStatus(form.mobilityType),
-          address: form.address || null,
-          memo: form.specialNote || form.guardianRequest || null,
-          profile: form,
+          survey_id: activeSurvey.id,
+          patient_id: patient.id,
+          answers: buildSurveyAnswers(form),
         }),
       });
 
-      alert("환자 등록이 완료되었습니다.");
+      alert("환자 등록과 설문 저장이 완료되었습니다.");
       router.push("/guardian/patients");
     } catch (error) {
       console.error(error);
-      alert("환자 등록에 실패했습니다. 백엔드 서버와 로그인 상태를 확인해 주세요.");
+
+      /*
+      * 환자 생성 후 설문 저장에 실패한 경우,
+      * 설문 응답이 없는 환자가 남지 않도록 생성한 환자를 삭제합니다.
+      *
+      * 추후 백엔드 통합 API와 DB 트랜잭션으로 교체할 수 있습니다.
+      */
+      if (createdPatientId !== null) {
+        try {
+          await apiClient(
+            `/api/patients/${createdPatientId}`,
+            {
+              method: "DELETE",
+            }
+          );
+        } catch (rollbackError) {
+          console.error(
+            "환자 등록 롤백에 실패했습니다.",
+            rollbackError
+          );
+        }
+      }
+
+      alert(
+        "환자 등록 또는 설문 저장에 실패했습니다. 활성 설문과 입력값을 확인해 주세요."
+      );
     } finally {
       setIsSubmitting(false);
     }

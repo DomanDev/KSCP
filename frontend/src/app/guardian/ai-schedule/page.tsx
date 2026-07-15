@@ -167,7 +167,12 @@ export default function GuardianAiSchedulePage() {
   const [isRequesting, setIsRequesting] =
     useState(false);
 
+  const [isRefreshing, setIsRefreshing] =
+    useState(false);
     
+  const [requestMessage, setRequestMessage] =
+    useState("");
+
   type RequestFeedback = {
     type: "success" | "error";
     message: string;
@@ -370,6 +375,59 @@ export default function GuardianAiSchedulePage() {
     }
   }
 
+  async function handleRefreshStatus() {
+    if (isRefreshing) {
+      return;
+    }
+
+    try {
+      setIsRefreshing(true);
+      setRequestMessage("");
+
+      const [resultRows, aiRequestRows] =
+        await Promise.all([
+          apiClient<UserResultApiResponse[]>(
+            "/api/results/me"
+          ),
+          apiClient<AIRequestApiResponse[]>(
+            "/api/ai-requests/me"
+          ),
+        ]);
+
+      const mappedSchedules =
+        mapResultsToSchedules(resultRows);
+
+      setSchedules(mappedSchedules);
+      setAiRequests(aiRequestRows);
+
+      if (selectedPatientId) {
+        const newestSchedule = mappedSchedules
+          .filter(
+            (schedule) =>
+              schedule.patientId ===
+              selectedPatientId
+          )
+          .sort(compareSchedulesNewestFirst)[0];
+
+        setSelectedVersionId(
+          newestSchedule?.id ?? ""
+        );
+      }
+
+      setRequestMessage(
+        "최신 AI 요청 상태와 승인 결과를 불러왔습니다."
+      );
+    } catch (error) {
+      console.error(error);
+
+      setRequestMessage(
+        "최신 상태를 불러오지 못했습니다. 로그인 상태와 백엔드 서버를 확인해 주세요."
+      );
+    } finally {
+      setIsRefreshing(false);
+    }
+  }
+
   if (isLoading) {
     return <LoadingView />;
   }
@@ -444,6 +502,16 @@ export default function GuardianAiSchedulePage() {
                 selectedAiRequest,
                 isRequesting
               )}
+            </button>
+            <button
+              type="button"
+              onClick={handleRefreshStatus}
+              disabled={isRefreshing}
+              className="rounded-xl border border-[#ddcdbd] bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d] disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+            >
+              {isRefreshing
+                ? "상태 확인 중..."
+                : "상태 새로고침"}
             </button>
           </div>
         </div>

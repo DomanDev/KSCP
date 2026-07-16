@@ -15,6 +15,7 @@ from app.models.notification import (
     NotificationStatus,
     NotificationType,
 )
+from app.models.patient import Patient
 from app.models.report_revision import ReportRevision, ReportRevisionStatus
 from app.models.survey import Survey, SurveyResponse, SurveyResponseStatus
 from app.models.user import User, UserRole
@@ -47,7 +48,7 @@ def admin_notification_context():
     user = User(
         email=user_email,
         password_hash=AuthService.hash_password("test-password-123"),
-        role=UserRole.USER.value,
+        role=UserRole.GUARDIAN.value,
     )
     admin = User(
         email=admin_email,
@@ -65,9 +66,14 @@ def admin_notification_context():
         db.add_all([user, admin, survey])
         db.flush()
 
+        patient = Patient(guardian_id=user.id, name="Notification Test Patient", profile={})
+        db.add(patient)
+        db.flush()
+
         survey_response = SurveyResponse(
             user_id=user.id,
             survey_id=survey.id,
+            patient_id=patient.id,
             answers={"additional_notes": "sensitive free text"},
             status=SurveyResponseStatus.SUBMITTED.value,
             submitted_at=datetime.now(timezone.utc),
@@ -135,6 +141,7 @@ def admin_notification_context():
         db.query(SurveyResponse).filter(SurveyResponse.user_id == user.id).delete(
             synchronize_session=False
         )
+        db.query(Patient).filter(Patient.id == patient.id).delete()
         db.query(Survey).filter(Survey.id == survey.id).delete(
             synchronize_session=False
         )

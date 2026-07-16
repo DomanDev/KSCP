@@ -53,7 +53,12 @@ def ai_approval_context():
             relation="PARENT",
             profile={},
         )
-        db.add(patient)
+        patient_without_optional_fields = Patient(
+            guardian_id=user.id,
+            name="Second Demo Patient",
+            profile={},
+        )
+        db.add_all([patient, patient_without_optional_fields])
         db.flush()
 
         response_with_patient = SurveyResponse(
@@ -67,15 +72,15 @@ def ai_approval_context():
             status=SurveyResponseStatus.SUBMITTED.value,
             submitted_at=datetime.now(timezone.utc),
         )
-        response_without_patient = SurveyResponse(
+        response_for_second_patient = SurveyResponse(
             user_id=user.id,
             survey_id=survey.id,
-            patient_id=None,
-            answers={"memory_check": "Legacy response without patient link."},
+            patient_id=patient_without_optional_fields.id,
+            answers={"memory_check": "Second patient's sensitive answer."},
             status=SurveyResponseStatus.SUBMITTED.value,
             submitted_at=datetime.now(timezone.utc),
         )
-        db.add_all([response_with_patient, response_without_patient])
+        db.add_all([response_with_patient, response_for_second_patient])
         db.flush()
 
         report_with_patient = AIReport(
@@ -88,15 +93,15 @@ def ai_approval_context():
             generation_status=AIReportGenerationStatus.GENERATED.value,
             generated_at=datetime.now(timezone.utc),
         )
-        report_without_patient = AIReport(
-            survey_response_id=response_without_patient.id,
+        report_for_second_patient = AIReport(
+            survey_response_id=response_for_second_patient.id,
             user_id=user.id,
             provider="placeholder",
             model_name=None,
             prompt_version="care_report_v1",
             generation_status=AIReportGenerationStatus.PENDING.value,
         )
-        db.add_all([report_with_patient, report_without_patient])
+        db.add_all([report_with_patient, report_for_second_patient])
         db.flush()
 
         revision = ReportRevision(
@@ -113,20 +118,22 @@ def ai_approval_context():
         db.refresh(user)
         db.refresh(admin)
         db.refresh(patient)
+        db.refresh(patient_without_optional_fields)
         db.refresh(response_with_patient)
-        db.refresh(response_without_patient)
+        db.refresh(response_for_second_patient)
         db.refresh(report_with_patient)
-        db.refresh(report_without_patient)
+        db.refresh(report_for_second_patient)
         db.refresh(revision)
 
         yield {
             "user": user,
             "admin": admin,
             "patient": patient,
+            "patient_without_optional_fields": patient_without_optional_fields,
             "response_with_patient": response_with_patient,
-            "response_without_patient": response_without_patient,
+            "response_for_second_patient": response_for_second_patient,
             "report_with_patient": report_with_patient,
-            "report_without_patient": report_without_patient,
+            "report_for_second_patient": report_for_second_patient,
             "revision": revision,
             "user_headers": {"Authorization": f"Bearer {create_access_token(user.id)}"},
             "admin_headers": {"Authorization": f"Bearer {create_access_token(admin.id)}"},
@@ -193,20 +200,26 @@ def test_admin_can_list_ai_approval_items_with_patient_summary(ai_approval_conte
     assert "Revised result" not in str(item)
 
 
-def test_ai_approval_list_handles_null_patient_id(ai_approval_context) -> None:
+def test_ai_approval_list_handles_null_optional_patient_fields(ai_approval_context) -> None:
     response = client.get(
         "/api/admin/ai-approvals",
         headers=ai_approval_context["admin_headers"],
-        params={"survey_response_id": str(ai_approval_context["response_without_patient"].id)},
+        params={
+            "survey_response_id": str(
+                ai_approval_context["response_for_second_patient"].id
+            )
+        },
     )
 
     assert response.status_code == 200
     items = response.json()
     assert len(items) == 1
     item = items[0]
-    assert item["id"] == str(ai_approval_context["report_without_patient"].id)
-    assert item["patient_id"] is None
-    assert item["patient_name"] is None
+    assert item["id"] == str(ai_approval_context["report_for_second_patient"].id)
+    assert item["patient_id"] == str(
+        ai_approval_context["patient_without_optional_fields"].id
+    )
+    assert item["patient_name"] == "Second Demo Patient"
     assert item["patient_gender"] is None
     assert item["patient_birth_date"] is None
     assert item["patient_age"] is None

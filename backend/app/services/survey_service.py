@@ -71,18 +71,36 @@ class SurveyService:
         return errors
 
     @staticmethod
-    def create_response(
+    def create_or_update_response(
         db: Session,
         current_user: User,
         response_in: SurveyResponseCreate,
     ) -> SurveyResponse:
+        response = (
+            db.query(SurveyResponse)
+            .filter(
+                SurveyResponse.survey_id == response_in.survey_id,
+                SurveyResponse.patient_id == response_in.patient_id,
+            )
+            .with_for_update()
+            .first()
+        )
+
+        submitted_at = datetime.now(timezone.utc)
+        if response is not None:
+            response.user_id = current_user.id
+            response.answers = response_in.answers
+            response.status = SurveyResponseStatus.SUBMITTED.value
+            response.submitted_at = submitted_at
+            return response
+
         response = SurveyResponse(
             user_id=current_user.id,
             survey_id=response_in.survey_id,
             patient_id=response_in.patient_id,
             answers=response_in.answers,
             status=SurveyResponseStatus.SUBMITTED.value,
-            submitted_at=datetime.now(timezone.utc),
+            submitted_at=submitted_at,
         )
         db.add(response)
         return response

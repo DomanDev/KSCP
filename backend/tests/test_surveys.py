@@ -21,14 +21,20 @@ def survey_response_context():
     title = f"Test Survey {uuid.uuid4()}"
     user_a_email = f"survey-a-{uuid.uuid4()}@example.com"
     user_b_email = f"survey-b-{uuid.uuid4()}@example.com"
+    normal_user_email = f"survey-user-{uuid.uuid4()}@example.com"
 
     user_a = User(
         email=user_a_email,
         password_hash=AuthService.hash_password("test-password-123"),
-        role=UserRole.USER.value,
+        role=UserRole.GUARDIAN.value,
     )
     user_b = User(
         email=user_b_email,
+        password_hash=AuthService.hash_password("test-password-123"),
+        role=UserRole.GUARDIAN.value,
+    )
+    normal_user = User(
+        email=normal_user_email,
         password_hash=AuthService.hash_password("test-password-123"),
         role=UserRole.USER.value,
     )
@@ -40,7 +46,7 @@ def survey_response_context():
     )
 
     try:
-        db.add_all([user_a, user_b, survey])
+        db.add_all([user_a, user_b, normal_user, survey])
         db.flush()
         patient_a = Patient(
             guardian_id=user_a.id,
@@ -143,6 +149,9 @@ def survey_response_context():
             "patient_b_id": str(patient_b.id),
             "user_a_headers": {"Authorization": f"Bearer {create_access_token(user_a.id)}"},
             "user_b_headers": {"Authorization": f"Bearer {create_access_token(user_b.id)}"},
+            "normal_user_headers": {
+                "Authorization": f"Bearer {create_access_token(normal_user.id)}"
+            },
         }
     finally:
         db.rollback()
@@ -156,7 +165,9 @@ def survey_response_context():
         )
         db.query(SurveyQuestion).filter(SurveyQuestion.survey_id == survey.id).delete()
         db.query(Survey).filter(Survey.id == survey.id).delete()
-        db.query(User).filter(User.email.in_([user_a_email, user_b_email])).delete(
+        db.query(User).filter(
+            User.email.in_([user_a_email, user_b_email, normal_user_email])
+        ).delete(
             synchronize_session=False
         )
         db.commit()
@@ -181,6 +192,7 @@ def test_user_can_submit_and_read_own_survey_response(survey_response_context) -
         headers=survey_response_context["user_a_headers"],
         json={
             "survey_id": survey_response_context["survey_id"],
+            "patient_id": survey_response_context["patient_a_id"],
             "answers": valid_answers(),
         },
     )
@@ -188,7 +200,7 @@ def test_user_can_submit_and_read_own_survey_response(survey_response_context) -
     assert submit_response.status_code == 201
     submitted = submit_response.json()
     assert submitted["status"] == "SUBMITTED"
-    assert submitted["patient_id"] is None
+    assert submitted["patient_id"] == survey_response_context["patient_a_id"]
     assert submitted["answers"] == valid_answers()
     assert "ai_report" not in submitted
     assert "care_plan" not in submitted
@@ -203,7 +215,7 @@ def test_user_can_submit_and_read_own_survey_response(survey_response_context) -
     assert len(listed) == 1
     assert listed[0]["id"] == submitted["id"]
     assert listed[0]["status"] == "SUBMITTED"
-    assert listed[0]["patient_id"] is None
+    assert listed[0]["patient_id"] == survey_response_context["patient_a_id"]
     assert "answers" not in listed[0]
     assert "ai_report" not in listed[0]
     assert "care_plan" not in listed[0]
@@ -216,7 +228,7 @@ def test_user_can_submit_and_read_own_survey_response(survey_response_context) -
     assert single_response.status_code == 200
     single = single_response.json()
     assert single["id"] == submitted["id"]
-    assert single["patient_id"] is None
+    assert single["patient_id"] == survey_response_context["patient_a_id"]
     assert single["answers"] == valid_answers()
     assert "ai_report" not in single
     assert "care_plan" not in single
@@ -274,6 +286,63 @@ def test_user_can_submit_survey_response_for_owned_patient(survey_response_conte
         db.close()
 
 
+def test_resubmission_updates_existing_patient_response(survey_response_context) -> None:
+    first_response = client.post(
+        "/api/survey-responses",
+        headers=survey_response_context["user_a_headers"],
+        json={
+            "survey_id": survey_response_context["survey_id"],
+            "patient_id": survey_response_context["patient_a_id"],
+            "answers": valid_answers(),
+        },
+    )
+    updated_answers = {**valid_answers(), "score": 8, "optional_notes": "Updated."}
+    second_response = client.post(
+        "/api/survey-responses",
+        headers=survey_response_context["user_a_headers"],
+        json={
+            "survey_id": survey_response_context["survey_id"],
+            "patient_id": survey_response_context["patient_a_id"],
+            "answers": updated_answers,
+        },
+    )
+
+    assert first_response.status_code == 201
+    assert second_response.status_code == 201
+    assert second_response.json()["id"] == first_response.json()["id"]
+    assert second_response.json()["answers"] == updated_answers
+
+    db = SessionLocal()
+    try:
+        responses = (
+            db.query(SurveyResponse)
+            .filter(
+                SurveyResponse.survey_id
+                == uuid.UUID(survey_response_context["survey_id"]),
+                SurveyResponse.patient_id
+                == uuid.UUID(survey_response_context["patient_a_id"]),
+            )
+            .all()
+        )
+        assert len(responses) == 1
+        assert responses[0].answers == updated_answers
+    finally:
+        db.close()
+
+
+def test_patient_id_is_required(survey_response_context) -> None:
+    response = client.post(
+        "/api/survey-responses",
+        headers=survey_response_context["user_a_headers"],
+        json={
+            "survey_id": survey_response_context["survey_id"],
+            "answers": valid_answers(),
+        },
+    )
+
+    assert response.status_code == 422
+
+
 def test_user_cannot_submit_survey_response_for_another_users_patient(
     survey_response_context,
 ) -> None:
@@ -312,6 +381,7 @@ def test_user_cannot_access_another_users_survey_response(survey_response_contex
         headers=survey_response_context["user_a_headers"],
         json={
             "survey_id": survey_response_context["survey_id"],
+            "patient_id": survey_response_context["patient_a_id"],
             "answers": valid_answers(),
         },
     )
@@ -335,6 +405,21 @@ def test_unauthenticated_user_is_rejected(survey_response_context) -> None:
     )
 
     assert response.status_code == 401
+
+
+def test_normal_user_cannot_submit_survey_response(survey_response_context) -> None:
+    response = client.post(
+        "/api/survey-responses",
+        headers=survey_response_context["normal_user_headers"],
+        json={
+            "survey_id": survey_response_context["survey_id"],
+            "patient_id": survey_response_context["patient_a_id"],
+            "answers": valid_answers(),
+        },
+    )
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Guardian privileges are required."
 
 
 @pytest.mark.parametrize(
@@ -376,6 +461,7 @@ def test_invalid_answers_return_400(
         headers=survey_response_context["user_a_headers"],
         json={
             "survey_id": survey_response_context["survey_id"],
+            "patient_id": survey_response_context["patient_a_id"],
             "answers": answers,
         },
     )

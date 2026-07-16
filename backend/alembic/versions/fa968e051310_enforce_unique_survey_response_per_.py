@@ -34,7 +34,35 @@ def find_patient_foreign_key_name() -> str | None:
     return None
 
 
+def ensure_upgrade_preconditions() -> None:
+    connection = op.get_bind()
+    null_patient_count = connection.execute(
+        sa.text(
+            "SELECT count(*) FROM survey_responses "
+            "WHERE patient_id IS NULL"
+        )
+    ).scalar_one()
+    duplicate_pair_count = connection.execute(
+        sa.text(
+            "SELECT count(*) FROM ("
+            "SELECT survey_id, patient_id FROM survey_responses "
+            "WHERE patient_id IS NOT NULL "
+            "GROUP BY survey_id, patient_id HAVING count(*) > 1"
+            ") AS duplicate_pairs"
+        )
+    ).scalar_one()
+
+    if null_patient_count or duplicate_pair_count:
+        raise RuntimeError(
+            "Cannot enforce patient-owned survey responses: "
+            f"{null_patient_count} response(s) have no patient and "
+            f"{duplicate_pair_count} survey/patient pair(s) are duplicated. "
+            "Resolve these records before running the migration."
+        )
+
+
 def upgrade() -> None:
+    ensure_upgrade_preconditions()
     patient_fk_name = find_patient_foreign_key_name()
 
     if patient_fk_name is not None:

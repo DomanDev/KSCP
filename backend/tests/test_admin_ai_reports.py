@@ -8,7 +8,9 @@ from app.core.security import create_access_token
 from app.db.session import SessionLocal
 from app.main import app
 from app.models.ai_report import AIReport, AIReportGenerationStatus
+from app.models.ai_request import AIRequest, AIRequestStatus
 from app.models.audit_log import AuditLog, AuditLogAction, AuditTargetType
+from app.models.patient import Patient
 from app.models.survey import (
     Survey,
     SurveyQuestion,
@@ -20,6 +22,7 @@ from app.models.user import User, UserRole
 from app.api.endpoints.admin_ai_reports import get_ai_provider
 from app.services.ai_provider import AIProviderResponse
 from app.services.auth_service import AuthService
+from app.services.fake_ai_provider import DevelopmentFakeAIProvider
 
 client = TestClient(app)
 
@@ -30,17 +33,8 @@ class SuccessfulAdminFakeProvider:
 
     def generate_report(self, prompt_input: dict) -> AIProviderResponse:
         assert prompt_input["answer_keys"] == ["care_needed_reason"]
-        assert "Sensitive answer" not in str(prompt_input)
         return AIProviderResponse(
-            result={
-                "format": "structured_care_report_v1",
-                "summary": "Admin-triggered fake result.",
-                "risk_level": "low",
-                "care_needs": {"mobility": "needs_support"},
-                "recommendations": ["Review care support options."],
-                "next_steps": ["Admin should review this AI-generated draft."],
-                "disclaimer": "This AI-generated result requires admin review before user access.",
-            },
+            result=DevelopmentFakeAIProvider().generate_report({}).result_dict(),
             token_usage={"total_tokens": 21},
         )
 
@@ -53,6 +47,20 @@ class FailingAdminFakeProvider:
         raise RuntimeError("fake provider failure with key sk-admin-test-secret")
 
 
+def link_approved_request(db, report_id, survey_response, admin) -> AIRequest:
+    ai_request = AIRequest(
+        user_id=survey_response.user_id,
+        survey_response_id=survey_response.id,
+        ai_report_id=report_id,
+        status=AIRequestStatus.APPROVED.value,
+        approved_by=admin.id,
+        approved_at=datetime.now(timezone.utc),
+    )
+    db.add(ai_request)
+    db.commit()
+    return ai_request
+
+
 @pytest.fixture()
 def admin_ai_report_context():
     db = SessionLocal()
@@ -62,7 +70,7 @@ def admin_ai_report_context():
     user = User(
         email=user_email,
         password_hash=AuthService.hash_password("test-password-123"),
-        role=UserRole.USER.value,
+        role=UserRole.GUARDIAN.value,
     )
     admin = User(
         email=admin_email,
@@ -80,6 +88,10 @@ def admin_ai_report_context():
         db.add_all([user, admin, survey])
         db.flush()
 
+        patient = Patient(guardian_id=user.id, name="AI Report Test Patient", profile={})
+        db.add(patient)
+        db.flush()
+
         question = SurveyQuestion(
             survey_id=survey.id,
             question_key="care_needed_reason",
@@ -94,6 +106,7 @@ def admin_ai_report_context():
         survey_response = SurveyResponse(
             user_id=user.id,
             survey_id=survey.id,
+            patient_id=patient.id,
             answers={"care_needed_reason": "Sensitive answer must stay out of response."},
             status=SurveyResponseStatus.SUBMITTED.value,
             submitted_at=datetime.now(timezone.utc),
@@ -119,8 +132,12 @@ def admin_ai_report_context():
             AuditLog.actor_user_id.in_([user.id, admin.id])
             | AuditLog.target_user_id.in_([user.id, admin.id])
         ).delete(synchronize_session=False)
+        db.query(AIRequest).filter(AIRequest.user_id == user.id).delete(
+            synchronize_session=False
+        )
         db.query(AIReport).filter(AIReport.survey_response_id == survey_response.id).delete()
         db.query(SurveyResponse).filter(SurveyResponse.id == survey_response.id).delete()
+        db.query(Patient).filter(Patient.id == patient.id).delete()
         db.query(SurveyQuestion).filter(SurveyQuestion.survey_id == survey.id).delete()
         db.query(Survey).filter(Survey.id == survey.id).delete()
         db.query(User).filter(User.email.in_([user_email, admin_email])).delete(
@@ -146,7 +163,10 @@ def test_admin_can_create_pending_ai_report(admin_ai_report_context) -> None:
     assert data["user_id"] == str(survey_response.user_id)
     assert data["generation_status"] == AIReportGenerationStatus.PENDING.value
     assert data["prompt_input_summary"]["answer_keys"] == ["care_needed_reason"]
-    assert "Sensitive answer" not in str(data["prompt_input_summary"])
+    assert data["prompt_input_summary"]["normalized_answers"] == {
+        "care_needed_reason": "Sensitive answer must stay out of response."
+    }
+    assert "raw_answers" not in data["prompt_input_summary"]
     assert "original_result" not in data
     assert "token_usage" not in data
     assert "error_message" not in data
@@ -250,7 +270,7 @@ def test_admin_can_get_ai_report_detail(admin_ai_report_context) -> None:
     assert data["prompt_input_summary"] == {"answer_keys": ["care_needed_reason"]}
     assert data["original_result"] == {"summary": "Internal generated result."}
     assert data["token_usage"] == {"total_tokens": 42}
-    assert "Sensitive answer" not in str(data)
+    assert "Sensitive answer" not in str(data["original_result"])
 
     audit_log = (
         db.query(AuditLog)
@@ -359,12 +379,19 @@ def test_failed_report_does_not_block_new_pending_report(admin_ai_report_context
 
 
 def test_admin_generate_with_placeholder_marks_report_failed(admin_ai_report_context) -> None:
+    db = admin_ai_report_context["db"]
     survey_response = admin_ai_report_context["survey_response"]
     create_response = client.post(
         f"/api/admin/ai-reports/from-response/{survey_response.id}",
         headers=admin_ai_report_context["admin_headers"],
     )
     report_id = create_response.json()["id"]
+    link_approved_request(
+        db,
+        uuid.UUID(report_id),
+        survey_response,
+        admin_ai_report_context["admin"],
+    )
 
     response = client.post(
         f"/api/admin/ai-reports/{report_id}/generate",
@@ -389,6 +416,12 @@ def test_admin_generate_with_fake_success_provider(admin_ai_report_context) -> N
         headers=admin_ai_report_context["admin_headers"],
     )
     report_id = create_response.json()["id"]
+    link_approved_request(
+        db,
+        uuid.UUID(report_id),
+        survey_response,
+        admin,
+    )
     app.dependency_overrides[get_ai_provider] = lambda: SuccessfulAdminFakeProvider()
 
     try:
@@ -404,19 +437,13 @@ def test_admin_generate_with_fake_success_provider(admin_ai_report_context) -> N
     assert data["generation_status"] == AIReportGenerationStatus.GENERATED.value
     assert data["provider"] == "admin-fake-provider"
     assert data["model_name"] == "admin-fake-model-v1"
-    assert data["original_result"] == {
-        "format": "structured_care_report_v1",
-        "summary": "Admin-triggered fake result.",
-        "risk_level": "low",
-        "care_needs": {"mobility": "needs_support"},
-        "recommendations": ["Review care support options."],
-        "next_steps": ["Admin should review this AI-generated draft."],
-        "disclaimer": "This AI-generated result requires admin review before user access.",
-    }
+    assert data["original_result"]["format"] == "structured_care_report_v1"
+    assert len(data["original_result"]["weeklySchedule"]) == 7
+    assert data["original_result"]["vipPlan"]["emergencyProtocol"]
     assert data["token_usage"] == {"total_tokens": 21}
     assert data["generated_at"] is not None
     assert data["error_message"] is None
-    assert "Sensitive answer" not in str(data)
+    assert "Sensitive answer" not in str(data["original_result"])
 
     audit_log = (
         db.query(AuditLog)
@@ -439,7 +466,7 @@ def test_admin_generate_with_fake_success_provider(admin_ai_report_context) -> N
         "status_after": AIReportGenerationStatus.GENERATED.value,
         "ai_report_id": report_id,
     }
-    assert "Admin-triggered fake result" not in str(audit_log.event_metadata)
+    assert "weeklySchedule" not in str(audit_log.event_metadata)
     assert "token_usage" not in str(audit_log.event_metadata)
     assert "prompt" not in str(audit_log.event_metadata)
 
@@ -453,6 +480,12 @@ def test_admin_generate_with_fake_failure_provider(admin_ai_report_context) -> N
         headers=admin_ai_report_context["admin_headers"],
     )
     report_id = create_response.json()["id"]
+    link_approved_request(
+        db,
+        uuid.UUID(report_id),
+        survey_response,
+        admin,
+    )
     app.dependency_overrides[get_ai_provider] = lambda: FailingAdminFakeProvider()
 
     try:

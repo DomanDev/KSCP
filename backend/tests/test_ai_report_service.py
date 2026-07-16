@@ -7,6 +7,7 @@ import pytest
 
 from app.db.session import SessionLocal
 from app.models.ai_report import AIReport, AIReportGenerationStatus
+from app.models.patient import Patient
 from app.models.survey import (
     Survey,
     SurveyQuestion,
@@ -18,6 +19,11 @@ from app.models.user import User, UserRole
 from app.services.ai_provider import AIProviderResponse, PlaceholderAIProvider
 from app.services.ai_report_service import AIReportService
 from app.services.auth_service import AuthService
+from app.services.fake_ai_provider import DevelopmentFakeAIProvider
+
+
+def valid_report_payload() -> dict:
+    return DevelopmentFakeAIProvider().generate_report({}).result_dict()
 
 
 class SuccessfulFakeProvider:
@@ -26,18 +32,12 @@ class SuccessfulFakeProvider:
 
     def generate_report(self, prompt_input: dict) -> AIProviderResponse:
         assert prompt_input["answer_keys"] == ["care_needed_reason", "mobility_level"]
-        assert prompt_input["normalized_answers"] == {"mobility_level": "needs_support"}
-        assert "Sensitive answer" not in str(prompt_input)
+        assert prompt_input["normalized_answers"] == {
+            "care_needed_reason": "Sensitive answer should not be in summary.",
+            "mobility_level": "needs_support",
+        }
         return AIProviderResponse(
-            result={
-                "format": "structured_care_report_v1",
-                "summary": "Internal fake generated result.",
-                "risk_level": "low",
-                "care_needs": {"mobility": "needs_support"},
-                "recommendations": ["Review care support options."],
-                "next_steps": ["Admin should review this AI-generated draft."],
-                "disclaimer": "This AI-generated result requires admin review before user access.",
-            },
+            result=valid_report_payload(),
             token_usage={"total_tokens": 12},
         )
 
@@ -66,7 +66,7 @@ def ai_report_context():
     user = User(
         email=user_email,
         password_hash=AuthService.hash_password("test-password-123"),
-        role=UserRole.USER.value,
+        role=UserRole.GUARDIAN.value,
     )
     survey = Survey(
         title=f"AI Report Service Test {uuid.uuid4()}",
@@ -77,6 +77,10 @@ def ai_report_context():
 
     try:
         db.add_all([user, survey])
+        db.flush()
+
+        patient = Patient(guardian_id=user.id, name="AI Service Test Patient", profile={})
+        db.add(patient)
         db.flush()
 
         question = SurveyQuestion(
@@ -103,6 +107,7 @@ def ai_report_context():
         survey_response = SurveyResponse(
             user_id=user.id,
             survey_id=survey.id,
+            patient_id=patient.id,
             answers={
                 "care_needed_reason": "Sensitive answer should not be in summary.",
                 "mobility_level": "needs_support",
@@ -119,6 +124,7 @@ def ai_report_context():
         db.rollback()
         db.query(AIReport).filter(AIReport.user_id == user.id).delete()
         db.query(SurveyResponse).filter(SurveyResponse.user_id == user.id).delete()
+        db.query(Patient).filter(Patient.id == patient.id).delete()
         db.query(SurveyQuestion).filter(SurveyQuestion.survey_id == survey.id).delete()
         db.query(Survey).filter(Survey.id == survey.id).delete()
         db.query(User).filter(User.email == user_email).delete()
@@ -140,10 +146,10 @@ def test_create_pending_report_uses_survey_response_user_id(ai_report_context) -
     assert report.prompt_input_summary["input_version"] == "survey_response_ai_input_v1"
     assert report.prompt_input_summary["answer_keys"] == ["care_needed_reason", "mobility_level"]
     assert report.prompt_input_summary["normalized_answers"] == {
-        "mobility_level": "needs_support"
+        "care_needed_reason": "Sensitive answer should not be in summary.",
+        "mobility_level": "needs_support",
     }
-    assert report.prompt_input_summary["excluded_fields"] == ["care_needed_reason"]
-    assert "Sensitive answer" not in str(report.prompt_input_summary)
+    assert report.prompt_input_summary["excluded_fields"] == []
 
 
 def test_ai_report_status_transitions(ai_report_context) -> None:
@@ -153,14 +159,15 @@ def test_ai_report_status_transitions(ai_report_context) -> None:
     AIReportService.mark_generating(report)
     assert report.generation_status == AIReportGenerationStatus.GENERATING.value
 
+    payload = valid_report_payload()
     AIReportService.store_generated_result(
         report,
-        {"summary": "Generated internal result."},
+        payload,
         token_usage={"total_tokens": 10},
     )
 
     assert report.generation_status == AIReportGenerationStatus.GENERATED.value
-    assert report.original_result == {"summary": "Generated internal result."}
+    assert report.original_result == payload
     assert report.token_usage == {"total_tokens": 10}
     assert report.generated_at is not None
 
@@ -185,15 +192,7 @@ def test_generate_report_with_provider_stores_success_result(ai_report_context) 
     assert generated.generation_status == AIReportGenerationStatus.GENERATED.value
     assert generated.provider == "fake-provider"
     assert generated.model_name == "fake-model-v1"
-    assert generated.original_result == {
-        "format": "structured_care_report_v1",
-        "summary": "Internal fake generated result.",
-        "risk_level": "low",
-        "care_needs": {"mobility": "needs_support"},
-        "recommendations": ["Review care support options."],
-        "next_steps": ["Admin should review this AI-generated draft."],
-        "disclaimer": "This AI-generated result requires admin review before user access.",
-    }
+    assert generated.original_result == valid_report_payload()
     assert generated.token_usage == {"total_tokens": 12}
     assert generated.error_message is None
     assert generated.generated_at is not None

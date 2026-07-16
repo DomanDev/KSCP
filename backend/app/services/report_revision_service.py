@@ -164,13 +164,9 @@ class ReportRevisionService:
         if revision.review_status == ReportRevisionStatus.REJECTED.value:
             raise ValueError("REJECTED report revisions cannot be approved.")
 
-        # DRAFT / UNDER_REVIEW / REVISED 모두 승인 가능
-        if revision.review_status not in {
-            ReportRevisionStatus.DRAFT.value,
-            ReportRevisionStatus.UNDER_REVIEW.value,
-            ReportRevisionStatus.REVISED.value,
-        }:
-            raise ValueError("Invalid report revision status.")
+        # 최종 승인 전 관리자가 검토 완료 상태를 명시하도록 REVISED만 허용한다.
+        if revision.review_status != ReportRevisionStatus.REVISED.value:
+            raise ValueError("Only REVISED report revisions can be approved.")
 
         if not isinstance(revision.revised_result, dict):
             raise ValueError("revised_result must be a JSON object before approval.")

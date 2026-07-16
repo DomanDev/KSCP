@@ -59,7 +59,7 @@ class AuditLog(Base):
             "'ADMIN_UPDATED_REPORT_REVISION', 'ADMIN_APPROVED_REPORT_REVISION', "
             "'USER_VIEWED_FINAL_RESULT', 'USER_LOGIN_FAILED', 'AI_GENERATION_FAILED', "
             "'ADMIN_VIEWED_SURVEY_RESPONSE', 'ADMIN_VIEWED_AUDIT_LOG', "
-            "'USER_ACCOUNT_DISABLED''USER_ACCOUNT_DISABLED','USER_REQUESTED_AI_REPORT'"
+            "'USER_ACCOUNT_DISABLED', 'USER_REQUESTED_AI_REPORT'"
             ")",
             name="ck_audit_logs_action_valid",
         ),

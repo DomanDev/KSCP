@@ -2,13 +2,15 @@ import uuid
 
 from fastapi.testclient import TestClient
 
-from app.api.endpoints.admin_ai_reports import get_ai_provider
+from app.api.endpoints.admin_ai_approvals import get_ai_provider
 from app.core.security import create_access_token
 from app.db.session import SessionLocal
 from app.main import app
 from app.models.ai_report import AIReportGenerationStatus, AIReport
+from app.models.ai_request import AIRequest, AIRequestStatus
 from app.models.audit_log import AuditLog, AuditLogAction
 from app.models.notification import Notification, NotificationStatus
+from app.models.patient import Patient
 from app.models.report_revision import ReportRevision, ReportRevisionStatus
 from app.models.survey import (
     Survey,
@@ -17,30 +19,10 @@ from app.models.survey import (
     SurveyResponse,
 )
 from app.models.user import User, UserRole
-from app.services.ai_provider import AIProviderResponse
 from app.services.auth_service import AuthService
+from app.services.fake_ai_provider import DevelopmentFakeAIProvider
 
 client = TestClient(app)
-
-
-class MVPFakeAIProvider:
-    provider_name = "mvp-fake-provider"
-    model_name = "mvp-fake-model"
-
-    def generate_report(self, prompt_input: dict) -> AIProviderResponse:
-        assert "Sensitive free text" not in str(prompt_input)
-        return AIProviderResponse(
-            result={
-                "format": "structured_care_report_v1",
-                "summary": "Internal generated summary.",
-                "risk_level": "low",
-                "care_needs": {"mobility": "support"},
-                "recommendations": ["Admin should verify care needs."],
-                "next_steps": ["Review and approve the final result."],
-                "disclaimer": "This AI-generated result requires admin review before user access.",
-            },
-            token_usage={"prompt_tokens": 10, "completion_tokens": 12, "total_tokens": 22},
-        )
 
 
 def _auth_headers(token: str) -> dict[str, str]:
@@ -60,7 +42,7 @@ def test_backend_mvp_happy_path_approval_gate_notification_and_audit() -> None:
         user = User(
             email=user_email,
             password_hash=AuthService.hash_password(password),
-            role=UserRole.USER.value,
+            role=UserRole.GUARDIAN.value,
         )
         admin = User(
             email=admin_email,
@@ -113,6 +95,14 @@ def test_backend_mvp_happy_path_approval_gate_notification_and_audit() -> None:
         assert me_response.status_code == 200
         assert me_response.json()["email"] == user_email
 
+        patient_response = client.post(
+            "/api/patients/",
+            headers=user_headers,
+            json={"name": "MVP Test Patient", "profile": {}},
+        )
+        assert patient_response.status_code == 201
+        patient_id = patient_response.json()["id"]
+
         active_survey_response = client.get("/api/surveys/active", headers=user_headers)
         assert active_survey_response.status_code == 200
         active_survey = active_survey_response.json()
@@ -125,7 +115,11 @@ def test_backend_mvp_happy_path_approval_gate_notification_and_audit() -> None:
         submit_response = client.post(
             "/api/survey-responses",
             headers=user_headers,
-            json={"survey_id": active_survey["id"], "answers": answers},
+            json={
+                "survey_id": active_survey["id"],
+                "patient_id": patient_id,
+                "answers": answers,
+            },
         )
         assert submit_response.status_code == 201
         survey_response_id = submit_response.json()["id"]
@@ -133,25 +127,28 @@ def test_backend_mvp_happy_path_approval_gate_notification_and_audit() -> None:
         user_admin_response = client.get("/api/admin/ai-reports", headers=user_headers)
         assert user_admin_response.status_code == 403
 
-        create_report_response = client.post(
-            f"/api/admin/ai-reports/from-response/{survey_response_id}",
-            headers=admin_headers,
+        create_request_response = client.post(
+            f"/api/ai-requests/from-response/{survey_response_id}",
+            headers=user_headers,
         )
-        assert create_report_response.status_code == 201
-        ai_report_id = create_report_response.json()["id"]
+        assert create_request_response.status_code == 201
+        ai_request_id = create_request_response.json()["id"]
+        ai_report_id = create_request_response.json()["ai_report_id"]
 
-        app.dependency_overrides[get_ai_provider] = lambda: MVPFakeAIProvider()
+        app.dependency_overrides[get_ai_provider] = lambda: DevelopmentFakeAIProvider()
         try:
             generate_response = client.post(
-                f"/api/admin/ai-reports/{ai_report_id}/generate",
+                f"/api/admin/ai-approvals/{ai_request_id}/approve-and-generate",
                 headers=admin_headers,
             )
         finally:
             app.dependency_overrides.pop(get_ai_provider, None)
         assert generate_response.status_code == 200
-        generated_report = generate_response.json()
+        generated_report = generate_response.json()["ai_report"]
         assert generated_report["generation_status"] == AIReportGenerationStatus.GENERATED.value
-        assert generated_report["original_result"]["summary"] == "Internal generated summary."
+        assert generated_report["original_result"]["format"] == "structured_care_report_v1"
+        assert len(generated_report["original_result"]["weeklySchedule"]) == 7
+        assert generate_response.json()["ai_request"]["status"] == AIRequestStatus.APPROVED.value
 
         final_result = {
             "summary": "Approved final summary.",
@@ -191,6 +188,9 @@ def test_backend_mvp_happy_path_approval_gate_notification_and_audit() -> None:
         )
         assert approve_response.status_code == 200
         assert approve_response.json()["review_status"] == ReportRevisionStatus.APPROVED.value
+        db.expire_all()
+        completed_request = db.query(AIRequest).filter(AIRequest.id == ai_request_id).one()
+        assert completed_request.status == AIRequestStatus.COMPLETED.value
 
         unapproved_result_response = client.get(
             f"/api/results/{unapproved_revision_id}",
@@ -282,10 +282,16 @@ def test_backend_mvp_happy_path_approval_gate_notification_and_audit() -> None:
             db.query(ReportRevision).filter(ReportRevision.user_id == user.id).delete(
                 synchronize_session=False
             )
+            db.query(AIRequest).filter(AIRequest.user_id == user.id).delete(
+                synchronize_session=False
+            )
             db.query(AIReport).filter(AIReport.user_id == user.id).delete(
                 synchronize_session=False
             )
             db.query(SurveyResponse).filter(SurveyResponse.user_id == user.id).delete(
+                synchronize_session=False
+            )
+            db.query(Patient).filter(Patient.guardian_id == user.id).delete(
                 synchronize_session=False
             )
         if survey is not None:

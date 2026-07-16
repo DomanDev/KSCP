@@ -9,6 +9,7 @@ from app.db.session import SessionLocal
 from app.main import app
 from app.models.ai_report import AIReport, AIReportGenerationStatus
 from app.models.audit_log import AuditLog, AuditLogAction, AuditTargetType
+from app.models.patient import Patient
 from app.models.report_revision import ReportRevision, ReportRevisionStatus
 from app.models.survey import Survey, SurveyResponse, SurveyResponseStatus
 from app.models.user import User, UserRole
@@ -26,12 +27,12 @@ def user_result_context():
     user_a = User(
         email=user_a_email,
         password_hash=AuthService.hash_password("test-password-123"),
-        role=UserRole.USER.value,
+        role=UserRole.GUARDIAN.value,
     )
     user_b = User(
         email=user_b_email,
         password_hash=AuthService.hash_password("test-password-123"),
-        role=UserRole.USER.value,
+        role=UserRole.GUARDIAN.value,
     )
     survey = Survey(
         title=f"Result Test Survey {uuid.uuid4()}",
@@ -44,9 +45,15 @@ def user_result_context():
         db.add_all([user_a, user_b, survey])
         db.flush()
 
+        patient_a = Patient(guardian_id=user_a.id, name="Result Patient A", profile={})
+        patient_b = Patient(guardian_id=user_b.id, name="Result Patient B", profile={})
+        db.add_all([patient_a, patient_b])
+        db.flush()
+
         response_a = SurveyResponse(
             user_id=user_a.id,
             survey_id=survey.id,
+            patient_id=patient_a.id,
             answers={"mobility_level": "needs_support"},
             status=SurveyResponseStatus.SUBMITTED.value,
             submitted_at=datetime.now(timezone.utc),
@@ -54,6 +61,7 @@ def user_result_context():
         response_b = SurveyResponse(
             user_id=user_b.id,
             survey_id=survey.id,
+            patient_id=patient_b.id,
             answers={"mobility_level": "independent"},
             status=SurveyResponseStatus.SUBMITTED.value,
             submitted_at=datetime.now(timezone.utc),
@@ -172,6 +180,9 @@ def user_result_context():
         db.query(SurveyResponse).filter(
             SurveyResponse.id.in_([response_a.id, response_b.id])
         ).delete(synchronize_session=False)
+        db.query(Patient).filter(Patient.id.in_([patient_a.id, patient_b.id])).delete(
+            synchronize_session=False
+        )
         db.query(Survey).filter(Survey.id == survey.id).delete()
         db.query(User).filter(User.email.in_([user_a_email, user_b_email])).delete(
             synchronize_session=False

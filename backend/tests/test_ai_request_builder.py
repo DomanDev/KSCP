@@ -30,11 +30,10 @@ def test_request_builder_creates_provider_neutral_request() -> None:
     assert request["task"] == "generate_structured_care_report"
     assert request["prompt_version"] == "care_report_v1"
     assert request["output_contract"]["format"] == AI_REPORT_OUTPUT_FORMAT
-    assert request["output_contract"]["risk_level_values"] == [
-        "low",
-        "medium",
-        "high",
-        "unknown",
+    assert request["output_contract"]["required_fields"] == [
+        "format",
+        "weeklySchedule",
+        "vipPlan",
     ]
     assert request["safety_policy"]["requires_admin_review"] is True
 
@@ -66,11 +65,7 @@ def test_output_contract_requires_structured_report_fields() -> None:
 
     assert contract["required_fields"] == [
         "format",
-        "summary",
-        "risk_level",
-        "care_needs",
-        "recommendations",
-        "next_steps",
-        "disclaimer",
+        "weeklySchedule",
+        "vipPlan",
     ]
     assert "admin review" in contract["disclaimer_requirement"].lower()

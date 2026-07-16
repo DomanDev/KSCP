@@ -50,7 +50,7 @@ class SurveyResponseSummary(BaseModel):
     id: UUID
     user_id: UUID
     survey_id: UUID
-    patient_id: UUID | None
+    patient_id: UUID
     status: SurveyResponseStatus
     submitted_at: datetime | None
     created_at: datetime

@@ -85,7 +85,7 @@ export default function CaregiverShell({ children }: { children: ReactNode }) {
               <p className="mt-1 font-bold text-slate-800">권수진 케어코디네이터님</p>
               <p className="mt-1 text-xs text-slate-500">비의료 재가 돌봄 담당자</p>
               <Link
-                href="/caregiver/profile"
+                href="/caregiver/profile/edit"
                 className="mt-3 flex w-full items-center justify-center rounded-xl border border-[#ead7c8] px-3 py-2 text-sm font-semibold text-slate-600 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
               >
                 프로필 수정
@@ -93,7 +93,7 @@ export default function CaregiverShell({ children }: { children: ReactNode }) {
             </div>
           ) : (
             <Link
-              href="/caregiver/profile"
+              href="/caregiver/profile/edit"
               title="프로필 수정"
               className="mb-3 flex h-11 w-full items-center justify-center rounded-xl border border-[#ead7c8] bg-white text-sm font-bold text-[#b85c3d] transition hover:border-[#b85c3d]"
             >

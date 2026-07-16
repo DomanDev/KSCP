@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,7 +9,10 @@ from app.db.session import SessionLocal
 from app.main import app
 from app.models.caregiver import Caregiver, CaregiverStatus
 from app.models.caregiver_assignment import CaregiverAssignment
+from app.models.ai_report import AIReport, AIReportGenerationStatus
 from app.models.patient import Patient
+from app.models.report_revision import ReportRevision, ReportRevisionStatus
+from app.models.survey import Survey, SurveyResponse, SurveyResponseStatus
 from app.models.user import User, UserRole
 from app.services.auth_service import AuthService
 
@@ -21,6 +25,7 @@ def caregiver_context():
     guardian_email = f"caregiver-guardian-{uuid.uuid4()}@example.com"
     other_guardian_email = f"caregiver-other-{uuid.uuid4()}@example.com"
     user_email = f"caregiver-user-{uuid.uuid4()}@example.com"
+    admin_email = f"caregiver-admin-{uuid.uuid4()}@example.com"
 
     guardian = User(
         email=guardian_email,
@@ -40,9 +45,15 @@ def caregiver_context():
         password_hash=AuthService.hash_password("test-password-123"),
         role=UserRole.USER.value,
     )
+    admin = User(
+        email=admin_email,
+        name="Caregiver Test Admin",
+        password_hash=AuthService.hash_password("test-password-123"),
+        role=UserRole.ADMIN.value,
+    )
 
     try:
-        db.add_all([guardian, other_guardian, normal_user])
+        db.add_all([guardian, other_guardian, normal_user, admin])
         db.flush()
         patient = Patient(guardian_id=guardian.id, name="Guardian Patient", profile={})
         other_patient = Patient(guardian_id=other_guardian.id, name="Other Patient", profile={})
@@ -72,6 +83,47 @@ def caregiver_context():
             profile={},
         )
         db.add_all([patient, other_patient, caregiver, inactive])
+        db.flush()
+        survey = Survey(
+            title=f"Caregiver Assignment Survey {uuid.uuid4()}",
+            version=1,
+            is_active=True,
+        )
+        db.add(survey)
+        db.flush()
+        survey_response = SurveyResponse(
+            user_id=guardian.id,
+            survey_id=survey.id,
+            patient_id=patient.id,
+            answers={"mobility_level": "needs_support"},
+            status=SurveyResponseStatus.SUBMITTED.value,
+            submitted_at=datetime.now(timezone.utc),
+        )
+        db.add(survey_response)
+        db.flush()
+        report = AIReport(
+            survey_response_id=survey_response.id,
+            user_id=guardian.id,
+            provider="fake",
+            prompt_version="care_report_v1",
+            original_result={"weeklySchedule": [], "vipPlan": {}},
+            generation_status=AIReportGenerationStatus.GENERATED.value,
+            generated_at=datetime.now(timezone.utc),
+        )
+        db.add(report)
+        db.flush()
+        approved_revision = ReportRevision(
+            ai_report_id=report.id,
+            survey_response_id=survey_response.id,
+            user_id=guardian.id,
+            revised_result={"weeklySchedule": [], "vipPlan": {}},
+            review_status=ReportRevisionStatus.APPROVED.value,
+            reviewed_by=admin.id,
+            approved_by=admin.id,
+            reviewed_at=datetime.now(timezone.utc),
+            approved_at=datetime.now(timezone.utc),
+        )
+        db.add(approved_revision)
         db.commit()
         db.refresh(guardian)
         db.refresh(other_guardian)
@@ -86,6 +138,7 @@ def caregiver_context():
             "patient": patient,
             "other_patient": other_patient,
             "caregiver": caregiver,
+            "approved_revision": approved_revision,
             "inactive": inactive,
             "guardian_headers": {"Authorization": f"Bearer {create_access_token(guardian.id)}"},
             "normal_headers": {"Authorization": f"Bearer {create_access_token(normal_user.id)}"},
@@ -95,14 +148,20 @@ def caregiver_context():
         db.query(CaregiverAssignment).filter(
             CaregiverAssignment.guardian_id.in_([guardian.id, other_guardian.id])
         ).delete(synchronize_session=False)
+        db.query(ReportRevision).filter(ReportRevision.ai_report_id == report.id).delete()
+        db.query(AIReport).filter(AIReport.id == report.id).delete()
+        db.query(SurveyResponse).filter(SurveyResponse.id == survey_response.id).delete()
         db.query(Patient).filter(
             Patient.guardian_id.in_([guardian.id, other_guardian.id])
         ).delete(synchronize_session=False)
         db.query(Caregiver).filter(
             Caregiver.id.in_([caregiver.id, inactive.id])
         ).delete(synchronize_session=False)
+        db.query(Survey).filter(Survey.id == survey.id).delete()
         db.query(User).filter(
-            User.email.in_([guardian_email, other_guardian_email, user_email])
+            User.email.in_(
+                [guardian_email, other_guardian_email, user_email, admin_email]
+            )
         ).delete(synchronize_session=False)
         db.commit()
         db.close()
@@ -132,6 +191,7 @@ def test_guardian_can_create_and_cancel_assignment_for_owned_patient(caregiver_c
         headers=caregiver_context["guardian_headers"],
         json={
             "patient_id": str(caregiver_context["patient"].id),
+            "report_revision_id": str(caregiver_context["approved_revision"].id),
             "caregiver_id": str(caregiver_context["caregiver"].id),
             "hourly_rate": "22000.00",
             "memo": "Local test memo.",
@@ -142,6 +202,9 @@ def test_guardian_can_create_and_cancel_assignment_for_owned_patient(caregiver_c
     created = create_response.json()
     assert created["status"] == "REQUESTED"
     assert created["patient_id"] == str(caregiver_context["patient"].id)
+    assert created["report_revision_id"] == str(
+        caregiver_context["approved_revision"].id
+    )
     assert created["guardian_id"] == str(caregiver_context["guardian"].id)
     assert created["caregiver_id"] == str(caregiver_context["caregiver"].id)
     assert created["patient_name"] == "Guardian Patient"
@@ -168,6 +231,7 @@ def test_guardian_cannot_create_assignment_for_another_guardians_patient(caregiv
         headers=caregiver_context["guardian_headers"],
         json={
             "patient_id": str(caregiver_context["other_patient"].id),
+            "report_revision_id": str(caregiver_context["approved_revision"].id),
             "caregiver_id": str(caregiver_context["caregiver"].id),
         },
     )

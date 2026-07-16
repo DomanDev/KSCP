@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,7 +9,10 @@ from app.db.session import SessionLocal
 from app.main import app
 from app.models.caregiver import Caregiver
 from app.models.caregiver_assignment import CaregiverAssignment
+from app.models.ai_report import AIReport, AIReportGenerationStatus
 from app.models.patient import Patient
+from app.models.report_revision import ReportRevision, ReportRevisionStatus
+from app.models.survey import Survey, SurveyResponse, SurveyResponseStatus
 from app.models.user import User, UserRole
 from app.services.auth_service import AuthService
 
@@ -68,8 +72,50 @@ def admin_caregiver_context():
         )
         db.add_all([patient, caregiver, replacement_caregiver])
         db.flush()
+        survey = Survey(
+            title=f"Admin Caregiver Survey {uuid.uuid4()}",
+            version=1,
+            is_active=True,
+        )
+        db.add(survey)
+        db.flush()
+        survey_response = SurveyResponse(
+            user_id=guardian.id,
+            survey_id=survey.id,
+            patient_id=patient.id,
+            answers={"mobility_level": "needs_support"},
+            status=SurveyResponseStatus.SUBMITTED.value,
+            submitted_at=datetime.now(timezone.utc),
+        )
+        db.add(survey_response)
+        db.flush()
+        report = AIReport(
+            survey_response_id=survey_response.id,
+            user_id=guardian.id,
+            provider="fake",
+            prompt_version="care_report_v1",
+            original_result={"weeklySchedule": [], "vipPlan": {}},
+            generation_status=AIReportGenerationStatus.GENERATED.value,
+            generated_at=datetime.now(timezone.utc),
+        )
+        db.add(report)
+        db.flush()
+        approved_revision = ReportRevision(
+            ai_report_id=report.id,
+            survey_response_id=survey_response.id,
+            user_id=guardian.id,
+            revised_result={"weeklySchedule": [], "vipPlan": {}},
+            review_status=ReportRevisionStatus.APPROVED.value,
+            reviewed_by=admin.id,
+            approved_by=admin.id,
+            reviewed_at=datetime.now(timezone.utc),
+            approved_at=datetime.now(timezone.utc),
+        )
+        db.add(approved_revision)
+        db.flush()
         assignment = CaregiverAssignment(
             patient_id=patient.id,
+            report_revision_id=approved_revision.id,
             guardian_id=guardian.id,
             caregiver_id=caregiver.id,
             status="REQUESTED",
@@ -91,6 +137,7 @@ def admin_caregiver_context():
             "caregiver": caregiver,
             "replacement_caregiver": replacement_caregiver,
             "assignment": assignment,
+            "approved_revision": approved_revision,
             "caregiver_name": caregiver_name,
             "admin_headers": {"Authorization": f"Bearer {create_access_token(admin.id)}"},
             "guardian_headers": {"Authorization": f"Bearer {create_access_token(guardian.id)}"},
@@ -100,12 +147,16 @@ def admin_caregiver_context():
         db.query(CaregiverAssignment).filter(
             CaregiverAssignment.guardian_id == guardian.id
         ).delete(synchronize_session=False)
+        db.query(ReportRevision).filter(ReportRevision.ai_report_id == report.id).delete()
+        db.query(AIReport).filter(AIReport.id == report.id).delete()
+        db.query(SurveyResponse).filter(SurveyResponse.id == survey_response.id).delete()
         db.query(Patient).filter(Patient.guardian_id == guardian.id).delete(
             synchronize_session=False
         )
         db.query(Caregiver).filter(
             Caregiver.id.in_([caregiver.id, replacement_caregiver.id])
         ).delete(synchronize_session=False)
+        db.query(Survey).filter(Survey.id == survey.id).delete()
         db.query(User).filter(User.email.in_([admin_email, guardian_email])).delete(
             synchronize_session=False
         )
@@ -187,7 +238,12 @@ def test_admin_can_create_assignment_for_existing_patient(admin_caregiver_contex
         headers=admin_caregiver_context["admin_headers"],
         json={
             "patient_id": str(admin_caregiver_context["patient"].id),
-            "caregiver_id": str(admin_caregiver_context["caregiver"].id),
+            "report_revision_id": str(
+                admin_caregiver_context["approved_revision"].id
+            ),
+            "caregiver_id": str(
+                admin_caregiver_context["replacement_caregiver"].id
+            ),
             "hourly_rate": "25000.00",
             "start_date": "2026-08-01",
             "end_date": "2026-08-31",
@@ -198,8 +254,13 @@ def test_admin_can_create_assignment_for_existing_patient(admin_caregiver_contex
     assert response.status_code == 201
     created = response.json()
     assert created["patient_id"] == str(admin_caregiver_context["patient"].id)
+    assert created["report_revision_id"] == str(
+        admin_caregiver_context["approved_revision"].id
+    )
     assert created["guardian_id"] == str(admin_caregiver_context["guardian"].id)
-    assert created["caregiver_id"] == str(admin_caregiver_context["caregiver"].id)
+    assert created["caregiver_id"] == str(
+        admin_caregiver_context["replacement_caregiver"].id
+    )
     assert created["start_date"] == "2026-08-01"
     assert created["end_date"] == "2026-08-31"
     assert created["requested_by"] == str(admin_caregiver_context["admin"].id)

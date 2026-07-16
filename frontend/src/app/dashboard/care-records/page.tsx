@@ -5,7 +5,6 @@ import { useEffect, useMemo, useState } from "react";
 type RecordTab = "checklist" | "observation" | "meal" | "bowel-sleep" | "handover";
 type Quality = "좋음" | "보통" | "나쁨";
 type MealPercent = "0%" | "25%" | "50%" | "75%" | "100%";
-type AdminReviewStatus = "SUBMITTED" | "ADMIN_REVIEWED" | "NEEDS_FOLLOW_UP";
 
 type CareCategory = {
   id: string;
@@ -16,7 +15,7 @@ type CareCategory = {
   description: string;
 };
 
-type CareRecord = {
+type AdminCareRecord = {
   id: string;
   patientId: string;
   patientName: string;
@@ -28,7 +27,6 @@ type CareRecord = {
   scheduleLabel: string;
   activePlanVersion: string;
   submittedAt: string;
-  reviewStatus: AdminReviewStatus;
   checklist: Record<string, { checked: boolean; note: string }>;
   observation: {
     energy: Quality;
@@ -51,6 +49,13 @@ type CareRecord = {
     nextCareMemo: string;
   };
   adminMemo: string;
+  lastAdminNotificationAt?: string;
+};
+
+type SelectOption = {
+  value: string;
+  label: string;
+  helper?: string;
 };
 
 const tabs: { id: RecordTab; label: string; icon: string }[] = [
@@ -147,11 +152,12 @@ const careCategories: CareCategory[] = [
 const mealSections = ["아침 식사", "점심 식사", "저녁 식사"] as const;
 const qualityOptions: Quality[] = ["좋음", "보통", "나쁨"];
 const mealPercentOptions: MealPercent[] = ["0%", "25%", "50%", "75%", "100%"];
-const storageKey = "careadvisor:admin:care-records:v1";
+const storageKey = "careadvisor:admin:care-records:v2";
+const notificationStorageKey = "careadvisor:admin:care-record-notifications:v1";
 
-const initialRecords: CareRecord[] = [
+const initialRecords: AdminCareRecord[] = [
   {
-    id: "record-song-20260712",
+    id: "record-song-20260712-kwon",
     patientId: "patient-song",
     patientName: "송영수",
     patientPhone: "010-2244-7873",
@@ -162,7 +168,6 @@ const initialRecords: CareRecord[] = [
     scheduleLabel: "송영수 · 2026.07.12 13:00-16:00 · 식사/정서/안전 확인",
     activePlanVersion: "AI-CARE-20260712-SY-01",
     submittedAt: "2026.07.12 16:12",
-    reviewStatus: "SUBMITTED",
     checklist: createChecklist({
       "meal-nutrition": { checked: true, note: "점심 식사 75% 섭취, 수분 250ml 확인." },
       "emotional-care": { checked: true, note: "회상 대화 20분 진행. 안정적 반응." },
@@ -197,7 +202,50 @@ const initialRecords: CareRecord[] = [
     adminMemo: "",
   },
   {
-    id: "record-park-20260712",
+    id: "record-song-20260717-kwon",
+    patientId: "patient-song",
+    patientName: "송영수",
+    patientPhone: "010-2244-7873",
+    caregiverId: "caregiver-kwon",
+    caregiverName: "권수진",
+    caregiverPhone: "010-7851-1852",
+    scheduleId: "schedule-song-followup",
+    scheduleLabel: "송영수 · 2026.07.17 13:00-16:00 · 보호자 요청 확인/인지 활동",
+    activePlanVersion: "AI-CARE-20260717-SY-01",
+    submittedAt: "2026.07.17 16:04",
+    checklist: createChecklist({
+      "emotional-care": { checked: true, note: "음악 감상과 회상 대화 진행." },
+      "cognitive-activity": { checked: true, note: "간단한 달력 확인 활동 진행." },
+      "safety-management": { checked: true, note: "방문 종료 전 문단속 확인." },
+    }),
+    observation: {
+      energy: "보통",
+      appetite: "보통",
+      mood: "좋음",
+      communication: "보통",
+      bodyTemperature: "36.4",
+    },
+    meals: {
+      "아침 식사": { intake: "0%", water: "", memo: "방문 시간 외" },
+      "점심 식사": { intake: "50%", water: "200", memo: "식사 속도 느림" },
+      "저녁 식사": { intake: "0%", water: "", memo: "방문 시간 외" },
+    },
+    bowelSleep: {
+      bowelCount: "0",
+      bowelType: "",
+      bowelIssue: false,
+      sleepHours: "약 6시간",
+      nightWake: "확인 불가",
+      sleepQuality: "보통",
+    },
+    handover: {
+      observationMemo: "반복 질문이 있었지만 안정적으로 반응함.",
+      nextCareMemo: "다음 방문 시 산책은 짧게 진행 권장.",
+    },
+    adminMemo: "",
+  },
+  {
+    id: "record-park-20260712-kwon",
     patientId: "patient-park",
     patientName: "박인호",
     patientPhone: "010-1007-3730",
@@ -208,7 +256,6 @@ const initialRecords: CareRecord[] = [
     scheduleLabel: "박인호 · 2026.07.12 16:30-18:30 · 인지 활동/복약 알림",
     activePlanVersion: "AI-CARE-20260712-PI-01",
     submittedAt: "2026.07.12 18:42",
-    reviewStatus: "ADMIN_REVIEWED",
     checklist: createChecklist({
       "mobility-support": { checked: true, note: "실내 이동 시 문턱 확인." },
       "exercise-assist": { checked: true, note: "가벼운 관절 운동 보조." },
@@ -242,7 +289,7 @@ const initialRecords: CareRecord[] = [
     adminMemo: "관리자 확인 완료.",
   },
   {
-    id: "record-hwang-20260713",
+    id: "record-hwang-20260713-han",
     patientId: "patient-hwang",
     patientName: "황희수",
     patientPhone: "010-6864-9583",
@@ -253,7 +300,6 @@ const initialRecords: CareRecord[] = [
     scheduleLabel: "황희수 · 2026.07.13 16:00-20:00 · 생활 가사/수면 전 안전 확인",
     activePlanVersion: "AI-CARE-20260713-HH-01",
     submittedAt: "2026.07.13 20:18",
-    reviewStatus: "NEEDS_FOLLOW_UP",
     checklist: createChecklist({
       "daily-living": { checked: true, note: "침구 정리와 주변 정돈 완료." },
       "safety-management": { checked: true, note: "낙상 위험 구역 확인." },
@@ -287,283 +333,255 @@ const initialRecords: CareRecord[] = [
   },
 ];
 
-const reviewStatusLabel: Record<AdminReviewStatus, string> = {
-  SUBMITTED: "검토 전",
-  ADMIN_REVIEWED: "검토 완료",
-  NEEDS_FOLLOW_UP: "추가 확인",
-};
-
-const reviewStatusClassName: Record<AdminReviewStatus, string> = {
-  SUBMITTED: "border-blue-200 bg-blue-50 text-blue-700",
-  ADMIN_REVIEWED: "border-green-200 bg-green-50 text-green-700",
-  NEEDS_FOLLOW_UP: "border-amber-200 bg-amber-50 text-amber-700",
-};
-
 export default function AdminCareRecordsPage() {
-  const [records, setRecords] = useState<CareRecord[]>(initialRecords);
+  const [records, setRecords] = useState<AdminCareRecord[]>(initialRecords);
+  const [selectedPatientId, setSelectedPatientId] = useState(initialRecords[0]?.patientId ?? "");
+  const [selectedCaregiverId, setSelectedCaregiverId] = useState(initialRecords[0]?.caregiverId ?? "");
   const [selectedRecordId, setSelectedRecordId] = useState(initialRecords[0]?.id ?? "");
-  const [selectedPatientId, setSelectedPatientId] = useState("all");
-  const [selectedCaregiverId, setSelectedCaregiverId] = useState("all");
-  const [selectedReviewStatus, setSelectedReviewStatus] = useState<AdminReviewStatus | "all">("all");
   const [activeTab, setActiveTab] = useState<RecordTab>("checklist");
-  const [draft, setDraft] = useState<CareRecord | null>(initialRecords[0] ?? null);
-  const [saveMessage, setSaveMessage] = useState("");
-
-  const patientOptions = useMemo(() => uniqueOptions(records, "patientId", "patientName"), [records]);
-  const caregiverOptions = useMemo(() => uniqueOptions(records, "caregiverId", "caregiverName"), [records]);
-
-  const filteredRecords = useMemo(() => {
-    return records.filter((record) => {
-      const patientMatched = selectedPatientId === "all" || record.patientId === selectedPatientId;
-      const caregiverMatched = selectedCaregiverId === "all" || record.caregiverId === selectedCaregiverId;
-      const reviewMatched = selectedReviewStatus === "all" || record.reviewStatus === selectedReviewStatus;
-
-      return patientMatched && caregiverMatched && reviewMatched;
-    });
-  }, [records, selectedCaregiverId, selectedPatientId, selectedReviewStatus]);
-
-  const selectedRecord = useMemo(
-    () => records.find((record) => record.id === selectedRecordId) ?? filteredRecords[0] ?? null,
-    [filteredRecords, records, selectedRecordId]
-  );
+  const [noticeMessage, setNoticeMessage] = useState("");
 
   useEffect(() => {
-    if (!filteredRecords.some((record) => record.id === selectedRecordId)) {
-      setSelectedRecordId(filteredRecords[0]?.id ?? "");
-    }
-  }, [filteredRecords, selectedRecordId]);
-
-  useEffect(() => {
-    setDraft(selectedRecord ? cloneRecord(selectedRecord) : null);
-    setSaveMessage("");
-  }, [selectedRecord]);
-
-  const totalCount = filteredRecords.length;
-  const reviewedCount = filteredRecords.filter((record) => record.reviewStatus === "ADMIN_REVIEWED").length;
-  const followUpCount = filteredRecords.filter((record) => record.reviewStatus === "NEEDS_FOLLOW_UP").length;
-  const submittedCount = filteredRecords.filter((record) => record.reviewStatus === "SUBMITTED").length;
-  const completionCount = draft ? Object.values(draft.checklist).filter((item) => item.checked).length : 0;
-
-  function updateDraft(nextDraft: CareRecord) {
-    setDraft(nextDraft);
-    setSaveMessage("");
-  }
-
-  function saveDraft() {
-    if (!draft) {
+    if (typeof window === "undefined") {
       return;
     }
 
-    setRecords((current) => current.map((record) => (record.id === draft.id ? cloneRecord(draft) : record)));
+    try {
+      const stored = window.localStorage.getItem(storageKey);
+      if (stored) {
+        const parsed = JSON.parse(stored) as AdminCareRecord[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setRecords(parsed);
+          setSelectedPatientId(parsed[0].patientId);
+          setSelectedCaregiverId(parsed[0].caregiverId);
+          setSelectedRecordId(parsed[0].id);
+        }
+      }
+    } catch {
+      // 손상된 임시 데이터는 무시합니다.
+    }
+  }, []);
+
+  const patientOptions = useMemo<SelectOption[]>(() => {
+    return uniqueOptions(records, "patientId", "patientName", "patientPhone");
+  }, [records]);
+
+  const caregiverOptions = useMemo<SelectOption[]>(() => {
+    const patientRecords = records.filter((record) => record.patientId === selectedPatientId);
+    return uniqueOptions(patientRecords, "caregiverId", "caregiverName", "caregiverPhone");
+  }, [records, selectedPatientId]);
+
+  const availableRecords = useMemo(() => {
+    return records
+      .filter((record) => record.patientId === selectedPatientId && record.caregiverId === selectedCaregiverId)
+      .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+  }, [records, selectedCaregiverId, selectedPatientId]);
+
+  const selectedRecord = useMemo(() => {
+    return availableRecords.find((record) => record.id === selectedRecordId) ?? availableRecords[0] ?? null;
+  }, [availableRecords, selectedRecordId]);
+
+  useEffect(() => {
+    const firstCaregiver = caregiverOptions[0]?.value ?? "";
+    if (!caregiverOptions.some((option) => option.value === selectedCaregiverId)) {
+      setSelectedCaregiverId(firstCaregiver);
+    }
+  }, [caregiverOptions, selectedCaregiverId]);
+
+  useEffect(() => {
+    if (!availableRecords.some((record) => record.id === selectedRecordId)) {
+      setSelectedRecordId(availableRecords[0]?.id ?? "");
+    }
+  }, [availableRecords, selectedRecordId]);
+
+  function handlePatientChange(patientId: string) {
+    const nextCaregiver = records.find((record) => record.patientId === patientId)?.caregiverId ?? "";
+    const nextRecord = records.find((record) => record.patientId === patientId && record.caregiverId === nextCaregiver);
+
+    setSelectedPatientId(patientId);
+    setSelectedCaregiverId(nextCaregiver);
+    setSelectedRecordId(nextRecord?.id ?? "");
+    setNoticeMessage("");
+  }
+
+  function updateRecord(nextRecord: AdminCareRecord, reason: string) {
+    const notificationTime = formatNow();
+    const updatedRecord = {
+      ...nextRecord,
+      lastAdminNotificationAt: notificationTime,
+    };
+
+    const nextRecords = records.map((record) => (record.id === updatedRecord.id ? updatedRecord : record));
+    setRecords(nextRecords);
+    setNoticeMessage(`${updatedRecord.patientName} 기록 수정 알림이 ${updatedRecord.caregiverName} 간병인에게 전송되었습니다.`);
 
     if (typeof window !== "undefined") {
-      const nextRecords = records.map((record) => (record.id === draft.id ? cloneRecord(draft) : record));
       window.localStorage.setItem(storageKey, JSON.stringify(nextRecords));
+      appendNotification({
+        recordId: updatedRecord.id,
+        patientName: updatedRecord.patientName,
+        caregiverName: updatedRecord.caregiverName,
+        reason,
+        sentAt: notificationTime,
+      });
     }
-
-    setSaveMessage("관리자 수정사항이 임시 저장되었습니다. 백엔드 연동 시 PATCH /api/admin/care-records/{id}로 교체하면 됩니다.");
   }
 
   return (
     <>
       <section className="mb-5 rounded-2xl border border-blue-300 bg-blue-50 px-5 py-3 text-sm font-semibold text-slate-700">
         <span className="mr-2 inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#1f3b2d] text-xs text-white">i</span>
-        관리자 뷰 · 간병인이 작성한 비의료 돌봄 기록을 조회하고 필요한 경우 수정할 수 있습니다.
+        관리자 뷰 · 간병인이 작성한 비의료 돌봄 기록을 환자와 간병인 기준으로 조회하고 수정 알림을 전송합니다.
       </section>
 
       <header className="mb-5">
         <h1 className="text-2xl font-bold text-slate-900">돌봄 기록</h1>
         <p className="mt-2 text-sm text-slate-500">
-          환자와 간병인별 돌봄 기록을 확인하고, 관리자 검토 상태와 기록 내용을 수정합니다.
+          환자를 선택하면 돌봄 기록이 존재하는 간병인만 표시됩니다. 수정 내용은 별도 저장 버튼 없이 알림으로 전송됩니다.
         </p>
       </header>
 
-      <section className="mb-4 grid gap-3 md:grid-cols-4">
-        <SummaryCard title="조회 기록" value={`${totalCount}건`} helper="필터 기준" />
-        <SummaryCard title="검토 전" value={`${submittedCount}건`} helper="관리자 확인 필요" tone="blue" />
-        <SummaryCard title="추가 확인" value={`${followUpCount}건`} helper="후속 조치 필요" tone="amber" />
-        <SummaryCard title="검토 완료" value={`${reviewedCount}건`} helper="관리자 확인 완료" tone="green" />
-      </section>
-
       <section className="mb-5 rounded-2xl border border-[#ead7c8] bg-white p-4 shadow-sm">
-        <div className="grid gap-3 md:grid-cols-3">
-          <FilterSelect label="환자" value={selectedPatientId} onChange={setSelectedPatientId} options={patientOptions} />
-          <FilterSelect label="간병인" value={selectedCaregiverId} onChange={setSelectedCaregiverId} options={caregiverOptions} />
-          <label className="block">
-            <span className="text-xs font-bold text-slate-500">검토 상태</span>
-            <select
-              value={selectedReviewStatus}
-              onChange={(event) => setSelectedReviewStatus(event.target.value as AdminReviewStatus | "all")}
-              className="mt-2 w-full rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm font-semibold text-slate-700 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/20"
-            >
-              <option value="all">전체</option>
-              <option value="SUBMITTED">검토 전</option>
-              <option value="NEEDS_FOLLOW_UP">추가 확인</option>
-              <option value="ADMIN_REVIEWED">검토 완료</option>
-            </select>
-          </label>
+        <div className="grid gap-3 lg:grid-cols-[1fr_1fr_1.4fr]">
+          <FilterSelect
+            label="환자"
+            value={selectedPatientId}
+            onChange={handlePatientChange}
+            options={patientOptions}
+          />
+          <FilterSelect
+            label="간병인"
+            value={selectedCaregiverId}
+            onChange={(value) => {
+              const nextRecord = records.find((record) => record.patientId === selectedPatientId && record.caregiverId === value);
+              setSelectedCaregiverId(value);
+              setSelectedRecordId(nextRecord?.id ?? "");
+              setNoticeMessage("");
+            }}
+            options={caregiverOptions}
+            disabled={!selectedPatientId || caregiverOptions.length === 0}
+          />
+          <FilterSelect
+            label="기록"
+            value={selectedRecord?.id ?? ""}
+            onChange={(value) => {
+              setSelectedRecordId(value);
+              setNoticeMessage("");
+            }}
+            options={availableRecords.map((record) => ({
+              value: record.id,
+              label: record.submittedAt,
+              helper: record.scheduleLabel,
+            }))}
+            disabled={availableRecords.length === 0}
+          />
         </div>
       </section>
 
-      <section className="grid gap-5 xl:grid-cols-[360px_1fr]">
-        <aside className="rounded-3xl border border-[#ead7c8] bg-white shadow-sm">
-          <div className="border-b border-[#ead7c8] px-5 py-4">
-            <h2 className="font-bold text-slate-900">기록 목록</h2>
-            <p className="mt-1 text-sm text-slate-400">환자 · 간병인 · 제출 시간 기준</p>
+      {noticeMessage && (
+        <section className="mb-5 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-3 text-sm font-semibold text-emerald-700">
+          {noticeMessage}
+        </section>
+      )}
+
+      {selectedRecord ? (
+        <section className="rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm sm:p-6">
+          <div className="mb-5 flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+            <div>
+              <h2 className="text-xl font-bold text-slate-900">{selectedRecord.patientName} 돌봄 기록</h2>
+              <p className="mt-2 text-sm text-slate-500">
+                간병인 {selectedRecord.caregiverName} ({selectedRecord.caregiverPhone}) · 제출 {selectedRecord.submittedAt}
+              </p>
+              <p className="mt-1 text-sm text-slate-400">{selectedRecord.scheduleLabel}</p>
+            </div>
+            <div className="flex flex-wrap gap-2 text-xs font-semibold">
+              <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-blue-600">
+                환자 연락처 {selectedRecord.patientPhone}
+              </span>
+              <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-emerald-700">
+                활성 AI 계획 {selectedRecord.activePlanVersion}
+              </span>
+              {selectedRecord.lastAdminNotificationAt && (
+                <span className="rounded-md border border-[#ead7c8] bg-[#fffaf6] px-2 py-1 text-slate-500">
+                  최근 알림 {selectedRecord.lastAdminNotificationAt}
+                </span>
+              )}
+            </div>
           </div>
 
-          <div className="max-h-[720px] overflow-y-auto p-3">
-            {filteredRecords.length === 0 ? (
-              <p className="rounded-2xl border border-dashed border-[#ead7c8] py-10 text-center text-sm text-slate-400">
-                조건에 맞는 돌봄 기록이 없습니다.
-              </p>
-            ) : (
-              filteredRecords.map((record) => {
-                const checkedCount = Object.values(record.checklist).filter((item) => item.checked).length;
+          <label className="mb-5 block">
+            <span className="text-sm font-bold text-slate-700">관리자 메모</span>
+            <textarea
+              value={selectedRecord.adminMemo}
+              onChange={(event) => updateRecord({ ...selectedRecord, adminMemo: event.target.value }, "관리자 메모 수정")}
+              rows={3}
+              placeholder="보호자 문의 대응, 추가 확인 필요 사항을 입력하세요. 입력 시 알림 전송 상태로 처리됩니다."
+              className="mt-2 w-full rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm leading-6 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/20"
+            />
+          </label>
 
-                return (
-                  <button
-                    key={record.id}
-                    type="button"
-                    onClick={() => setSelectedRecordId(record.id)}
-                    className={`mb-3 w-full rounded-2xl border p-4 text-left transition hover:border-[#b85c3d] ${
-                      selectedRecordId === record.id ? "border-[#b85c3d] bg-[#fffaf6]" : "border-[#ead7c8] bg-white"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="font-bold text-slate-900">{record.patientName}</p>
-                        <p className="mt-1 text-xs text-slate-500">간병인 {record.caregiverName}</p>
-                      </div>
-                      <span className={`rounded-md border px-2 py-1 text-xs font-bold ${reviewStatusClassName[record.reviewStatus]}`}>
-                        {reviewStatusLabel[record.reviewStatus]}
-                      </span>
-                    </div>
-                    <p className="mt-3 text-xs leading-5 text-slate-400">{record.scheduleLabel}</p>
-                    <div className="mt-3 flex items-center justify-between text-xs font-semibold text-slate-500">
-                      <span>{record.submittedAt}</span>
-                      <span>{checkedCount}/{careCategories.length} 수행</span>
-                    </div>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </aside>
+          <nav className="mb-5 flex gap-5 overflow-x-auto border-b border-[#ddcdbd] text-sm font-semibold text-slate-600">
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`shrink-0 border-b-2 px-1 pb-3 transition ${
+                  activeTab === tab.id
+                    ? "border-[#1f3b2d] text-[#1f3b2d]"
+                    : "border-transparent hover:text-[#b85c3d]"
+                }`}
+              >
+                {tab.icon} {tab.label}
+              </button>
+            ))}
+          </nav>
 
-        {draft ? (
-          <section className="rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm sm:p-6">
-            <div className="mb-5 flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-xl font-bold text-slate-900">{draft.patientName} 돌봄 기록</h2>
-                  <span className={`rounded-md border px-2 py-1 text-xs font-bold ${reviewStatusClassName[draft.reviewStatus]}`}>
-                    {reviewStatusLabel[draft.reviewStatus]}
-                  </span>
-                </div>
-                <p className="mt-2 text-sm text-slate-500">
-                  간병인 {draft.caregiverName} ({draft.caregiverPhone}) · 제출 {draft.submittedAt}
-                </p>
-                <p className="mt-1 text-sm text-slate-400">{draft.scheduleLabel}</p>
-              </div>
-
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <select
-                  value={draft.reviewStatus}
-                  onChange={(event) => updateDraft({ ...draft, reviewStatus: event.target.value as AdminReviewStatus })}
-                  className="rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm font-semibold text-slate-700 outline-none"
-                >
-                  <option value="SUBMITTED">검토 전</option>
-                  <option value="NEEDS_FOLLOW_UP">추가 확인</option>
-                  <option value="ADMIN_REVIEWED">검토 완료</option>
-                </select>
-                <button
-                  type="button"
-                  onClick={saveDraft}
-                  className="rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
-                >
-                  수정사항 저장
-                </button>
-              </div>
-            </div>
-
-            <div className="mb-5 grid gap-3 md:grid-cols-3">
-              <InfoBox label="환자 연락처" value={draft.patientPhone} />
-              <InfoBox label="활성 AI 계획" value={draft.activePlanVersion} />
-              <InfoBox label="수행 카테고리" value={`${completionCount}/${careCategories.length}개`} />
-            </div>
-
-            <label className="mb-5 block">
-              <span className="text-sm font-bold text-slate-700">관리자 메모</span>
-              <textarea
-                value={draft.adminMemo}
-                onChange={(event) => updateDraft({ ...draft, adminMemo: event.target.value })}
-                rows={3}
-                placeholder="검토 의견, 보호자 문의 대응, 추가 확인 필요 사항을 입력하세요."
-                className="mt-2 w-full rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm leading-6 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/20"
-              />
-            </label>
-
-            {saveMessage && (
-              <p className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">
-                {saveMessage}
-              </p>
-            )}
-
-            <nav className="mb-5 flex gap-5 overflow-x-auto border-b border-[#ddcdbd] text-sm font-semibold text-slate-600">
-              {tabs.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`shrink-0 border-b-2 px-1 pb-3 transition ${
-                    activeTab === tab.id
-                      ? "border-[#1f3b2d] text-[#1f3b2d]"
-                      : "border-transparent hover:text-[#b85c3d]"
-                  }`}
-                >
-                  {tab.icon} {tab.label}
-                </button>
-              ))}
-            </nav>
-
-            {activeTab === "checklist" && <ChecklistTab record={draft} onChange={updateDraft} />}
-            {activeTab === "observation" && <ObservationTab record={draft} onChange={updateDraft} />}
-            {activeTab === "meal" && <MealTab record={draft} onChange={updateDraft} />}
-            {activeTab === "bowel-sleep" && <BowelSleepTab record={draft} onChange={updateDraft} />}
-            {activeTab === "handover" && <HandoverTab record={draft} onChange={updateDraft} />}
-          </section>
-        ) : (
-          <section className="rounded-3xl border border-dashed border-[#ead7c8] bg-white p-10 text-center text-sm text-slate-400">
-            선택 가능한 돌봄 기록이 없습니다.
-          </section>
-        )}
-      </section>
+          {activeTab === "checklist" && <ChecklistTab record={selectedRecord} onChange={updateRecord} />}
+          {activeTab === "observation" && <ObservationTab record={selectedRecord} onChange={updateRecord} />}
+          {activeTab === "meal" && <MealTab record={selectedRecord} onChange={updateRecord} />}
+          {activeTab === "bowel-sleep" && <BowelSleepTab record={selectedRecord} onChange={updateRecord} />}
+          {activeTab === "handover" && <HandoverTab record={selectedRecord} onChange={updateRecord} />}
+        </section>
+      ) : (
+        <section className="rounded-3xl border border-dashed border-[#ead7c8] bg-white p-10 text-center text-sm text-slate-400">
+          선택 가능한 돌봄 기록이 없습니다.
+        </section>
+      )}
     </>
   );
 }
 
-function ChecklistTab({ record, onChange }: { record: CareRecord; onChange: (record: CareRecord) => void }) {
+function ChecklistTab({
+  record,
+  onChange,
+}: {
+  record: AdminCareRecord;
+  onChange: (record: AdminCareRecord, reason: string) => void;
+}) {
   function updateChecklist(categoryId: string, nextValue: { checked?: boolean; note?: string }) {
     const current = record.checklist[categoryId] ?? { checked: false, note: "" };
 
-    onChange({
-      ...record,
-      checklist: {
-        ...record.checklist,
-        [categoryId]: {
-          checked: nextValue.checked ?? current.checked,
-          note: nextValue.note ?? current.note,
+    onChange(
+      {
+        ...record,
+        checklist: {
+          ...record.checklist,
+          [categoryId]: {
+            checked: nextValue.checked ?? current.checked,
+            note: nextValue.note ?? current.note,
+          },
         },
       },
-    });
+      "돌봄 체크리스트 수정"
+    );
   }
 
   return (
     <section>
       <div className="mb-4 flex items-center justify-between gap-3">
         <h3 className="font-bold text-slate-900">10개 카테고리별 수행 기록</h3>
-        <span className="text-xs text-slate-400">관리자가 체크 여부와 수행 메모를 수정할 수 있습니다.</span>
+        <span className="text-xs text-slate-400">관리자 수정 시 간병인에게 알림이 전송됩니다.</span>
       </div>
       <div className="grid gap-4 xl:grid-cols-2">
         {careCategories.map((category) => {
@@ -602,7 +620,13 @@ function ChecklistTab({ record, onChange }: { record: CareRecord; onChange: (rec
   );
 }
 
-function ObservationTab({ record, onChange }: { record: CareRecord; onChange: (record: CareRecord) => void }) {
+function ObservationTab({
+  record,
+  onChange,
+}: {
+  record: AdminCareRecord;
+  onChange: (record: AdminCareRecord, reason: string) => void;
+}) {
   return (
     <section className="grid gap-5 lg:grid-cols-2">
       {(
@@ -611,62 +635,100 @@ function ObservationTab({ record, onChange }: { record: CareRecord; onChange: (r
           ["appetite", "식욕"],
           ["mood", "기분"],
           ["communication", "의사소통"],
-        ] as [keyof CareRecord["observation"], string][]
+        ] as [keyof AdminCareRecord["observation"], string][]
       ).map(([key, label]) => (
         <div key={key}>
           <p className="mb-2 text-sm font-bold text-slate-700">{label}</p>
           <SegmentedButtons
             value={record.observation[key] as Quality}
             options={qualityOptions}
-            onChange={(value) => onChange({ ...record, observation: { ...record.observation, [key]: value } })}
+            onChange={(value) =>
+              onChange(
+                {
+                  ...record,
+                  observation: { ...record.observation, [key]: value },
+                },
+                "전반적 관찰 수정"
+              )
+            }
           />
         </div>
       ))}
-      <label className="block max-w-xs">
+      <label className="block">
         <span className="text-sm font-bold text-slate-700">체온 (비접촉 체온계)</span>
         <input
           value={record.observation.bodyTemperature}
-          onChange={(event) => onChange({ ...record, observation: { ...record.observation, bodyTemperature: event.target.value } })}
+          onChange={(event) =>
+            onChange(
+              {
+                ...record,
+                observation: { ...record.observation, bodyTemperature: event.target.value },
+              },
+              "체온 기록 수정"
+            )
+          }
           placeholder="36.5"
-          className="mt-2 w-full rounded-xl border border-[#ddcdbd] px-4 py-3 text-sm outline-none focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/20"
+          className="mt-2 w-full rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm outline-none focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/20"
         />
       </label>
     </section>
   );
 }
 
-function MealTab({ record, onChange }: { record: CareRecord; onChange: (record: CareRecord) => void }) {
+function MealTab({
+  record,
+  onChange,
+}: {
+  record: AdminCareRecord;
+  onChange: (record: AdminCareRecord, reason: string) => void;
+}) {
+  function updateMeal(section: string, key: "intake" | "water" | "memo", value: string) {
+    onChange(
+      {
+        ...record,
+        meals: {
+          ...record.meals,
+          [section]: {
+            ...record.meals[section],
+            [key]: value,
+          },
+        },
+      },
+      "식사/영양 기록 수정"
+    );
+  }
+
   return (
-    <section className="space-y-5">
+    <section className="space-y-4">
       {mealSections.map((section) => {
         const meal = record.meals[section];
 
         return (
           <article key={section} className="rounded-2xl border border-[#ead7c8]">
-            <h3 className="border-b border-[#ead7c8] px-4 py-3 font-bold text-slate-900">{section}</h3>
-            <div className="grid gap-4 p-4 xl:grid-cols-[1fr_1fr_1.4fr]">
+            <div className="border-b border-[#ead7c8] px-4 py-3 font-bold text-slate-900">{section}</div>
+            <div className="grid gap-4 p-4 lg:grid-cols-[1fr_1fr_1.4fr]">
               <div>
                 <p className="mb-2 text-xs font-bold text-slate-400">섭취량</p>
                 <SegmentedButtons
                   value={meal.intake}
                   options={mealPercentOptions}
-                  onChange={(value) => onChange({ ...record, meals: { ...record.meals, [section]: { ...meal, intake: value } } })}
+                  onChange={(value) => updateMeal(section, "intake", value)}
                 />
               </div>
               <label className="block">
                 <span className="text-xs font-bold text-slate-400">수분 (ml)</span>
                 <input
                   value={meal.water}
-                  onChange={(event) => onChange({ ...record, meals: { ...record.meals, [section]: { ...meal, water: event.target.value } } })}
-                  className="mt-2 w-full rounded-xl border border-[#ddcdbd] px-4 py-3 text-sm outline-none focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/20"
+                  onChange={(event) => updateMeal(section, "water", event.target.value)}
+                  className="mt-2 w-full rounded-xl border border-[#ddcdbd] px-4 py-3 text-sm outline-none focus:border-[#b85c3d]"
                 />
               </label>
               <label className="block">
                 <span className="text-xs font-bold text-slate-400">메모</span>
                 <input
                   value={meal.memo}
-                  onChange={(event) => onChange({ ...record, meals: { ...record.meals, [section]: { ...meal, memo: event.target.value } } })}
-                  className="mt-2 w-full rounded-xl border border-[#ddcdbd] px-4 py-3 text-sm outline-none focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/20"
+                  onChange={(event) => updateMeal(section, "memo", event.target.value)}
+                  className="mt-2 w-full rounded-xl border border-[#ddcdbd] px-4 py-3 text-sm outline-none focus:border-[#b85c3d]"
                 />
               </label>
             </div>
@@ -677,19 +739,38 @@ function MealTab({ record, onChange }: { record: CareRecord; onChange: (record: 
   );
 }
 
-function BowelSleepTab({ record, onChange }: { record: CareRecord; onChange: (record: CareRecord) => void }) {
+function BowelSleepTab({
+  record,
+  onChange,
+}: {
+  record: AdminCareRecord;
+  onChange: (record: AdminCareRecord, reason: string) => void;
+}) {
+  function updateBowelSleep(key: keyof AdminCareRecord["bowelSleep"], value: string | boolean) {
+    onChange(
+      {
+        ...record,
+        bowelSleep: {
+          ...record.bowelSleep,
+          [key]: value,
+        },
+      },
+      "배변/수면 기록 수정"
+    );
+  }
+
   return (
-    <section className="space-y-5">
+    <section className="space-y-4">
       <article className="rounded-2xl border border-[#ead7c8]">
-        <h3 className="border-b border-[#ead7c8] px-4 py-3 font-bold text-slate-900">배변 기록</h3>
-        <div className="grid gap-4 p-4 md:grid-cols-[1fr_1fr_1fr]">
-          <TextInput label="횟수" value={record.bowelSleep.bowelCount} onChange={(value) => onChange({ ...record, bowelSleep: { ...record.bowelSleep, bowelCount: value } })} />
-          <TextInput label="형태" value={record.bowelSleep.bowelType} onChange={(value) => onChange({ ...record, bowelSleep: { ...record.bowelSleep, bowelType: value } })} />
+        <div className="border-b border-[#ead7c8] px-4 py-3 font-bold text-slate-900">배변 기록</div>
+        <div className="grid gap-4 p-4 lg:grid-cols-[1fr_1fr_auto]">
+          <InputField label="횟수" value={record.bowelSleep.bowelCount} onChange={(value) => updateBowelSleep("bowelCount", value)} />
+          <InputField label="형태" value={record.bowelSleep.bowelType} onChange={(value) => updateBowelSleep("bowelType", value)} />
           <label className="flex items-center gap-2 pt-7 text-sm font-semibold text-slate-700">
             <input
               type="checkbox"
               checked={record.bowelSleep.bowelIssue}
-              onChange={(event) => onChange({ ...record, bowelSleep: { ...record.bowelSleep, bowelIssue: event.target.checked } })}
+              onChange={(event) => updateBowelSleep("bowelIssue", event.target.checked)}
               className="h-4 w-4 rounded border-[#ddcdbd]"
             />
             이상 있음
@@ -698,16 +779,16 @@ function BowelSleepTab({ record, onChange }: { record: CareRecord; onChange: (re
       </article>
 
       <article className="rounded-2xl border border-[#ead7c8]">
-        <h3 className="border-b border-[#ead7c8] px-4 py-3 font-bold text-slate-900">수면 기록 (전일)</h3>
-        <div className="grid gap-4 p-4 md:grid-cols-[1fr_1fr_1fr]">
-          <TextInput label="수면 시간" value={record.bowelSleep.sleepHours} onChange={(value) => onChange({ ...record, bowelSleep: { ...record.bowelSleep, sleepHours: value } })} />
-          <TextInput label="야간 각성" value={record.bowelSleep.nightWake} onChange={(value) => onChange({ ...record, bowelSleep: { ...record.bowelSleep, nightWake: value } })} />
+        <div className="border-b border-[#ead7c8] px-4 py-3 font-bold text-slate-900">수면 기록 (전일)</div>
+        <div className="grid gap-4 p-4 lg:grid-cols-3">
+          <InputField label="수면 시간" value={record.bowelSleep.sleepHours} onChange={(value) => updateBowelSleep("sleepHours", value)} />
+          <InputField label="야간 각성" value={record.bowelSleep.nightWake} onChange={(value) => updateBowelSleep("nightWake", value)} />
           <div>
             <p className="mb-2 text-xs font-bold text-slate-400">수면의 질</p>
             <SegmentedButtons
               value={record.bowelSleep.sleepQuality}
               options={qualityOptions}
-              onChange={(value) => onChange({ ...record, bowelSleep: { ...record.bowelSleep, sleepQuality: value } })}
+              onChange={(value) => updateBowelSleep("sleepQuality", value)}
             />
           </div>
         </div>
@@ -716,78 +797,93 @@ function BowelSleepTab({ record, onChange }: { record: CareRecord; onChange: (re
   );
 }
 
-function HandoverTab({ record, onChange }: { record: CareRecord; onChange: (record: CareRecord) => void }) {
+function HandoverTab({
+  record,
+  onChange,
+}: {
+  record: AdminCareRecord;
+  onChange: (record: AdminCareRecord, reason: string) => void;
+}) {
   return (
     <section className="space-y-5">
-      <TextArea
+      <TextareaField
         label="관찰 및 특이사항"
         value={record.handover.observationMemo}
-        placeholder="관찰된 사실만 기록합니다. 의료 판단 표현은 제외합니다."
-        onChange={(value) => onChange({ ...record, handover: { ...record.handover, observationMemo: value } })}
+        onChange={(value) =>
+          onChange(
+            {
+              ...record,
+              handover: { ...record.handover, observationMemo: value },
+            },
+            "관찰 및 특이사항 수정"
+          )
+        }
       />
-      <div className="rounded-2xl bg-[#738178] px-5 py-4 text-white">
-        <p className="font-bold">다음 케어기버를 위한 인수인계 메모</p>
-        <p className="mt-2 text-sm opacity-90">다음 방문자가 알아야 할 사항입니다. 수정 후 저장하면 관리자 기준 검토본으로 반영됩니다.</p>
-      </div>
-      <TextArea
-        label="인수인계 메모"
+      <TextareaField
+        label="다음 케어기버를 위한 인수인계 메모"
         value={record.handover.nextCareMemo}
-        placeholder="예: 다음 방문 시 수분 섭취 확인 필요"
-        onChange={(value) => onChange({ ...record, handover: { ...record.handover, nextCareMemo: value } })}
+        onChange={(value) =>
+          onChange(
+            {
+              ...record,
+              handover: { ...record.handover, nextCareMemo: value },
+            },
+            "인수인계 메모 수정"
+          )
+        }
       />
-      <div className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm leading-6 text-amber-800">
-        <strong>비의료 재가 돌봄 기록</strong>
-        <p className="mt-1">진단·처방·약물 투여 판단 등 의료 행위에 해당하는 내용은 기록하지 않습니다. 관찰된 사실과 수행 내용만 관리합니다.</p>
+      <div className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-800">
+        비의료 재가 돌봄 기록입니다. 진단/처방/약물 투여 판단 등 의료 행위에 해당하는 표현은 기록하지 않습니다.
       </div>
     </section>
   );
 }
 
-function SummaryCard({ title, value, helper, tone = "default" }: { title: string; value: string; helper: string; tone?: "default" | "blue" | "amber" | "green" }) {
-  const toneClassName = {
-    default: "border-[#ead7c8] bg-white text-slate-900",
-    blue: "border-blue-200 bg-blue-50 text-blue-700",
-    amber: "border-amber-200 bg-amber-50 text-amber-700",
-    green: "border-green-200 bg-green-50 text-green-700",
-  }[tone];
-
-  return (
-    <article className={`rounded-2xl border p-4 shadow-sm ${toneClassName}`}>
-      <p className="text-xs font-bold text-slate-500">{title}</p>
-      <p className="mt-2 text-2xl font-black">{value}</p>
-      <p className="mt-1 text-xs font-semibold opacity-80">{helper}</p>
-    </article>
-  );
-}
-
-function FilterSelect({ label, value, onChange, options }: { label: string; value: string; onChange: (value: string) => void; options: { id: string; label: string }[] }) {
+function FilterSelect({
+  label,
+  value,
+  onChange,
+  options,
+  disabled = false,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: SelectOption[];
+  disabled?: boolean;
+}) {
   return (
     <label className="block">
       <span className="text-xs font-bold text-slate-500">{label}</span>
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="mt-2 w-full rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm font-semibold text-slate-700 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/20"
+        disabled={disabled}
+        className="mt-2 w-full rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm font-semibold text-slate-700 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/20 disabled:bg-slate-50 disabled:text-slate-400"
       >
-        <option value="all">전체</option>
-        {options.map((option) => (
-          <option key={option.id} value={option.id}>{option.label}</option>
-        ))}
+        {options.length === 0 ? (
+          <option value="">기록 없음</option>
+        ) : (
+          options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.helper ? `${option.label} · ${option.helper}` : option.label}
+            </option>
+          ))
+        )}
       </select>
     </label>
   );
 }
 
-function InfoBox({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-2xl border border-[#ead7c8] bg-[#fffaf6] px-4 py-3">
-      <p className="text-xs font-bold text-slate-400">{label}</p>
-      <p className="mt-1 truncate text-sm font-bold text-slate-800">{value}</p>
-    </div>
-  );
-}
-
-function SegmentedButtons<T extends string>({ value, options, onChange }: { value: T; options: readonly T[]; onChange: (value: T) => void }) {
+function SegmentedButtons<T extends string>({
+  value,
+  options,
+  onChange,
+}: {
+  value: T;
+  options: readonly T[];
+  onChange: (value: T) => void;
+}) {
   return (
     <div className="inline-flex overflow-hidden rounded-xl border border-[#ddcdbd]">
       {options.map((option) => (
@@ -795,7 +891,7 @@ function SegmentedButtons<T extends string>({ value, options, onChange }: { valu
           key={option}
           type="button"
           onClick={() => onChange(option)}
-          className={`min-w-16 border-r border-[#ddcdbd] px-4 py-2 text-sm font-semibold transition last:border-r-0 ${
+          className={`border-r border-[#ddcdbd] px-4 py-2 text-sm font-semibold last:border-r-0 ${
             value === option ? "bg-[#1f3b2d] text-white" : "bg-white text-slate-600 hover:bg-[#fffaf6]"
           }`}
         >
@@ -806,7 +902,7 @@ function SegmentedButtons<T extends string>({ value, options, onChange }: { valu
   );
 }
 
-function TextInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+function InputField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   return (
     <label className="block">
       <span className="text-xs font-bold text-slate-400">{label}</span>
@@ -819,7 +915,7 @@ function TextInput({ label, value, onChange }: { label: string; value: string; o
   );
 }
 
-function TextArea({ label, value, placeholder, onChange }: { label: string; value: string; placeholder: string; onChange: (value: string) => void }) {
+function TextareaField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   return (
     <label className="block">
       <span className="text-sm font-bold text-slate-700">{label}</span>
@@ -827,29 +923,63 @@ function TextArea({ label, value, placeholder, onChange }: { label: string; valu
         value={value}
         onChange={(event) => onChange(event.target.value)}
         rows={5}
-        placeholder={placeholder}
         className="mt-2 w-full rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm leading-6 outline-none focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/20"
       />
     </label>
   );
 }
 
-function createChecklist(overrides: Partial<Record<string, { checked: boolean; note: string }>> = {}) {
+function createChecklist(values: Partial<Record<string, { checked: boolean; note: string }>>) {
   return careCategories.reduce<Record<string, { checked: boolean; note: string }>>((result, category) => {
-    result[category.id] = overrides[category.id] ?? { checked: false, note: "" };
+    result[category.id] = values[category.id] ?? { checked: false, note: "" };
     return result;
   }, {});
 }
 
-function uniqueOptions(records: CareRecord[], idKey: "patientId" | "caregiverId", labelKey: "patientName" | "caregiverName") {
-  const optionMap = new Map<string, string>();
+function uniqueOptions(
+  records: AdminCareRecord[],
+  valueKey: "patientId" | "caregiverId",
+  labelKey: "patientName" | "caregiverName",
+  helperKey: "patientPhone" | "caregiverPhone"
+): SelectOption[] {
+  const map = new Map<string, SelectOption>();
+
   records.forEach((record) => {
-    optionMap.set(record[idKey], record[labelKey]);
+    const value = record[valueKey];
+    if (!map.has(value)) {
+      map.set(value, {
+        value,
+        label: record[labelKey],
+        helper: record[helperKey],
+      });
+    }
   });
 
-  return Array.from(optionMap.entries()).map(([id, label]) => ({ id, label }));
+  return Array.from(map.values());
 }
 
-function cloneRecord(record: CareRecord): CareRecord {
-  return JSON.parse(JSON.stringify(record)) as CareRecord;
+function appendNotification(notification: {
+  recordId: string;
+  patientName: string;
+  caregiverName: string;
+  reason: string;
+  sentAt: string;
+}) {
+  try {
+    const previous = window.localStorage.getItem(notificationStorageKey);
+    const parsed = previous ? JSON.parse(previous) : [];
+    const notifications = Array.isArray(parsed) ? parsed : [];
+    window.localStorage.setItem(notificationStorageKey, JSON.stringify([notification, ...notifications]));
+  } catch {
+    window.localStorage.setItem(notificationStorageKey, JSON.stringify([notification]));
+  }
+}
+
+function formatNow() {
+  return new Intl.DateTimeFormat("ko-KR", {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date());
 }

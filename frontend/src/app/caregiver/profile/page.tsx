@@ -1,73 +1,448 @@
+"use client";
+
+import { useMemo, useState } from "react";
+
 import { caregiverProfile } from "../_data/caregiverDashboard";
 
-const availableDays = ["월", "화", "수", "목", "금"];
-const services = ["복약 확인", "인지 활동", "식사 보조", "산책 동행", "정서 지원"];
-const regions = ["서울 마포구", "서울 서대문구", "서울 은평구"];
+type AvailabilityGrid = Record<string, number[]>;
+
+type ProfilePayload = {
+  introduction: string;
+  services: string[];
+  serviceAreas: string[];
+  languages: string[];
+  baseHourlyRate: number;
+  certifications: string[];
+  availability: AvailabilityGrid;
+};
+
+const PROFILE_STORAGE_KEY = "careadvisor:caregiver:profile:v1";
+
+const weekDays = ["월", "화", "수", "목", "금", "토", "일"];
+const hours = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+
+const serviceOptions = [
+  "신체 돌봄",
+  "이동 지원",
+  "식사 · 영양",
+  "생활 가사",
+  "운동 보조",
+  "정서 돌봄",
+  "인지 활동",
+  "안전 관리",
+  "복약 알림",
+  "수면 돌봄",
+  "병원 동행",
+  "산책 동행",
+];
+
+const serviceIconMap: Record<string, string> = {
+  "신체 돌봄": "🛁",
+  "이동 지원": "🚶",
+  "식사 · 영양": "🍽️",
+  "생활 가사": "🧺",
+  "운동 보조": "🏃",
+  "정서 돌봄": "💬",
+  "인지 활동": "🧠",
+  "안전 관리": "🛡️",
+  "복약 알림": "⏰",
+  "수면 돌봄": "🌙",
+  "병원 동행": "🏥",
+  "산책 동행": "🌿",
+};
+
+const initialIntroduction = "13년 경력의 전문 요양보호사입니다. 비의료 돌봄 서비스를 정성껏 제공합니다.";
+const initialServices = ["운동 보조", "복약 알림", "이동 지원", "인지 활동"];
+const initialAreas = ["마포구", "동대문구"];
+const initialLanguages = ["한국어", "영어"];
+const initialCertifications = ["요양보호사", "치매전문교육"];
 
 export default function CaregiverProfilePage() {
+  const [introduction, setIntroduction] = useState(initialIntroduction);
+  const [selectedServices, setSelectedServices] = useState<string[]>(initialServices);
+  const [serviceInput, setServiceInput] = useState("");
+  const [isServiceOpen, setIsServiceOpen] = useState(false);
+  const [serviceAreas, setServiceAreas] = useState<string[]>(initialAreas);
+  const [areaInput, setAreaInput] = useState("");
+  const [languages, setLanguages] = useState<string[]>(initialLanguages);
+  const [languageInput, setLanguageInput] = useState("");
+  const [baseHourlyRate, setBaseHourlyRate] = useState(String(caregiverProfile.baseHourlyRate));
+  const [certifications, setCertifications] = useState<string[]>(initialCertifications);
+  const [certificationInput, setCertificationInput] = useState("");
+  const [availability, setAvailability] = useState<AvailabilityGrid>(() => createAvailability([9, 10, 11, 12, 13, 14, 15, 16]));
+  const [saveMessage, setSaveMessage] = useState("");
+
+  const profilePayload = useMemo<ProfilePayload>(
+    () => ({
+      introduction,
+      services: selectedServices,
+      serviceAreas,
+      languages,
+      baseHourlyRate: Number(baseHourlyRate.replace(/,/g, "")) || 0,
+      certifications,
+      availability,
+    }),
+    [availability, baseHourlyRate, certifications, introduction, languages, selectedServices, serviceAreas]
+  );
+
+  function toggleService(service: string) {
+    setSelectedServices((current) =>
+      current.includes(service) ? current.filter((item) => item !== service) : [...current, service]
+    );
+  }
+
+  function addCustomService() {
+    const value = serviceInput.trim();
+    if (!value) {
+      return;
+    }
+
+    setSelectedServices((current) => (current.includes(value) ? current : [...current, value]));
+    setServiceInput("");
+  }
+
+  function removeService(service: string) {
+    setSelectedServices((current) => current.filter((item) => item !== service));
+  }
+
+  function saveProfile() {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profilePayload));
+    }
+    setSaveMessage("케어기버 프로필이 임시 저장되었습니다. 추후 FastAPI 프로필 API로 교체하면 됩니다.");
+  }
+
   return (
-    <>
-      <header className="mb-5 rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm sm:p-6">
-        <div className="flex items-center gap-4">
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#a67c3d] text-2xl font-bold text-white">
-            권
-          </div>
+    <section className="rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm sm:p-6">
+      <header className="mb-6">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-blue-900">
-              {caregiverProfile.name} {caregiverProfile.role}님
-            </h1>
-            <p className="mt-2 text-sm text-slate-500">비의료 재가 돌봄 담당자 프로필</p>
+            <p className="text-sm font-semibold text-[#b85c3d]">CareAdvisor</p>
+            <h1 className="mt-2 text-2xl font-bold text-slate-900">케어기버 프로필</h1>
+            <p className="mt-2 text-sm text-slate-500">
+              비의료 돌봄 서비스 범위 내에서 본인의 경력과 제공 가능한 서비스를 등록하세요.
+            </p>
+          </div>
+          <div className="flex items-center gap-3 rounded-2xl border border-[#ead7c8] bg-[#fffaf6] px-4 py-3">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#a67c3d] text-xl font-bold text-white">
+              권
+            </div>
+            <div>
+              <p className="font-bold text-slate-900">{caregiverProfile.name} {caregiverProfile.role}님</p>
+              <p className="mt-1 text-xs text-slate-500">프로필 편집 모드</p>
+            </div>
           </div>
         </div>
       </header>
 
-      <section className="grid gap-5 xl:grid-cols-[0.9fr_1.1fr]">
-        <article className="rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm">
-          <h2 className="font-bold text-slate-900">기본 정보</h2>
-          <div className="mt-5 space-y-3 text-sm text-slate-600">
-            <ProfileRow label="이름" value={caregiverProfile.name} />
-            <ProfileRow label="역할" value={caregiverProfile.role} />
-            <ProfileRow label="기준 시급" value={`${caregiverProfile.baseHourlyRate.toLocaleString("ko-KR")}원`} />
-            <ProfileRow label="주간 근무 한도" value={`${caregiverProfile.weeklyHourLimit}시간`} />
+      <div className="space-y-7">
+        <label className="block">
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <span className="text-sm font-semibold text-slate-700">자기소개</span>
+            <span className="text-xs text-slate-400">{introduction.length} / 2000</span>
           </div>
-        </article>
+          <textarea
+            value={introduction}
+            onChange={(event) => setIntroduction(event.target.value)}
+            maxLength={2000}
+            rows={5}
+            className="w-full rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm leading-6 outline-none transition focus:border-[#1f3b2d] focus:ring-2 focus:ring-[#1f3b2d]/15"
+            placeholder="경력, 제공 가능한 비의료 돌봄 서비스, 선호하는 근무 형태를 입력하세요."
+          />
+        </label>
 
-        <article className="rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm">
-          <h2 className="font-bold text-slate-900">근무 가능 정보</h2>
-          <div className="mt-5 space-y-5">
-            <TagSection title="가능 요일" values={availableDays} />
-            <TagSection title="제공 서비스" values={services} />
-            <TagSection title="서비스 가능 지역" values={regions} />
+        <section>
+          <p className="mb-2 text-sm font-semibold text-slate-700">제공 서비스</p>
+          <div className="relative">
+            <div
+              className={`min-h-12 rounded-xl border bg-white px-3 py-2 transition ${
+                isServiceOpen ? "border-[#1f3b2d] ring-2 ring-[#1f3b2d]/15" : "border-[#ddcdbd]"
+              }`}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedServices.map((service) => (
+                  <Tag key={service} value={`${serviceIconMap[service] ?? "＋"} ${service}`} onRemove={() => removeService(service)} />
+                ))}
+                <input
+                  value={serviceInput}
+                  onFocus={() => setIsServiceOpen(true)}
+                  onChange={(event) => setServiceInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      addCustomService();
+                    }
+                  }}
+                  className="min-w-44 flex-1 bg-transparent px-2 py-1 text-sm outline-none"
+                  placeholder="직접 입력 후 Enter"
+                />
+                <button
+                  type="button"
+                  onClick={() => setIsServiceOpen((current) => !current)}
+                  className="ml-auto rounded-md px-2 py-1 text-sm text-slate-400 hover:text-[#1f3b2d]"
+                >
+                 ⌄
+                </button>
+              </div>
+            </div>
+
+            {isServiceOpen && (
+              <div className="absolute left-0 right-0 z-20 mt-2 max-h-72 overflow-y-auto rounded-2xl border border-[#ead7c8] bg-white p-2 shadow-xl">
+                {serviceOptions.map((service) => {
+                  const isSelected = selectedServices.includes(service);
+                  return (
+                    <button
+                      key={service}
+                      type="button"
+                      onClick={() => toggleService(service)}
+                      className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm transition ${
+                        isSelected ? "bg-slate-700 text-white" : "text-slate-700 hover:bg-[#fffaf6]"
+                      }`}
+                    >
+                      <span>{serviceIconMap[service]} {service}</span>
+                      {isSelected && <span>✓</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        </article>
-      </section>
-    </>
-  );
-}
+          <p className="mt-2 text-xs text-slate-400">
+            기본 카테고리를 선택하거나 직접 입력할 수 있습니다. 저장 시 배열 형태로 API에 전달하기 쉽게 구성했습니다.
+          </p>
+        </section>
 
-function ProfileRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between gap-4 rounded-2xl border border-[#ead7c8] bg-[#fffaf6] px-4 py-3">
-      <span className="font-semibold text-slate-500">{label}</span>
-      <span className="font-bold text-slate-800">{value}</span>
-    </div>
-  );
-}
+        <section>
+          <div className="mb-2 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <p className="text-sm font-semibold text-slate-700">가능 요일 · 시간대</p>
+              <p className="mt-1 text-xs text-slate-400">
+                각 셀은 1시간 단위입니다. 클릭하면 선택/해제됩니다. 예: 월 09시 셀 = 월요일 09:00-10:00 가능.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <PresetButton label="평일 09-17시" onClick={() => setAvailability(createAvailability([9, 10, 11, 12, 13, 14, 15, 16]))} />
+              <PresetButton label="평일 오전 (06-11)" onClick={() => setAvailability(createAvailability([6, 7, 8, 9, 10], ["월", "화", "수", "목", "금"]))} />
+              <PresetButton label="평일 야간 (18-23)" onClick={() => setAvailability(createAvailability([18, 19, 20, 21, 22], ["월", "화", "수", "목", "금"]))} />
+              <PresetButton label="전 요일 24시간" onClick={() => setAvailability(createAvailability(hours, weekDays))} />
+              <PresetButton label="전체 지우기" onClick={() => setAvailability(emptyAvailability())} />
+            </div>
+          </div>
 
-function TagSection({ title, values }: { title: string; values: string[] }) {
-  return (
-    <div>
-      <p className="mb-2 text-sm font-semibold text-slate-500">{title}</p>
-      <div className="flex flex-wrap gap-2">
-        {values.map((value) => (
-          <span
-            key={value}
-            className="rounded-md border border-[#ead7c8] bg-[#fffaf6] px-3 py-1.5 text-xs font-semibold text-slate-600"
+          <div className="overflow-x-auto rounded-2xl border border-[#ead7c8]">
+            <table className="w-full min-w-[980px] border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-50 text-slate-500">
+                  <th className="w-28 border-b border-r border-[#ead7c8] px-3 py-2 text-left font-semibold">요일 / 시간</th>
+                  {hours.map((hour) => (
+                    <th key={hour} className="border-b border-r border-[#ead7c8] px-3 py-2 text-center font-semibold">
+                      {hour}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {weekDays.map((day) => (
+                  <tr key={day}>
+                    <th className="border-r border-[#ead7c8] bg-white px-3 py-3 text-left font-bold text-slate-700">{day}</th>
+                    {hours.map((hour) => {
+                      const selected = availability[day]?.includes(hour) ?? false;
+                      return (
+                        <td key={`${day}-${hour}`} className="border-r border-t border-[#f0e2d6] p-0">
+                          <button
+                            type="button"
+                            onClick={() => setAvailability((current) => toggleAvailability(current, day, hour))}
+                            className={`h-8 w-full transition ${
+                              selected ? "bg-blue-500 hover:bg-blue-600" : "bg-white hover:bg-blue-50"
+                            }`}
+                            aria-label={`${day} ${hour}시 ${selected ? "해제" : "선택"}`}
+                          />
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <TagInputSection
+          title="서비스 가능 지역"
+          values={serviceAreas}
+          inputValue={areaInput}
+          placeholder="예: 서대문구"
+          onInputChange={setAreaInput}
+          onAdd={() => {
+            const value = areaInput.trim();
+            if (!value) return;
+            setServiceAreas((current) => (current.includes(value) ? current : [...current, value]));
+            setAreaInput("");
+          }}
+          onRemove={(value) => setServiceAreas((current) => current.filter((item) => item !== value))}
+        />
+
+        <TagInputSection
+          title="언어"
+          values={languages}
+          inputValue={languageInput}
+          placeholder="예: 중국어"
+          onInputChange={setLanguageInput}
+          onAdd={() => {
+            const value = languageInput.trim();
+            if (!value) return;
+            setLanguages((current) => (current.includes(value) ? current : [...current, value]));
+            setLanguageInput("");
+          }}
+          onRemove={(value) => setLanguages((current) => current.filter((item) => item !== value))}
+        />
+
+        <label className="block max-w-xs">
+          <span className="text-sm font-semibold text-slate-700">기본 시급(원)</span>
+          <input
+            value={baseHourlyRate}
+            onChange={(event) => setBaseHourlyRate(event.target.value.replace(/[^0-9]/g, ""))}
+            className="mt-2 w-full rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm outline-none transition focus:border-[#1f3b2d] focus:ring-2 focus:ring-[#1f3b2d]/15"
+            placeholder="기본 시급"
+          />
+        </label>
+
+        <TagInputSection
+          title="자격증 (쉼표 구분)"
+          values={certifications}
+          inputValue={certificationInput}
+          placeholder="예: 응급처치교육"
+          onInputChange={setCertificationInput}
+          onAdd={() => {
+            const values = certificationInput
+              .split(",")
+              .map((item) => item.trim())
+              .filter(Boolean);
+            if (values.length === 0) return;
+            setCertifications((current) => Array.from(new Set([...current, ...values])));
+            setCertificationInput("");
+          }}
+          onRemove={(value) => setCertifications((current) => current.filter((item) => item !== value))}
+        />
+
+        {saveMessage && (
+          <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">
+            {saveMessage}
+          </p>
+        )}
+
+        <div className="flex flex-col gap-3 border-t border-[#f0e2d6] pt-5 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-slate-400">
+            저장 데이터는 localStorage에 임시 보관됩니다. 백엔드 연결 시 이 payload를 PATCH /caregivers/me/profile 형태로 전송하면 됩니다.
+          </p>
+          <button
+            type="button"
+            onClick={saveProfile}
+            className="rounded-xl bg-[#b85c3d] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
           >
-            {value}
-          </span>
-        ))}
+            저장
+          </button>
+        </div>
       </div>
-    </div>
+    </section>
   );
+}
+
+function Tag({ value, onRemove }: { value: string; onRemove: () => void }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">
+      {value}
+      <button type="button" onClick={onRemove} className="text-slate-400 hover:text-red-500">
+        ×
+      </button>
+    </span>
+  );
+}
+
+function PresetButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="rounded-lg border border-[#ead7c8] bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
+    >
+      {label}
+    </button>
+  );
+}
+
+function TagInputSection({
+  title,
+  values,
+  inputValue,
+  placeholder,
+  onInputChange,
+  onAdd,
+  onRemove,
+}: {
+  title: string;
+  values: string[];
+  inputValue: string;
+  placeholder: string;
+  onInputChange: (value: string) => void;
+  onAdd: () => void;
+  onRemove: (value: string) => void;
+}) {
+  return (
+    <section>
+      <p className="mb-2 text-sm font-semibold text-slate-700">{title}</p>
+      <div className="rounded-xl border border-[#ddcdbd] bg-white px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {values.map((value) => (
+            <Tag key={value} value={value} onRemove={() => onRemove(value)} />
+          ))}
+          <input
+            value={inputValue}
+            onChange={(event) => onInputChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                onAdd();
+              }
+            }}
+            className="min-w-44 flex-1 bg-transparent px-2 py-1 text-sm outline-none"
+            placeholder={placeholder}
+          />
+          <button
+            type="button"
+            onClick={onAdd}
+            className="rounded-lg border border-[#ead7c8] px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-[#b85c3d] hover:text-[#b85c3d]"
+          >
+            추가
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function createAvailability(targetHours: number[], targetDays = ["월", "화", "수", "목", "금"]): AvailabilityGrid {
+  return weekDays.reduce<AvailabilityGrid>((acc, day) => {
+    acc[day] = targetDays.includes(day) ? [...targetHours] : [];
+    return acc;
+  }, {});
+}
+
+function emptyAvailability(): AvailabilityGrid {
+  return weekDays.reduce<AvailabilityGrid>((acc, day) => {
+    acc[day] = [];
+    return acc;
+  }, {});
+}
+
+function toggleAvailability(current: AvailabilityGrid, day: string, hour: number): AvailabilityGrid {
+  const currentHours = current[day] ?? [];
+  const nextHours = currentHours.includes(hour)
+    ? currentHours.filter((item) => item !== hour)
+    : [...currentHours, hour].sort((a, b) => a - b);
+
+  return {
+    ...current,
+    [day]: nextHours,
+  };
 }

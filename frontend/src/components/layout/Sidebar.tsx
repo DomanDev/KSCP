@@ -25,8 +25,6 @@ const adminMenuItems: SidebarItem[] = [
   { label: "AI 승인", href: "/dashboard/ai-approvals", icon: "▥" },
   { label: "메시지함", href: "/dashboard/messages", icon: "☵" },
   { label: "감사", href: "/dashboard/audit", icon: "▧" },
-  { label: "관리자 커뮤니티", href: "/dashboard/admin-community", icon: "▤" },
-  { label: "모더레이션", href: "/dashboard/moderation", icon: "◇" },
 ];
 
 export default function Sidebar() {

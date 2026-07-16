@@ -26,6 +26,10 @@ class CaregiverService:
         CaregiverAssignmentStatus.ACTIVE.value,
     }
 
+    ADMIN_ALLOWED_ASSIGNMENT_STATUSES = {
+        assignment_status.value
+        for assignment_status in CaregiverAssignmentStatus
+    }
     @staticmethod
     def list_available_caregivers(
         db: Session,

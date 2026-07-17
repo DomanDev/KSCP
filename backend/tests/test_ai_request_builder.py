@@ -17,6 +17,11 @@ def sanitized_input() -> dict:
         "email": "user@example.com",
         "api_key": "secret",
         "messages": [{"role": "user", "content": "provider-specific"}],
+        "clean_notes": "sanitized note",
+        "diseasePrecaution": "avoid unsupervised walking",
+        "unexpectedManual": "use the agreed calming routine",
+        "foodPreference": "soft food preferred",
+        "sleepPatternDetail": "dim lights before bedtime",
     }
 
 
@@ -48,6 +53,11 @@ def test_request_builder_drops_sensitive_and_provider_specific_fields() -> None:
     assert "email" not in safe_input
     assert "api_key" not in safe_input
     assert "messages" not in safe_input
+    assert safe_input["clean_notes"] == "sanitized note"
+    assert safe_input["diseasePrecaution"] == "avoid unsupervised walking"
+    assert safe_input["unexpectedManual"] == "use the agreed calming routine"
+    assert safe_input["foodPreference"] == "soft food preferred"
+    assert safe_input["sleepPatternDetail"] == "dim lights before bedtime"
     assert "Sensitive free text" not in str(request)
     assert "user@example.com" not in str(request)
 

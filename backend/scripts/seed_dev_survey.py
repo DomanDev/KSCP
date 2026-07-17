@@ -29,6 +29,12 @@ QUESTION_DEFINITIONS: list[dict[str, Any]] = [
         "is_required": False,
     },
     {
+        "question_key": "diseasePrecaution",
+        "question_text": "질환별 주의사항 또는 금지 행동을 입력해 주세요.",
+        "question_type": SurveyQuestionType.TEXTAREA.value,
+        "is_required": False,
+    },
+    {
         "question_key": "allergy",
         "question_text": "환자의 알레르기 정보를 입력해 주세요.",
         "question_type": SurveyQuestionType.TEXTAREA.value,
@@ -57,6 +63,12 @@ QUESTION_DEFINITIONS: list[dict[str, Any]] = [
         "question_text": "환자의 식이 유형을 입력해 주세요.",
         "question_type": SurveyQuestionType.TEXT.value,
         "is_required": True,
+    },
+    {
+        "question_key": "foodPreference",
+        "question_text": "선호·비선호 음식과 식사 형태를 입력해 주세요.",
+        "question_type": SurveyQuestionType.TEXTAREA.value,
+        "is_required": False,
     },
     {
         "question_key": "adl",
@@ -101,8 +113,20 @@ QUESTION_DEFINITIONS: list[dict[str, Any]] = [
         "is_required": False,
     },
     {
+        "question_key": "sleepPatternDetail",
+        "question_text": "세부 수면 패턴과 취침 전 루틴을 입력해 주세요.",
+        "question_type": SurveyQuestionType.TEXTAREA.value,
+        "is_required": False,
+    },
+    {
         "question_key": "riskBehaviors",
         "question_text": "관찰이 필요한 위험 행동을 입력해 주세요.",
+        "question_type": SurveyQuestionType.TEXTAREA.value,
+        "is_required": False,
+    },
+    {
+        "question_key": "unexpectedManual",
+        "question_text": "돌발 상황 발생 시 대응 방법을 입력해 주세요.",
         "question_type": SurveyQuestionType.TEXTAREA.value,
         "is_required": False,
     },

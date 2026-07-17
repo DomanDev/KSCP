@@ -70,11 +70,11 @@ class AIReportRequestBuilder:
             "treatments",
             "routine",
             "behavior",
-            "clean_notes"
+            "clean_notes",
             "diseasePrecaution",
             "unexpectedManual",
             "foodPreference",
-            "sleepPatternDetail"
+            "sleepPatternDetail",
         }
         return {
             key: sanitized_input[key]

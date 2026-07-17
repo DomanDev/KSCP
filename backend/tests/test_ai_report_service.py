@@ -20,10 +20,58 @@ from app.services.ai_provider import AIProviderResponse, PlaceholderAIProvider
 from app.services.ai_report_service import AIReportService
 from app.services.auth_service import AuthService
 from app.services.fake_ai_provider import DevelopmentFakeAIProvider
+from app.services.prompt_builder import SanitizedSurveyInputBuilder
 
 
 def valid_report_payload() -> dict:
     return DevelopmentFakeAIProvider().generate_report({}).result_dict()
+
+
+def test_approved_narrative_fields_are_sanitized_for_ai_input() -> None:
+    questions = {
+        key: type("Question", (), {"question_type": "TEXTAREA"})()
+        for key in SanitizedSurveyInputBuilder.APPROVED_NARRATIVE_KEYS
+    }
+    answers = {
+        "diseasePrecaution": "  혼자 외출하지 않도록   확인 ",
+        "unexpectedManual": "보호자와 합의한 진정 루틴 사용",
+        "foodPreference": "부드러운 음식 선호",
+        "sleepPatternDetail": "취침 전 조도를 낮춤",
+    }
+
+    normalized, excluded = SanitizedSurveyInputBuilder._build_normalized_answers(
+        answers,
+        questions,
+    )
+
+    assert normalized == {
+        "diseasePrecaution": "혼자 외출하지 않도록 확인",
+        "foodPreference": "부드러운 음식 선호",
+        "sleepPatternDetail": "취침 전 조도를 낮춤",
+        "unexpectedManual": "보호자와 합의한 진정 루틴 사용",
+    }
+    assert excluded == []
+
+
+def test_approved_narrative_field_over_limit_is_excluded() -> None:
+    questions = {
+        "diseasePrecaution": type(
+            "Question",
+            (),
+            {"question_type": "TEXTAREA"},
+        )()
+    }
+
+    normalized, excluded = SanitizedSurveyInputBuilder._build_normalized_answers(
+        {
+            "diseasePrecaution": "x"
+            * (SanitizedSurveyInputBuilder.MAX_NARRATIVE_LENGTH + 1)
+        },
+        questions,
+    )
+
+    assert normalized == {}
+    assert excluded == ["diseasePrecaution"]
 
 
 class SuccessfulFakeProvider:

@@ -842,10 +842,11 @@ function BasicStep({
       />
       
       <TextAreaInput
-      label="질환별 주의사항 (절대 금지 행동)"
-      value={form.diseasePrecaution}
-      onChange={(value) => onChange("diseasePrecaution", value)}
-      placeholder="예: 당뇨 환자라 간식 절대 금지, 치매 환자라 혼자 외출 금지"
+        label="질환별 주의사항 (절대 금지 행동)"
+        value={form.diseasePrecaution}
+        onChange={(value) => onChange("diseasePrecaution", value)}
+        placeholder="예: 당뇨 환자라 간식 절대 금지, 치매 환자라 혼자 외출 금지"
+        maxLength={1000}
       />
 
       <TextInput
@@ -1186,6 +1187,7 @@ function HealthStep({
         value={form.foodPreference}
         onChange={(value) => onChange("foodPreference", value)}
         placeholder="식이 유형 외에 환자가 삼키기 힘들어하는 음식(연하곤란 여부)이나 싫어하는 음식, 좋아하는 간식 루틴을 세분화하여 입력해주세요."
+        maxLength={1000}
         />
       </div>
 
@@ -1358,6 +1360,7 @@ function RoutineStep({
         value={form.sleepPatternDetail}
         onChange={(value) => onChange("sleepPatternDetail", value)}
         placeholder="잠들기 전 루틴을 명시해주세요."
+        maxLength={1000}
       />
 
       <SectionTitle title="식사 및 영양" />
@@ -1501,10 +1504,11 @@ function CognitiveStep({
         onToggle={(value) => onToggleArray("riskBehaviors", value)}
       />
       <TextAreaInput
-      label="돌발 상황 대응 매뉴얼"
-      value={form.unexpectedManual}
-      onChange={(value) => onChange("unexpectedManual", value)}
-      placeholder="환자가 갑자기 화를 내거나 배회할 때 진정시키는 방법을 보호자가 미리 적어주세요."
+        label="돌발 상황 대응 매뉴얼"
+        value={form.unexpectedManual}
+        onChange={(value) => onChange("unexpectedManual", value)}
+        placeholder="환자가 갑자기 화를 내거나 배회할 때 진정시키는 방법을 보호자가 미리 적어주세요."
+        maxLength={1000}
       />
 
       <SectionTitle title="비상 상황 대응" />
@@ -1741,11 +1745,13 @@ function TextAreaInput({
   value,
   onChange,
   placeholder,
+  maxLength,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  maxLength?: number;
 }) {
   return (
     <label className="block">
@@ -1753,6 +1759,7 @@ function TextAreaInput({
 
       <textarea
         value={value}
+        maxLength={maxLength}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         className="mt-2 min-h-28 w-full rounded-2xl border border-[#ddcdbd] px-3 py-2.5 text-sm outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/20"

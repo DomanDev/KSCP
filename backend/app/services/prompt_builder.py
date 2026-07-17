@@ -9,6 +9,13 @@ from app.models.survey import SurveyResponse
 class SanitizedSurveyInputBuilder:
     INPUT_VERSION = "survey_response_ai_input_v1"
     FREE_TEXT_TYPES = {"TEXT", "TEXTAREA"}
+    APPROVED_NARRATIVE_KEYS = {
+        "diseasePrecaution",
+        "unexpectedManual",
+        "foodPreference",
+        "sleepPatternDetail",
+    }
+    MAX_NARRATIVE_LENGTH = 1000
 
     @staticmethod
     def build_input_summary(survey_response: SurveyResponse) -> dict[str, Any]:
@@ -58,7 +65,18 @@ class SanitizedSurveyInputBuilder:
                 excluded_fields.append(question_key)
                 continue
 
-            if SanitizedSurveyInputBuilder._is_safe_structured_value(value):
+            if (
+                question_key
+                in SanitizedSurveyInputBuilder.APPROVED_NARRATIVE_KEYS
+            ):
+                narrative = SanitizedSurveyInputBuilder._sanitize_narrative(
+                    value
+                )
+                if narrative is not None:
+                    normalized_answers[question_key] = narrative
+                else:
+                    excluded_fields.append(question_key)
+            elif SanitizedSurveyInputBuilder._is_safe_structured_value(value):
                 normalized_answers[question_key] = value
             else:
                 excluded_fields.append(question_key)
@@ -76,6 +94,20 @@ class SanitizedSurveyInputBuilder:
         if isinstance(value, list):
             return all(isinstance(item, (str, int, float, bool)) for item in value)
         return False
+
+    @staticmethod
+    def _sanitize_narrative(value: Any) -> str | None:
+        if not isinstance(value, str):
+            return None
+
+        cleaned = " ".join(value.split())
+        if (
+            not cleaned
+            or len(cleaned)
+            > SanitizedSurveyInputBuilder.MAX_NARRATIVE_LENGTH
+        ):
+            return None
+        return cleaned
 
 
 SurveyResponseAIInputBuilder = SanitizedSurveyInputBuilder

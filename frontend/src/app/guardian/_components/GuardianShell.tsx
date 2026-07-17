@@ -13,9 +13,6 @@ const guardianMenuItems = [
   { label: "간병인 배정", href: "/guardian/caregivers", icon: "♟" },
   { label: "청구", href: "/guardian/billing", icon: "ⓢ" },
   { label: "시니어 건강 테스트", href: "/guardian/health-test", icon: "♡" },
-  { label: "메시지함", href: "/guardian/messages", icon: "☵" },
-  { label: "커뮤니티", href: "/guardian/community", icon: "▤" },
-  { label: "관심사 그룹", href: "/guardian/groups", icon: "♧" },
 ];
 
 type UserRole = "USER" | "ADMIN" | "GUARDIAN" | "CAREGIVER";

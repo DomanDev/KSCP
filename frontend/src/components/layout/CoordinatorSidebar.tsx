@@ -8,14 +8,8 @@ import { getMe } from "@/lib/auth";
 
 const coordinatorMenuItems = [
   { label: "대시보드", href: "/coordinator", icon: "⌂" },
-  { label: "환자관리", href: "/coordinator/patients", icon: "♙" },
-  { label: "내 스케줄", href: "/coordinator/schedules", icon: "▣" },
-  { label: "오늘의 체크리스트", href: "/coordinator/checklists", icon: "☑" },
-  { label: "돌봄 기록", href: "/coordinator/care-records", icon: "▤" },
+  { label: "배정 요청", href: "/coordinator/requests", icon: "☑" },
   { label: "내 프로필", href: "/coordinator/profile", icon: "▧" },
-  { label: "메시지함", href: "/coordinator/messages", icon: "☵" },
-  { label: "커뮤니티", href: "/coordinator/community", icon: "▤" },
-  { label: "관심사 그룹", href: "/coordinator/groups", icon: "♧" },
 ];
 
 function getFallbackNameFromEmail(email: string) {

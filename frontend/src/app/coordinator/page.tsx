@@ -103,19 +103,6 @@ export default function CoordinatorPage() {
             >
               받은 요청
             </Link>
-            <Link
-              href="/coordinator/schedules"
-              className="rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
-            >
-              내 스케줄 보기
-            </Link>
-
-            <Link
-              href="/coordinator/care-records/new"
-              className="rounded-xl bg-[#b85c3d] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
-            >
-              돌봄 기록 작성
-            </Link>
           </div>
         </div>
       </header>
@@ -151,17 +138,10 @@ export default function CoordinatorPage() {
 
       <section className="mt-6 grid gap-6 xl:grid-cols-[1.4fr_0.8fr]">
         <div className="rounded-3xl border border-[#ead7c8] bg-white p-6 shadow-sm">
-          <div className="mb-5 flex items-center justify-between">
+          <div className="mb-5">
             <h2 className="text-xl font-bold">
               오늘의 돌봄 일정
             </h2>
-
-            <Link
-              href="/coordinator/schedules"
-              className="text-sm font-semibold text-slate-500 hover:text-[#b85c3d]"
-            >
-              전체 보기 ›
-            </Link>
           </div>
 
           <div className="space-y-4">
@@ -219,12 +199,6 @@ export default function CoordinatorPage() {
             ))}
           </div>
 
-          <Link
-            href="/coordinator/checklists"
-            className="mt-5 flex w-full items-center justify-center rounded-xl bg-[#b85c3d] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
-          >
-            체크리스트 상세 보기
-          </Link>
         </div>
       </section>
 
@@ -250,12 +224,6 @@ export default function CoordinatorPage() {
                   </p>
                 </div>
 
-                <Link
-                  href="/coordinator/patients"
-                  className="text-sm font-semibold text-[#b85c3d]"
-                >
-                  보기 ›
-                </Link>
               </div>
             ))}
           </div>

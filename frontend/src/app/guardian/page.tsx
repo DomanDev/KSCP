@@ -416,12 +416,6 @@ export default function GuardianPage() {
               </span>
             </div>
 
-            <Link
-              href="/guardian/messages"
-              className="text-sm font-semibold text-slate-500 hover:text-[#b85c3d]"
-            >
-              문의
-            </Link>
           </div>
 
           <div className="p-6">

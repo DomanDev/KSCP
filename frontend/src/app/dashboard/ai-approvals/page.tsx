@@ -564,32 +564,56 @@ export default function AdminAIApprovalsPage() {
         )}
 
         <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[1160px] border-collapse text-left text-sm">
+          <table className="w-full min-w-[1380px] table-fixed border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-[#ead7c8] bg-[#fbfaf8] text-slate-700">
-                <th className="px-4 py-3 font-bold">환자</th>
-                <th className="px-4 py-3 font-bold">성별</th>
-                <th className="px-4 py-3 font-bold">나이</th>
-                <th className="px-4 py-3 font-bold">인지상태</th>
-                <th className="px-4 py-3 font-bold">생성일</th>
-                <th className="px-4 py-3 font-bold">승인일</th>
-                <th className="px-4 py-3 font-bold">상태</th>
-                <th className="px-4 py-3 text-center font-bold">항목</th>
-                <th className="px-4 py-3 text-center font-bold">수정이력</th>
-                <th className="px-4 py-3 font-bold">액션</th>
+                <th className="w-[160px] px-3 py-3 text-center font-bold">
+                  환자
+                </th>
+                <th className="w-[80px] px-4 py-3 text-center font-bold">
+                  성별
+                </th>
+                <th className="w-[70px] px-4 py-3 text-center font-bold">
+                  나이
+                </th>
+                <th className="w-[120px] px-4 py-3 text-center font-bold">
+                  인지상태
+                </th>
+                <th className="w-[190px] px-4 py-3 text-center font-bold">
+                  생성일
+                </th>
+                <th className="w-[190px] px-4 py-3 text-center font-bold">
+                  승인일
+                </th>
+                <th className="w-[110px] px-4 py-3 text-center font-bold">
+                  상태
+                </th>
+                <th className="w-[80px] px-4 py-3 text-center font-bold">
+                  항목
+                </th>
+                <th className="w-[100px] px-4 py-3 text-center font-bold">
+                  수정이력
+                </th>
+                <th className="w-[105px] px-2 py-3 text-center font-bold">
+                  내용
+                </th>
+
+                <th className="w-[135px] px-2 py-3 text-center font-bold">
+                  액션
+                </th>
               </tr>
             </thead>
 
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-12 text-center text-slate-500">
+                  <td colSpan={11} className="px-4 py-12 text-center text-slate-500">
                     AI 승인 목록을 불러오는 중입니다.
                   </td>
                 </tr>
               ) : filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-12 text-center text-slate-500">
+                  <td colSpan={11} className="px-4 py-12 text-center text-slate-500">
                     표시할 AI 승인 항목이 없습니다.
                   </td>
                 </tr>
@@ -599,39 +623,65 @@ export default function AdminAIApprovalsPage() {
                     key={item.id}
                     className="border-b border-[#ead7c8] text-slate-700 last:border-b-0 hover:bg-[#fffaf6]"
                   >
-                    <td className="px-4 py-4">
-                      <div className="font-bold text-slate-900">
-                        {item.patient_name ?? "연결된 환자 없음"}
-                      </div>
-                      <div className="mt-1 text-xs text-slate-400">
-                        응답 {getShortId(item.survey_response_id)}
+                    <td className="px-3 py-4 text-center align-middle">
+                      <div className="mx-auto w-fit text-center">
+                        <div className="font-bold text-slate-900">
+                          {item.patient_name ?? "연결된 환자 없음"}
+                        </div>
+
+                        <div className="mt-1 text-xs text-slate-400">
+                          응답 {getShortId(item.survey_response_id)}
+                        </div>
                       </div>
                     </td>
-                    <td className="px-4 py-4">{getGenderLabel(item.patient_gender)}</td>
-                    <td className="px-4 py-4">{item.patient_age ?? "-"}</td>
-                    <td className="px-4 py-4">
+                    <td className="px-4 py-4 text-center align-middle">
+                      {getGenderLabel(item.patient_gender)}
+                    </td>
+
+                    <td className="px-4 py-4 text-center align-middle">
+                      {item.patient_age ?? "-"}
+                    </td>
+
+                    <td className="px-4 py-4 text-center align-middle">
                       {getCognitiveStatusLabel(item.cognitive_status)}
                     </td>
-                    <td className="px-4 py-4">{formatDateTime(item.created_at)}</td>
-                    <td className="px-4 py-4">{formatDateTime(item.approved_at)}</td>
-                    <td className="px-4 py-4">
+
+                    <td className="whitespace-nowrap px-4 py-4 text-center align-middle">
+                      {formatDateTime(item.created_at)}
+                    </td>
+
+                    <td className="whitespace-nowrap px-4 py-4 text-center align-middle">
+                      {formatDateTime(item.approved_at)}
+                    </td>
+
+                    <td className="px-4 py-4 text-center align-middle">
                       <span
-                        className={`rounded-md border px-2 py-1 text-xs font-semibold ${getStatusClass(item)}`}
+                        className={`inline-flex whitespace-nowrap rounded-md border px-2 py-1 text-xs font-semibold ${getStatusClass(item)}`}
                       >
                         {getStatusLabel(item)}
                       </span>
                     </td>
-                    <td className="px-4 py-4 text-center">{item.score ?? item.answer_count}</td>
-                    <td className="px-4 py-4 text-center">{item.has_revision ? "있음" : "-"}</td>
-                    <td className="px-4 py-4">
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() => void openDetail(item)}
-                          className="rounded-md border border-[#ddcdbd] bg-white px-3 py-1.5 font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
-                        >
-                          상세
-                        </button>
+
+                    <td className="px-4 py-4 text-center align-middle">
+                      {item.score ?? item.answer_count}
+                    </td>
+
+                    <td className="px-4 py-4 text-center align-middle">
+                      {item.has_revision ? "있음" : "-"}
+                    </td>
+                    <td className="px-2 py-4 text-center align-middle">
+                      <button
+                        type="button"
+                        onClick={() => void openDetail(item)}
+                        disabled={isWorking}
+                        className="whitespace-nowrap rounded-md border border-[#ddcdbd] bg-white px-3 py-1.5 font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        상세보기
+                      </button>
+                    </td>
+
+                    <td className="px-2 py-4 text-center align-middle">
+                      <div className="flex w-full items-center justify-center">
                         <RowActionButtons
                           item={item}
                           isWorking={isWorking}
@@ -808,7 +858,7 @@ function ActionButton({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="rounded-md bg-[#b85c3d] px-3 py-1.5 font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:opacity-50"
+      className="whitespace-nowrap rounded-md bg-[#b85c3d] px-3 py-1.5 font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:opacity-50"
     >
       {children}
     </button>
@@ -835,24 +885,19 @@ function DetailModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <section className="max-h-[90vh] w-full max-w-5xl overflow-y-auto rounded-lg bg-white p-6 shadow-2xl">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-sm font-semibold text-[#b85c3d]">
-              AIReport {getShortId(report.id)}
-            </p>
-            <h2 className="mt-2 text-2xl font-bold text-slate-900">AI 승인 상세</h2>
-            <p className="mt-2 text-sm text-slate-500">
-              original_result는 관리자 검토 참고용입니다. 사용자 화면이나 알림에는 노출하지
-              않습니다.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md border border-[#ddcdbd] bg-white px-4 py-2 text-sm font-semibold text-slate-600"
-          >
-            닫기
-          </button>
+        <div>
+          <p className="text-sm font-semibold text-[#b85c3d]">
+            AIReport {getShortId(report.id)}
+          </p>
+
+          <h2 className="mt-2 text-2xl font-bold text-slate-900">
+            AI 승인 상세
+          </h2>
+
+          <p className="mt-2 text-sm text-slate-500">
+            original_result는 관리자 검토 참고용입니다. 사용자 화면이나 알림에는 노출하지
+            않습니다.
+          </p>
         </div>
 
         <div className="mt-5 grid gap-3 md:grid-cols-3">
@@ -905,6 +950,14 @@ function DetailModal({
               최종 승인
             </ActionButton>
           )}
+          <button
+            type="button"
+            disabled={isWorking}
+            onClick={onClose}
+            className="rounded-md border border-[#ddcdbd] bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            닫기
+          </button>
         </div>
       </section>
     </div>

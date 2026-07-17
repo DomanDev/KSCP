@@ -11,6 +11,10 @@ from app.models.ai_report import AIReport, AIReportGenerationStatus
 from app.models.ai_request import AIRequest, AIRequestStatus
 from app.models.audit_log import AuditLog, AuditLogAction, AuditTargetType
 from app.models.patient import Patient
+from app.models.report_revision import (
+    ReportRevision,
+    ReportRevisionStatus,
+)
 from app.models.survey import (
     Survey,
     SurveyQuestion,
@@ -20,7 +24,13 @@ from app.models.survey import (
 )
 from app.models.user import User, UserRole
 from app.api.endpoints.admin_ai_reports import get_ai_provider
-from app.services.ai_provider import AIProviderResponse
+from app.api.endpoints.admin_ai_approvals import (
+    get_ai_provider as get_ai_approval_provider,
+)
+from app.services.ai_provider import (
+    AIProviderResponse,
+    PlaceholderAIProvider,
+)
 from app.services.auth_service import AuthService
 from app.services.fake_ai_provider import DevelopmentFakeAIProvider
 
@@ -132,6 +142,11 @@ def admin_ai_report_context():
             AuditLog.actor_user_id.in_([user.id, admin.id])
             | AuditLog.target_user_id.in_([user.id, admin.id])
         ).delete(synchronize_session=False)
+        db.query(ReportRevision).filter(
+            ReportRevision.user_id == user.id
+        ).delete(
+            synchronize_session=False
+        )
         db.query(AIRequest).filter(AIRequest.user_id == user.id).delete(
             synchronize_session=False
         )
@@ -378,14 +393,28 @@ def test_failed_report_does_not_block_new_pending_report(admin_ai_report_context
     assert response.json()["generation_status"] == AIReportGenerationStatus.PENDING.value
 
 
-def test_admin_generate_with_placeholder_marks_report_failed(admin_ai_report_context) -> None:
+def test_admin_generate_with_placeholder_marks_report_failed(
+    admin_ai_report_context,
+) -> None:
     db = admin_ai_report_context["db"]
-    survey_response = admin_ai_report_context["survey_response"]
-    create_response = client.post(
-        f"/api/admin/ai-reports/from-response/{survey_response.id}",
-        headers=admin_ai_report_context["admin_headers"],
+    survey_response = (
+        admin_ai_report_context["survey_response"]
     )
+
+    create_response = client.post(
+        (
+            "/api/admin/ai-reports/from-response/"
+            f"{survey_response.id}"
+        ),
+        headers=(
+            admin_ai_report_context["admin_headers"]
+        ),
+    )
+
+    assert create_response.status_code == 201
+
     report_id = create_response.json()["id"]
+
     link_approved_request(
         db,
         uuid.UUID(report_id),
@@ -393,19 +422,45 @@ def test_admin_generate_with_placeholder_marks_report_failed(admin_ai_report_con
         admin_ai_report_context["admin"],
     )
 
-    response = client.post(
-        f"/api/admin/ai-reports/{report_id}/generate",
-        headers=admin_ai_report_context["admin_headers"],
-    )
+    # 로컬 .env의 AI_PROVIDER 값과 관계없이
+    # 이 테스트에서는 PlaceholderAIProvider를 명시적으로 사용합니다.
+    app.dependency_overrides[
+        get_ai_provider
+    ] = lambda: PlaceholderAIProvider()
+
+    try:
+        response = client.post(
+            (
+                "/api/admin/ai-reports/"
+                f"{report_id}/generate"
+            ),
+            headers=(
+                admin_ai_report_context[
+                    "admin_headers"
+                ]
+            ),
+        )
+    finally:
+        app.dependency_overrides.pop(
+            get_ai_provider,
+            None,
+        )
 
     assert response.status_code == 200
+
     data = response.json()
-    assert data["generation_status"] == AIReportGenerationStatus.FAILED.value
+
+    assert (
+        data["generation_status"]
+        == AIReportGenerationStatus.FAILED.value
+    )
     assert data["provider"] == "placeholder"
     assert data["original_result"] is None
     assert data["generated_at"] is None
-    assert data["error_message"] == "AI generation provider failed."
-
+    assert (
+        data["error_message"]
+        == "AI generation provider failed."
+    )
 
 def test_admin_generate_with_fake_success_provider(admin_ai_report_context) -> None:
     db = admin_ai_report_context["db"]
@@ -586,3 +641,254 @@ def test_generate_non_pending_ai_report_returns_conflict(admin_ai_report_context
 
     assert response.status_code == 409
     assert response.json()["detail"] == "Only PENDING AI reports can be generated."
+
+def test_approve_and_generate_creates_draft_revision(
+    admin_ai_report_context,
+) -> None:
+    db = admin_ai_report_context["db"]
+    survey_response = (
+        admin_ai_report_context["survey_response"]
+    )
+    admin = admin_ai_report_context["admin"]
+
+    request_response = client.post(
+        (
+            "/api/ai-requests/from-response/"
+            f"{survey_response.id}"
+        ),
+        headers=(
+            admin_ai_report_context["user_headers"]
+        ),
+    )
+
+    assert request_response.status_code == 201
+
+    request_data = request_response.json()
+    ai_request_id = uuid.UUID(request_data["id"])
+    ai_report_id = uuid.UUID(
+        request_data["ai_report_id"]
+    )
+
+    app.dependency_overrides[
+        get_ai_approval_provider
+    ] = lambda: SuccessfulAdminFakeProvider()
+
+    try:
+        response = client.post(
+            (
+                "/api/admin/ai-approvals/"
+                f"{ai_request_id}/approve-and-generate"
+            ),
+            headers=(
+                admin_ai_report_context[
+                    "admin_headers"
+                ]
+            ),
+        )
+    finally:
+        app.dependency_overrides.pop(
+            get_ai_approval_provider,
+            None,
+        )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert (
+        data["ai_request"]["status"]
+        == AIRequestStatus.APPROVED.value
+    )
+    assert (
+        data["ai_report"]["generation_status"]
+        == AIReportGenerationStatus.GENERATED.value
+    )
+    assert (
+        data["ai_report"]["original_result"]["format"]
+        == "structured_care_report_v1"
+    )
+
+    db.expire_all()
+
+    report = db.get(AIReport, ai_report_id)
+
+    assert report is not None
+    assert report.original_result is not None
+
+    revisions = (
+        db.query(ReportRevision)
+        .filter(
+            ReportRevision.ai_report_id
+            == ai_report_id
+        )
+        .all()
+    )
+
+    assert len(revisions) == 1
+
+    revision = revisions[0]
+
+    assert (
+        revision.review_status
+        == ReportRevisionStatus.DRAFT.value
+    )
+    assert (
+        revision.revised_result
+        == report.original_result
+    )
+    assert revision.reviewed_by == admin.id
+    assert revision.reviewed_at is not None
+    assert revision.approved_by is None
+    assert revision.approved_at is None
+
+    approval_list_response = client.get(
+        "/api/admin/ai-approvals",
+        headers=(
+            admin_ai_report_context["admin_headers"]
+        ),
+        params={
+            "survey_response_id": str(
+                survey_response.id
+            )
+        },
+    )
+
+    assert (
+        approval_list_response.status_code
+        == 200
+    )
+
+    approval_item = (
+        approval_list_response.json()[0]
+    )
+
+    assert (
+        approval_item["review_status"]
+        == ReportRevisionStatus.DRAFT.value
+    )
+    assert (
+        approval_item["latest_revision_id"]
+        == str(revision.id)
+    )
+    assert approval_item["has_revision"] is True
+
+    revision_audit_log = (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.action
+            == (
+                AuditLogAction
+                .ADMIN_CREATED_REPORT_REVISION
+                .value
+            ),
+            AuditLog.target_id == revision.id,
+        )
+        .first()
+    )
+
+    assert revision_audit_log is not None
+    assert (
+        revision_audit_log.actor_user_id
+        == admin.id
+    )
+    assert (
+        revision_audit_log.target_type
+        == AuditTargetType.REPORT_REVISION.value
+    )
+
+    duplicate_response = client.post(
+        (
+            "/api/admin/ai-approvals/"
+            f"{ai_request_id}/approve-and-generate"
+        ),
+        headers=(
+            admin_ai_report_context["admin_headers"]
+        ),
+    )
+
+    assert duplicate_response.status_code == 409
+
+    db.expire_all()
+
+    assert (
+        db.query(ReportRevision)
+        .filter(
+            ReportRevision.ai_report_id
+            == ai_report_id
+        )
+        .count()
+        == 1
+    )
+
+def test_failed_generation_does_not_create_revision(
+    admin_ai_report_context,
+) -> None:
+    db = admin_ai_report_context["db"]
+    survey_response = (
+        admin_ai_report_context["survey_response"]
+    )
+
+    request_response = client.post(
+        (
+            "/api/ai-requests/from-response/"
+            f"{survey_response.id}"
+        ),
+        headers=(
+            admin_ai_report_context["user_headers"]
+        ),
+    )
+
+    assert request_response.status_code == 201
+
+    request_data = request_response.json()
+    ai_request_id = uuid.UUID(request_data["id"])
+    ai_report_id = uuid.UUID(
+        request_data["ai_report_id"]
+    )
+
+    app.dependency_overrides[
+        get_ai_approval_provider
+    ] = lambda: FailingAdminFakeProvider()
+
+    try:
+        response = client.post(
+            (
+                "/api/admin/ai-approvals/"
+                f"{ai_request_id}/approve-and-generate"
+            ),
+            headers=(
+                admin_ai_report_context[
+                    "admin_headers"
+                ]
+            ),
+        )
+    finally:
+        app.dependency_overrides.pop(
+            get_ai_approval_provider,
+            None,
+        )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert (
+        data["ai_report"]["generation_status"]
+        == AIReportGenerationStatus.FAILED.value
+    )
+    assert (
+        data["ai_report"]["original_result"]
+        is None
+    )
+
+    db.expire_all()
+
+    assert (
+        db.query(ReportRevision)
+        .filter(
+            ReportRevision.ai_report_id
+            == ai_report_id
+        )
+        .count()
+        == 0
+    )

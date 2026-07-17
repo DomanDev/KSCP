@@ -184,16 +184,10 @@ function stringifyJson(value: unknown) {
   return JSON.stringify(value, null, 2);
 }
 
-function getReviewStatus(item: AIApprovalSummary) {
-  if (item.review_status) {
-    return item.review_status;
-  }
-
-  if (item.generation_status === "GENERATED") {
-    return "DRAFT";
-  }
-
-  return null;
+function getReviewStatus(
+  item: AIApprovalSummary
+): ReviewStatus | null {
+  return item.review_status;
 }
 
 function isApproved(item: AIApprovalSummary) {
@@ -315,40 +309,92 @@ export default function AdminAIApprovalsPage() {
   async function runAction(
     message: string,
     action: () => Promise<unknown>,
-    options: { keepDetailOpen?: boolean } = {}
+    options: {
+      refreshDetailReportId?: string;
+    } = {}
   ) {
     try {
       setIsWorking(true);
       setActionMessage("");
+
       await action();
-      await loadRows();
-      if (!options.keepDetailOpen) {
+
+      const refreshedRows = await fetchRows();
+      setRows(refreshedRows);
+
+      if (options.refreshDetailReportId) {
+        const refreshedItem = refreshedRows.find(
+          (item) =>
+            item.id ===
+            options.refreshDetailReportId
+        );
+
+        if (refreshedItem) {
+          const refreshedDetail =
+            await fetchDetailState(
+              refreshedItem
+            );
+
+          setDetailState(refreshedDetail);
+        } else {
+          setDetailState(null);
+        }
+      } else {
         setDetailState(null);
       }
+
       setActionMessage(message);
     } catch (error) {
       console.error(error);
-      setActionMessage(error instanceof Error ? error.message : "요청 처리에 실패했습니다.");
+
+      setActionMessage(
+        error instanceof Error
+          ? error.message
+          : "요청 처리에 실패했습니다."
+      );
     } finally {
       setIsWorking(false);
     }
   }
 
-  async function openDetail(item: AIApprovalSummary) {
+  async function fetchDetailState(
+    item: AIApprovalSummary
+  ): Promise<DetailState> {
+    const report =
+      await apiClient<AIReportDetail>(
+        `/api/admin/ai-reports/${item.id}`
+      );
+
+    const revision = item.latest_revision_id
+      ? await apiClient<ReportRevisionDetail>(
+          `/api/admin/report-revisions/${item.latest_revision_id}`
+        )
+      : null;
+
+    return {
+      item,
+      report,
+      revision,
+    };
+  }
+
+  async function openDetail(
+    item: AIApprovalSummary
+  ) {
     try {
       setIsWorking(true);
       setActionMessage("");
-      const report = await apiClient<AIReportDetail>(`/api/admin/ai-reports/${item.id}`);
-      const revision = item.latest_revision_id
-        ? await apiClient<ReportRevisionDetail>(
-            `/api/admin/report-revisions/${item.latest_revision_id}`
-          )
-        : null;
 
-      setDetailState({ item, report, revision });
+      const nextDetail =
+        await fetchDetailState(item);
+
+      setDetailState(nextDetail);
     } catch (error) {
       console.error(error);
-      setActionMessage("상세 정보를 불러오지 못했습니다.");
+
+      setActionMessage(
+        "상세 정보를 불러오지 못했습니다."
+      );
     } finally {
       setIsWorking(false);
     }
@@ -380,23 +426,62 @@ export default function AdminAIApprovalsPage() {
     );
   }
 
-  async function createRevision(item: AIApprovalSummary) {
-    await runAction("검토 초안을 생성했습니다.", () =>
-      apiClient(`/api/admin/ai-reports/${item.id}/revisions`, {
-        method: "POST",
-        body: JSON.stringify({}),
-      })
+  async function createRevision(
+    item: AIApprovalSummary,
+    refreshDetail = false
+  ) {
+    if (
+      item.generation_status !==
+        "GENERATED" ||
+      item.latest_revision_id !== null
+    ) {
+      setActionMessage(
+        "생성이 완료되고 아직 검토 초안이 없는 항목만 처리할 수 있습니다."
+      );
+      return;
+    }
+
+    await runAction(
+      "검토 초안을 생성했습니다.",
+      () =>
+        apiClient(
+          `/api/admin/ai-reports/${item.id}/revisions`,
+          {
+            method: "POST",
+            body: JSON.stringify({}),
+          }
+        ),
+      {
+        refreshDetailReportId:
+          refreshDetail
+            ? item.id
+            : undefined,
+      }
     );
   }
 
-  async function markRevised(revisionId: string) {
-    await runAction("수정본을 승인 대기 상태로 전환했습니다.", () =>
-      apiClient(`/api/admin/report-revisions/${revisionId}`, {
-        method: "PATCH",
-        body: JSON.stringify({ review_status: "REVISED" }),
-      })
+  async function markRevised(
+    revisionId: string,
+    reportId?: string
+  ) {
+    await runAction(
+      "검토를 완료하고 최종 승인 대기 상태로 전환했습니다.",
+      () =>
+        apiClient(
+          `/api/admin/report-revisions/${revisionId}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              review_status: "REVISED",
+            }),
+          }
+        ),
+      {
+        refreshDetailReportId:
+          reportId,
+      }
     );
-  }
+}
 
   async function approveRevision(revisionId: string) {
     await runAction("수정본을 승인했습니다.", () =>
@@ -571,11 +656,26 @@ export default function AdminAIApprovalsPage() {
         <DetailModal
           detailState={detailState}
           isWorking={isWorking}
-          onClose={() => setDetailState(null)}
-          onCreateRevision={() => void createRevision(detailState.item)}
-          onMarkRevised={(revisionId) => void markRevised(revisionId)}
+          onClose={() =>
+            setDetailState(null)
+          }
+          onCreateRevision={() =>
+            void createRevision(
+              detailState.item,
+              true
+            )
+          }
+          onMarkRevised={(revisionId) =>
+            void markRevised(
+              revisionId,
+              detailState.item.id
+            )
+          }
           onRequestApproval={(revisionId) =>
-            requestApproval(revisionId, detailState.item.patient_name)
+            requestApproval(
+              revisionId,
+              detailState.item.patient_name
+            )
           }
         />
       )}
@@ -664,7 +764,7 @@ function RowActionButtons({
   if (!item.latest_revision_id) {
     return (
       <ActionButton disabled={isWorking} onClick={() => void onCreateRevision(item)}>
-        초안
+        초안 생성
       </ActionButton>
     );
   }
@@ -675,7 +775,7 @@ function RowActionButtons({
         disabled={isWorking}
         onClick={() => void onMarkRevised(item.latest_revision_id as string)}
       >
-        수정
+        검토 완료
       </ActionButton>
     );
   }
@@ -686,7 +786,7 @@ function RowActionButtons({
         disabled={isWorking}
         onClick={() => onRequestApproval(item.latest_revision_id as string, item.patient_name)}
       >
-        승인
+        최종 승인
       </ActionButton>
     );
   }
@@ -797,12 +897,12 @@ function DetailModal({
             (revision.review_status === "DRAFT" ||
               revision.review_status === "UNDER_REVIEW") && (
               <ActionButton disabled={isWorking} onClick={() => onMarkRevised(revision.id)}>
-                수정완료
+                검토 완료
               </ActionButton>
             )}
           {revision?.review_status === "REVISED" && (
             <ActionButton disabled={isWorking} onClick={() => onRequestApproval(revision.id)}>
-              승인
+              최종 승인
             </ActionButton>
           )}
         </div>
@@ -840,10 +940,10 @@ function ApprovalConfirmDialog({
           </span>
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              이 스케줄을 승인하시겠습니까?
+              이 스케줄을 최종 승인하시겠습니까?
             </h2>
             <p className="mt-2 text-sm leading-6 text-slate-600">
-              승인 시 {patientName ?? "해당 사용자"}의 보호자가 최종 승인 내용을 볼 수 있게
+              최종 승인 시 {patientName ?? "해당 사용자"}의 보호자가 최종 승인 내용을 볼 수 있게
               됩니다.
             </p>
           </div>
@@ -864,7 +964,7 @@ function ApprovalConfirmDialog({
             onClick={onConfirm}
             className="rounded-md bg-[#b85c3d] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            승인
+            최종 승인
           </button>
         </div>
       </section>

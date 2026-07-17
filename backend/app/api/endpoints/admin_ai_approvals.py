@@ -33,6 +33,9 @@ from app.services.ai_provider_factory import (
 )
 from app.services.ai_report_service import AIReportService
 from app.services.audit_service import AuditService
+from app.services.report_revision_service import (
+    ReportRevisionService,
+)
 from app.schemas.ai_report import (
     AIApprovalAdminSummary,
     AIReportAdminDetail,
@@ -94,10 +97,16 @@ def approve_and_generate_ai_report(
             detail="AI request not found.",
         )
 
-    if ai_request.status != AIRequestStatus.REQUESTED.value:
+    if (
+        ai_request.status
+        != AIRequestStatus.REQUESTED.value
+    ):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Only REQUESTED AI requests can be approved.",
+            detail=(
+                "Only REQUESTED AI requests "
+                "can be approved."
+            ),
         )
 
     report = AIReportService.get_report_by_id(
@@ -111,7 +120,6 @@ def approve_and_generate_ai_report(
             detail="Linked AI report not found.",
         )
 
-    # 요청과 보고서가 같은 설문 응답에서 만들어졌는지 재검증합니다.
     if (
         report.survey_response_id
         != ai_request.survey_response_id
@@ -127,27 +135,60 @@ def approve_and_generate_ai_report(
     ):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Only PENDING AI reports can be generated.",
+            detail=(
+                "Only PENDING AI reports "
+                "can be generated."
+            ),
         )
 
+    revision = None
+    status_before = ai_request.status
+
     try:
-        # 내부적으로 1차 승인 상태를 먼저 기록합니다.
-        ai_request.status = AIRequestStatus.APPROVED.value
+        now = datetime.now(timezone.utc)
+
+        # 보호자의 요청을 관리자가 1차 승인합니다.
+        ai_request.status = (
+            AIRequestStatus.APPROVED.value
+        )
         ai_request.approved_by = current_admin.id
-        ai_request.approved_at = datetime.now(timezone.utc)
+        ai_request.approved_at = now
 
         db.flush()
 
-        # 승인된 요청에 연결된 보고서만 생성합니다.
-        report = AIReportService.generate_report_with_provider(
-            db=db,
-            report_id=report.id,
-            provider=provider,
+        # 승인된 요청에 연결된 AI 보고서를 생성합니다.
+        report = (
+            AIReportService.generate_report_with_provider(
+                db=db,
+                report_id=report.id,
+                provider=provider,
+            )
         )
 
+        # AI 생성에 성공한 경우에만 관리자 검토 초안을
+        # 자동으로 생성합니다.
+        if (
+            report.generation_status
+            == AIReportGenerationStatus.GENERATED.value
+        ):
+            revision = (
+                ReportRevisionService
+                .create_revision_from_report(
+                    db,
+                    report.id,
+                    reviewed_by=current_admin.id,
+                )
+            )
+
+            db.flush()
+
         db.commit()
+
         db.refresh(ai_request)
         db.refresh(report)
+
+        if revision is not None:
+            db.refresh(revision)
 
     except Exception:
         db.rollback()
@@ -157,25 +198,68 @@ def approve_and_generate_ai_report(
         db,
         actor_user_id=current_admin.id,
         actor_role=AuditActorRole.ADMIN,
-        action=AuditLogAction.ADMIN_TRIGGERED_AI_GENERATION,
+        action=(
+            AuditLogAction
+            .ADMIN_TRIGGERED_AI_GENERATION
+        ),
         target_type=AuditTargetType.AI_REPORT,
         target_id=report.id,
         target_user_id=report.user_id,
         metadata={
-            "endpoint": "approve_and_generate_ai_report",
+            "endpoint": (
+                "approve_and_generate_ai_report"
+            ),
             "success": (
                 report.generation_status
-                == AIReportGenerationStatus.GENERATED.value
+                == AIReportGenerationStatus
+                .GENERATED.value
             ),
-            "status_before": AIRequestStatus.REQUESTED.value,
+            "status_before": status_before,
             "status_after": ai_request.status,
             "ai_report_id": report.id,
-            "survey_response_id": report.survey_response_id,
+            "survey_response_id": (
+                report.survey_response_id
+            ),
         },
         request=request,
     )
 
+    if revision is not None:
+        AuditService.create_audit_log(
+            db,
+            actor_user_id=current_admin.id,
+            actor_role=AuditActorRole.ADMIN,
+            action=(
+                AuditLogAction
+                .ADMIN_CREATED_REPORT_REVISION
+            ),
+            target_type=(
+                AuditTargetType.REPORT_REVISION
+            ),
+            target_id=revision.id,
+            target_user_id=revision.user_id,
+            metadata={
+                "endpoint": (
+                    "approve_and_generate_ai_report"
+                ),
+                "success": True,
+                "status_after": (
+                    revision.review_status
+                ),
+                "ai_report_id": revision.ai_report_id,
+                "survey_response_id": (
+                    revision.survey_response_id
+                ),
+                "report_revision_id": revision.id,
+            },
+            request=request,
+        )
+
     return AIApproveAndGenerateRead(
-        ai_request=AIRequestRead.model_validate(ai_request),
-        ai_report=AIReportAdminDetail.model_validate(report),
+        ai_request=AIRequestRead.model_validate(
+            ai_request
+        ),
+        ai_report=AIReportAdminDetail.model_validate(
+            report
+        ),
     )

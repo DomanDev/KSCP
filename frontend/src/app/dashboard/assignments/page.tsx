@@ -4,7 +4,13 @@ import { useEffect, useMemo, useState } from "react";
 
 import { apiClient } from "@/lib/apiClient";
 
-type AssignmentStatus = "REQUESTED" | "ACCEPTED" | "ACTIVE" | "CANCELLED" | "COMPLETED";
+type AssignmentStatus =
+  | "REQUESTED"
+  | "ACCEPTED"
+  | "REJECTED"
+  | "ACTIVE"
+  | "CANCELLED"
+  | "COMPLETED";
 
 type Assignment = {
   id: string;
@@ -38,6 +44,7 @@ type Caregiver = {
 const statusOptions: { label: string; value: AssignmentStatus }[] = [
   { label: "요청됨", value: "REQUESTED" },
   { label: "수락됨", value: "ACCEPTED" },
+  { label: "거절됨", value: "REJECTED" },
   { label: "진행중", value: "ACTIVE" },
   { label: "완료", value: "COMPLETED" },
   { label: "취소됨", value: "CANCELLED" },
@@ -46,6 +53,7 @@ const statusOptions: { label: string; value: AssignmentStatus }[] = [
 const statusLabel: Record<AssignmentStatus, string> = {
   REQUESTED: "요청됨",
   ACCEPTED: "수락됨",
+  REJECTED: "거절됨",
   ACTIVE: "진행중",
   COMPLETED: "완료",
   CANCELLED: "취소됨",
@@ -300,7 +308,8 @@ export default function AdminAssignmentsPage() {
                     <td className="px-4 py-4">
                       <span
                         className={`rounded-md border px-2 py-1 text-xs font-semibold ${
-                          assignment.status === "CANCELLED"
+                          assignment.status === "CANCELLED" ||
+                          assignment.status === "REJECTED"
                             ? "border-red-200 bg-red-50 text-red-700"
                             : assignment.status === "COMPLETED"
                               ? "border-slate-200 bg-slate-50 text-slate-700"

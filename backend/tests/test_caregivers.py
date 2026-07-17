@@ -51,15 +51,37 @@ def caregiver_context():
         password_hash=AuthService.hash_password("test-password-123"),
         role=UserRole.ADMIN.value,
     )
+    caregiver_user = User(
+        email=f"caregiver-account-{uuid.uuid4()}@example.com",
+        name="Linked Caregiver User",
+        password_hash=AuthService.hash_password("test-password-123"),
+        role=UserRole.CAREGIVER.value,
+    )
+    other_caregiver_user = User(
+        email=f"other-caregiver-account-{uuid.uuid4()}@example.com",
+        name="Other Linked Caregiver",
+        password_hash=AuthService.hash_password("test-password-123"),
+        role=UserRole.CAREGIVER.value,
+    )
 
     try:
-        db.add_all([guardian, other_guardian, normal_user, admin])
+        db.add_all(
+            [
+                guardian,
+                other_guardian,
+                normal_user,
+                admin,
+                caregiver_user,
+                other_caregiver_user,
+            ]
+        )
         db.flush()
         patient = Patient(guardian_id=guardian.id, name="Guardian Patient", profile={})
         other_patient = Patient(guardian_id=other_guardian.id, name="Other Patient", profile={})
         caregiver_name = f"Visible {str(uuid.uuid4())[:8]}"
         inactive_name = f"Inactive {str(uuid.uuid4())[:8]}"
         caregiver = Caregiver(
+            user_id=caregiver_user.id,
             name=caregiver_name,
             phone="010-9999-9999",
             services=["신체", "복약"],
@@ -70,6 +92,18 @@ def caregiver_context():
             availability={"weekday": ["09-17"]},
             status=CaregiverStatus.ACTIVE.value,
             profile={"sensitive": "admin-only"},
+        )
+        other_caregiver = Caregiver(
+            user_id=other_caregiver_user.id,
+            name=f"Alternate Caregiver {str(uuid.uuid4())[:8]}",
+            services=[],
+            service_regions=[],
+            languages=[],
+            certifications=[],
+            preferred_work_types=[],
+            availability={},
+            status=CaregiverStatus.ACTIVE.value,
+            profile={},
         )
         inactive = Caregiver(
             name=inactive_name,
@@ -82,7 +116,15 @@ def caregiver_context():
             status=CaregiverStatus.INACTIVE.value,
             profile={},
         )
-        db.add_all([patient, other_patient, caregiver, inactive])
+        db.add_all(
+            [
+                patient,
+                other_patient,
+                caregiver,
+                other_caregiver,
+                inactive,
+            ]
+        )
         db.flush()
         survey = Survey(
             title=f"Caregiver Assignment Survey {uuid.uuid4()}",
@@ -138,9 +180,16 @@ def caregiver_context():
             "patient": patient,
             "other_patient": other_patient,
             "caregiver": caregiver,
+            "other_caregiver": other_caregiver,
             "approved_revision": approved_revision,
             "inactive": inactive,
             "guardian_headers": {"Authorization": f"Bearer {create_access_token(guardian.id)}"},
+            "caregiver_headers": {
+                "Authorization": f"Bearer {create_access_token(caregiver_user.id)}"
+            },
+            "other_caregiver_headers": {
+                "Authorization": f"Bearer {create_access_token(other_caregiver_user.id)}"
+            },
             "normal_headers": {"Authorization": f"Bearer {create_access_token(normal_user.id)}"},
         }
     finally:
@@ -155,12 +204,19 @@ def caregiver_context():
             Patient.guardian_id.in_([guardian.id, other_guardian.id])
         ).delete(synchronize_session=False)
         db.query(Caregiver).filter(
-            Caregiver.id.in_([caregiver.id, inactive.id])
+            Caregiver.id.in_([caregiver.id, other_caregiver.id, inactive.id])
         ).delete(synchronize_session=False)
         db.query(Survey).filter(Survey.id == survey.id).delete()
         db.query(User).filter(
             User.email.in_(
-                [guardian_email, other_guardian_email, user_email, admin_email]
+                [
+                    guardian_email,
+                    other_guardian_email,
+                    user_email,
+                    admin_email,
+                    caregiver_user.email,
+                    other_caregiver_user.email,
+                ]
             )
         ).delete(synchronize_session=False)
         db.commit()
@@ -247,3 +303,109 @@ def test_non_guardian_cannot_use_guardian_caregiver_endpoints(caregiver_context)
     )
 
     assert response.status_code == 403
+
+
+def test_caregiver_accepts_only_own_request_and_cancels_competing_request(
+    caregiver_context,
+) -> None:
+    first_response = client.post(
+        "/api/caregivers/assignments",
+        headers=caregiver_context["guardian_headers"],
+        json={
+            "patient_id": str(caregiver_context["patient"].id),
+            "report_revision_id": str(
+                caregiver_context["approved_revision"].id
+            ),
+            "caregiver_id": str(caregiver_context["caregiver"].id),
+        },
+    )
+    competing_response = client.post(
+        "/api/caregivers/assignments",
+        headers=caregiver_context["guardian_headers"],
+        json={
+            "patient_id": str(caregiver_context["patient"].id),
+            "report_revision_id": str(
+                caregiver_context["approved_revision"].id
+            ),
+            "caregiver_id": str(
+                caregiver_context["other_caregiver"].id
+            ),
+        },
+    )
+
+    assert first_response.status_code == 201
+    assert competing_response.status_code == 201
+    assignment_id = first_response.json()["id"]
+
+    received_response = client.get(
+        "/api/caregivers/assignments/received",
+        headers=caregiver_context["caregiver_headers"],
+    )
+    assert received_response.status_code == 200
+    assert [item["id"] for item in received_response.json()] == [
+        assignment_id
+    ]
+
+    hidden_response = client.patch(
+        f"/api/caregivers/assignments/{assignment_id}/accept",
+        headers=caregiver_context["other_caregiver_headers"],
+    )
+    assert hidden_response.status_code == 404
+
+    accept_response = client.patch(
+        f"/api/caregivers/assignments/{assignment_id}/accept",
+        headers=caregiver_context["caregiver_headers"],
+    )
+    assert accept_response.status_code == 200
+    assert accept_response.json()["status"] == "ACCEPTED"
+
+    repeated_response = client.patch(
+        f"/api/caregivers/assignments/{assignment_id}/accept",
+        headers=caregiver_context["caregiver_headers"],
+    )
+    assert repeated_response.status_code == 409
+
+    db = SessionLocal()
+    try:
+        patient = db.get(Patient, caregiver_context["patient"].id)
+        competing_assignment = db.get(
+            CaregiverAssignment,
+            competing_response.json()["id"],
+        )
+        assert patient is not None
+        assert patient.care_status == "ASSIGNED"
+        assert competing_assignment is not None
+        assert competing_assignment.status == "CANCELLED"
+    finally:
+        db.close()
+
+
+def test_caregiver_rejects_own_request_and_cannot_process_it_twice(
+    caregiver_context,
+) -> None:
+    create_response = client.post(
+        "/api/caregivers/assignments",
+        headers=caregiver_context["guardian_headers"],
+        json={
+            "patient_id": str(caregiver_context["patient"].id),
+            "report_revision_id": str(
+                caregiver_context["approved_revision"].id
+            ),
+            "caregiver_id": str(caregiver_context["caregiver"].id),
+        },
+    )
+    assert create_response.status_code == 201
+    assignment_id = create_response.json()["id"]
+
+    reject_response = client.patch(
+        f"/api/caregivers/assignments/{assignment_id}/reject",
+        headers=caregiver_context["caregiver_headers"],
+    )
+    assert reject_response.status_code == 200
+    assert reject_response.json()["status"] == "REJECTED"
+
+    repeated_response = client.patch(
+        f"/api/caregivers/assignments/{assignment_id}/reject",
+        headers=caregiver_context["caregiver_headers"],
+    )
+    assert repeated_response.status_code == 409

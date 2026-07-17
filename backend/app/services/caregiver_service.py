@@ -29,6 +29,28 @@ class CaregiverService:
         CaregiverAssignmentStatus.ACTIVE.value,
     }
 
+    ADMIN_ALLOWED_ASSIGNMENT_STATUSES = {
+        assignment_status.value
+        for assignment_status in CaregiverAssignmentStatus
+    }
+
+    ADMIN_ASSIGNMENT_STATUS_TRANSITIONS = {
+        CaregiverAssignmentStatus.REQUESTED.value: {
+            CaregiverAssignmentStatus.CANCELLED.value,
+        },
+        CaregiverAssignmentStatus.ACCEPTED.value: {
+            CaregiverAssignmentStatus.ACTIVE.value,
+            CaregiverAssignmentStatus.CANCELLED.value,
+        },
+        CaregiverAssignmentStatus.ACTIVE.value: {
+            CaregiverAssignmentStatus.COMPLETED.value,
+            CaregiverAssignmentStatus.CANCELLED.value,
+        },
+        CaregiverAssignmentStatus.REJECTED.value: set(),
+        CaregiverAssignmentStatus.CANCELLED.value: set(),
+        CaregiverAssignmentStatus.COMPLETED.value: set(),
+    }
+
     @staticmethod
     def list_available_caregivers(
         db: Session,
@@ -561,36 +583,190 @@ class CaregiverService:
         admin: User,
         update_data: dict,
     ) -> CaregiverAssignment:
+        current_status = assignment.status
+
+        if (
+            current_status
+            not in CaregiverService.ADMIN_ALLOWED_ASSIGNMENT_STATUSES
+        ):
+            raise ValueError(
+                f"Invalid current assignment status: {current_status}."
+            )
+
         caregiver_id = update_data.get("caregiver_id")
-        if caregiver_id is not None and caregiver_id != assignment.caregiver_id:
-            caregiver = CaregiverService.get_active_caregiver(db, caregiver_id)
+
+        if (
+            caregiver_id is not None
+            and caregiver_id != assignment.caregiver_id
+        ):
+            if (
+                current_status
+                != CaregiverAssignmentStatus.REQUESTED.value
+            ):
+                raise ValueError(
+                    "Caregiver can only be changed while "
+                    "the assignment is requested."
+                )
+
+            caregiver = CaregiverService.get_active_caregiver(
+                db,
+                caregiver_id,
+            )
+
             if caregiver is None:
                 raise ValueError("Caregiver not found.")
 
-        start_date = update_data.get("start_date", assignment.start_date)
-        end_date = update_data.get("end_date", assignment.end_date)
-        CaregiverService._validate_assignment_dates(start_date, end_date)
+            duplicate_assignment = (
+                CaregiverService.get_active_assignment_for_pair(
+                    db,
+                    patient_id=assignment.patient_id,
+                    caregiver_id=caregiver_id,
+                )
+            )
 
-        status = update_data.get("status")
-        if status is not None:
-            if status not in CaregiverService.ADMIN_ALLOWED_ASSIGNMENT_STATUSES:
+            if (
+                duplicate_assignment is not None
+                and duplicate_assignment.id != assignment.id
+            ):
+                raise ValueError(
+                    "An active caregiver assignment already "
+                    "exists for this patient and caregiver."
+                )
+
+        start_date = update_data.get(
+            "start_date",
+            assignment.start_date,
+        )
+        end_date = update_data.get(
+            "end_date",
+            assignment.end_date,
+        )
+
+        CaregiverService._validate_assignment_dates(
+            start_date,
+            end_date,
+        )
+
+        requested_status = update_data.get("status")
+        status_changed = (
+            requested_status is not None
+            and requested_status != current_status
+        )
+
+        if requested_status is not None:
+            if (
+                requested_status
+                not in CaregiverService.ADMIN_ALLOWED_ASSIGNMENT_STATUSES
+            ):
                 raise ValueError("Invalid assignment status.")
-            now = datetime.now(timezone.utc)
-            if status in {
-                CaregiverAssignmentStatus.ACCEPTED.value,
+
+        if status_changed:
+            allowed_statuses = (
+                CaregiverService
+                .ADMIN_ASSIGNMENT_STATUS_TRANSITIONS[
+                    current_status
+                ]
+            )
+
+            if requested_status not in allowed_statuses:
+                raise ValueError(
+                    "Assignment status cannot change from "
+                    f"{current_status} to {requested_status}."
+                )
+
+            if requested_status in {
                 CaregiverAssignmentStatus.ACTIVE.value,
-            } and assignment.approved_at is None:
+                CaregiverAssignmentStatus.COMPLETED.value,
+            }:
+                if start_date is None or end_date is None:
+                    raise ValueError(
+                        "Start date and end date are required "
+                        "for active or completed assignments."
+                    )
+
+            if (
+                requested_status
+                == CaregiverAssignmentStatus.ACTIVE.value
+            ):
+                existing_confirmed_assignment = (
+                    db.query(CaregiverAssignment)
+                    .filter(
+                        CaregiverAssignment.patient_id
+                        == assignment.patient_id,
+                        CaregiverAssignment.id
+                        != assignment.id,
+                        CaregiverAssignment.status.in_(
+                            [
+                                CaregiverAssignmentStatus
+                                .ACCEPTED.value,
+                                CaregiverAssignmentStatus
+                                .ACTIVE.value,
+                            ]
+                        ),
+                    )
+                    .with_for_update()
+                    .first()
+                )
+
+                if existing_confirmed_assignment is not None:
+                    raise ValueError(
+                        "The patient already has another "
+                        "confirmed caregiver assignment."
+                    )
+
+            now = datetime.now(timezone.utc)
+
+            if (
+                requested_status
+                == CaregiverAssignmentStatus.ACTIVE.value
+                and assignment.approved_at is None
+            ):
                 assignment.approved_by = admin.id
                 assignment.approved_at = now
-            if status == CaregiverAssignmentStatus.CANCELLED.value and assignment.cancelled_at is None:
+
+            if (
+                requested_status
+                == CaregiverAssignmentStatus.CANCELLED.value
+                and assignment.cancelled_at is None
+            ):
                 assignment.cancelled_by = admin.id
                 assignment.cancelled_at = now
+
+            patient = CaregiverService.get_patient(
+                db,
+                assignment.patient_id,
+            )
+
+            if patient is not None:
+                if (
+                    requested_status
+                    == CaregiverAssignmentStatus.ACTIVE.value
+                ):
+                    patient.care_status = "ACTIVE"
+
+                elif (
+                    requested_status
+                    == CaregiverAssignmentStatus.COMPLETED.value
+                ):
+                    patient.care_status = "REGISTERED"
+
+                elif (
+                    requested_status
+                    == CaregiverAssignmentStatus.CANCELLED.value
+                    and current_status
+                    in {
+                        CaregiverAssignmentStatus.ACCEPTED.value,
+                        CaregiverAssignmentStatus.ACTIVE.value,
+                    }
+                ):
+                    patient.care_status = "REGISTERED"
 
         for field, value in update_data.items():
             setattr(assignment, field, value)
 
         db.commit()
         db.refresh(assignment)
+
         return assignment
 
     @staticmethod

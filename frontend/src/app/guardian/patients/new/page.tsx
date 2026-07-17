@@ -27,6 +27,8 @@ type FormState = {
   allergy: string;
   insuranceType: string;
   longTermCareGrade: string;
+  //설문 추가(질환별 주의사항)
+  diseasePrecaution: string;
 
   primaryGuardianName: string;
   primaryGuardianPhone: string;
@@ -56,6 +58,8 @@ type FormState = {
   mealType: string;
   adl: Record<string, string>;
   iadl: Record<string, string>;
+  //질문 추가(선호/비선호 음식 및 식사 형태)
+  foodPreference: string;
 
   medicationName: string;
   medicationDose: string;
@@ -68,6 +72,8 @@ type FormState = {
   recentSurgery: string;
   regularCareCycle: string;
   nextAppointment: string;
+  //질문 추가(돌발 상황 대응 메뉴얼)
+  unexpectedManual: string;
 
   dailyRoutine: string;
   mealPreparation: string;
@@ -80,6 +86,8 @@ type FormState = {
   fallHistory: string;
   bathCycle: string;
   bathType: string[];
+  //질문 추가(세부 수면 패턴 (야간 케어))
+  sleepPatternDetail: string;
 
   communication: string;
   visionHearing: string;
@@ -229,6 +237,7 @@ const initialForm: FormState = {
   allergy: "",
   insuranceType: "",
   longTermCareGrade: "",
+  diseasePrecaution: "",
 
   primaryGuardianName: "",
   primaryGuardianPhone: "",
@@ -258,6 +267,7 @@ const initialForm: FormState = {
   mealType: "",
   adl: defaultAdl,
   iadl: defaultIadl,
+  foodPreference: "",
 
   medicationName: "",
   medicationDose: "",
@@ -282,6 +292,7 @@ const initialForm: FormState = {
   fallHistory: "",
   bathCycle: "",
   bathType: [],
+  sleepPatternDetail: "",
 
   communication: "",
   visionHearing: "",
@@ -292,6 +303,7 @@ const initialForm: FormState = {
   doorPassword: "",
   cprTraining: "",
   dnr: "",
+  unexpectedManual: "",
 
   workType: "",
   workDays: [],
@@ -332,6 +344,12 @@ function buildSurveyAnswers(form: FormState) {
     workDays: form.workDays.join(", "),
     workTime: form.workTime,
     breakTime: form.breakTime,
+
+    //질문 추가
+    diseasePrecaution: form.diseasePrecaution,   // 질환별 주의사항
+    unexpectedManual: form.unexpectedManual,       // 돌발 상황 대응 매뉴얼
+    foodPreference: form.foodPreference,         // 선호/비선호 음식 및 식사 형태
+    sleepPatternDetail: form.sleepPatternDetail, // 세부 수면 패턴
 
     guardianRequest: form.guardianRequest,
     specialNote: form.specialNote,
@@ -822,6 +840,13 @@ function BasicStep({
         onChange={(value) => onChange("diagnosis", value)}
         placeholder="예: 알츠하이머병, 고혈압, 당뇨"
       />
+      
+      <TextAreaInput
+      label="질환별 주의사항 (절대 금지 행동)"
+      value={form.diseasePrecaution}
+      onChange={(value) => onChange("diseasePrecaution", value)}
+      placeholder="예: 당뇨 환자라 간식 절대 금지, 치매 환자라 혼자 외출 금지"
+      />
 
       <TextInput
         label="알러지"
@@ -1155,6 +1180,13 @@ function HealthStep({
             showErrors && !form.mealType ? "식이 유형을 선택해 주세요." : ""
           }
         />
+
+        <TextAreaInput
+        label="선호/비선호 음식 및 식사 형태"
+        value={form.foodPreference}
+        onChange={(value) => onChange("foodPreference", value)}
+        placeholder="식이 유형 외에 환자가 삼키기 힘들어하는 음식(연하곤란 여부)이나 싫어하는 음식, 좋아하는 간식 루틴을 세분화하여 입력해주세요."
+        />
       </div>
 
       <SectionTitle title="ADL 평가" />
@@ -1321,6 +1353,12 @@ function RoutineStep({
         onChange={(value) => onChange("dailyRoutine", value)}
         placeholder={`예:\n07:00 기상\n07:30 세면 · 양치\n08:00 아침 식사 + 약\n10:00 산책 1시간\n12:00 점심 식사`}
       />
+      <TextAreaInput
+        label="수면 전 루틴"
+        value={form.sleepPatternDetail}
+        onChange={(value) => onChange("sleepPatternDetail", value)}
+        placeholder="잠들기 전 루틴을 명시해주세요."
+      />
 
       <SectionTitle title="식사 및 영양" />
 
@@ -1461,6 +1499,12 @@ function CognitiveStep({
           "자해 위험",
         ]}
         onToggle={(value) => onToggleArray("riskBehaviors", value)}
+      />
+      <TextAreaInput
+      label="돌발 상황 대응 매뉴얼"
+      value={form.unexpectedManual}
+      onChange={(value) => onChange("unexpectedManual", value)}
+      placeholder="환자가 갑자기 화를 내거나 배회할 때 진정시키는 방법을 보호자가 미리 적어주세요."
       />
 
       <SectionTitle title="비상 상황 대응" />

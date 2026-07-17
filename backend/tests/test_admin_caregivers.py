@@ -213,7 +213,6 @@ def test_admin_can_list_and_update_assignments(admin_caregiver_context) -> None:
         f"/api/admin/caregiver-assignments/{admin_caregiver_context['assignment'].id}",
         headers=admin_caregiver_context["admin_headers"],
         json={
-            "status": "ACCEPTED",
             "hourly_rate": "24000.00",
             "caregiver_id": str(admin_caregiver_context["replacement_caregiver"].id),
             "start_date": "2026-07-10",
@@ -223,11 +222,54 @@ def test_admin_can_list_and_update_assignments(admin_caregiver_context) -> None:
 
     assert update_response.status_code == 200
     updated = update_response.json()
-    assert updated["status"] == "ACCEPTED"
+    assert updated["status"] == "REQUESTED"
     assert updated["hourly_rate"] == "24000.00"
     assert updated["caregiver_id"] == str(admin_caregiver_context["replacement_caregiver"].id)
     assert updated["start_date"] == "2026-07-10"
     assert updated["end_date"] == "2026-07-31"
+    assert updated["approved_by"] is None
+    assert updated["approved_at"] is None
+
+
+def test_admin_cannot_accept_requested_assignment(admin_caregiver_context) -> None:
+    response = client.patch(
+        f"/api/admin/caregiver-assignments/{admin_caregiver_context['assignment'].id}",
+        headers=admin_caregiver_context["admin_headers"],
+        json={"status": "ACCEPTED"},
+    )
+
+    assert response.status_code == 400
+    assert "REQUESTED to ACCEPTED" in response.json()["detail"]
+
+
+def test_admin_can_activate_accepted_assignment(admin_caregiver_context) -> None:
+    db = SessionLocal()
+    try:
+        assignment = db.get(
+            CaregiverAssignment,
+            admin_caregiver_context["assignment"].id,
+        )
+        assert assignment is not None
+        assignment.status = "ACCEPTED"
+        assignment.start_date = None
+        assignment.end_date = None
+        db.commit()
+    finally:
+        db.close()
+
+    response = client.patch(
+        f"/api/admin/caregiver-assignments/{admin_caregiver_context['assignment'].id}",
+        headers=admin_caregiver_context["admin_headers"],
+        json={
+            "status": "ACTIVE",
+            "start_date": "2026-07-10",
+            "end_date": "2026-07-31",
+        },
+    )
+
+    assert response.status_code == 200
+    updated = response.json()
+    assert updated["status"] == "ACTIVE"
     assert updated["approved_by"] == str(admin_caregiver_context["admin"].id)
     assert updated["approved_at"] is not None
 

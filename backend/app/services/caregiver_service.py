@@ -20,9 +20,6 @@ from app.schemas.caregiver import CaregiverAssignmentRead
 
 
 class CaregiverService:
-    ADMIN_ALLOWED_ASSIGNMENT_STATUSES = {
-        status.value for status in CaregiverAssignmentStatus
-    }
     ACTIVE_ASSIGNMENT_STATUSES = {
         CaregiverAssignmentStatus.REQUESTED.value,
         CaregiverAssignmentStatus.ACCEPTED.value,

@@ -508,6 +508,15 @@ export default function GuardianAiSchedulePage() {
                 isRequesting
               )}
             </button>
+
+            <button
+              type="button"
+              onClick={handleRefreshStatus}
+              disabled={isRefreshing}
+              className="w-full whitespace-nowrap rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d] disabled:cursor-not-allowed disabled:opacity-60 sm:w-32"
+            >
+              {isRefreshing ? "갱신 중" : "상태 새로고침"}
+            </button>
           </div>
         </div>
       </header>
@@ -543,6 +552,12 @@ export default function GuardianAiSchedulePage() {
               }`}
             >
               {requestFeedback.message}
+            </p>
+          )}
+
+          {requestMessage && (
+            <p className="mt-3 rounded-xl bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-600">
+              {requestMessage}
             </p>
           )}
         </section>
@@ -686,7 +701,7 @@ function NoPatientView() {
       </p>
 
       <Link
-        href="/guardian/patients/register"
+        href="/guardian/patients/new"
         className="mt-6 inline-flex rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
       >
         환자 등록

@@ -3,21 +3,45 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { devLogin, type UserRole } from "@/lib/auth";
+import {
+  devLogin,
+  getRoleHome,
+  login,
+  type UserRole,
+} from "@/lib/auth";
 
 export default function Home() {
   const router = useRouter();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
 
-  const handleLogin = () => {
-    alert(
-      "현재는 백엔드와 DB가 연결되지 않아 실제 로그인을 처리하지 않습니다. 이후 FastAPI에서 이메일을 확인하고 역할을 구분할 예정입니다."
-    );
+  const handleLogin = async () => {
+    if (!email.trim() || !password) {
+      setLoginError("이메일과 비밀번호를 입력해 주세요.");
+      return;
+    }
+
+    setIsLoggingIn(true);
+    setLoginError(null);
+
+    try {
+      const user = await login(email.trim(), password);
+      router.push(getRoleHome(user.role));
+    } catch (error) {
+      console.error(error);
+      setLoginError("로그인에 실패했습니다. 이메일과 비밀번호를 확인해 주세요.");
+    } finally {
+      setIsLoggingIn(false);
+    }
   };
 
-  const handleTestLogin = async (role: UserRole, path: string) => {
+  const handleTestLogin = async (
+    role: Exclude<UserRole, "USER">,
+    path: string
+  ) => {
     try {
       await devLogin(role);
       router.push(path);
@@ -49,13 +73,22 @@ export default function Home() {
             </p>
           </div>
 
-          <form className="space-y-5">
+          <form
+            className="space-y-5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleLogin();
+            }}
+          >
             <label className="block">
               <span className="text-sm font-medium text-slate-700">이메일</span>
               <input
                 type="email"
                 value={email}
-                onChange={(event) => setEmail(event.target.value)}
+                onChange={(event) => {
+                  setEmail(event.target.value);
+                  setLoginError(null);
+                }}
                 placeholder="example@email.com"
                 className="mt-2 w-full rounded-xl border border-[#ddcdbd] px-4 py-3 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/20"
               />
@@ -68,18 +101,27 @@ export default function Home() {
               <input
                 type="password"
                 value={password}
-                onChange={(event) => setPassword(event.target.value)}
+                onChange={(event) => {
+                  setPassword(event.target.value);
+                  setLoginError(null);
+                }}
                 placeholder="비밀번호를 입력하세요"
                 className="mt-2 w-full rounded-xl border border-[#ddcdbd] px-4 py-3 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/20"
               />
             </label>
 
+            {loginError ? (
+              <p role="alert" className="text-sm text-red-600">
+                {loginError}
+              </p>
+            ) : null}
+
             <button
-              type="button"
-              onClick={handleLogin}
-              className="w-full rounded-xl bg-[#b85c3d] px-5 py-3 font-semibold text-white transition hover:bg-[#a64f34]"
+              type="submit"
+              disabled={isLoggingIn}
+              className="w-full rounded-xl bg-[#b85c3d] px-5 py-3 font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              로그인
+              {isLoggingIn ? "로그인 중..." : "로그인"}
             </button>
 
             <div className="space-y-3 rounded-2xl border border-[#ead7c8] bg-[#fffaf6] p-4">

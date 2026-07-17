@@ -5,7 +5,18 @@ import { useEffect, useMemo, useState } from "react";
 
 import { apiClient } from "@/lib/apiClient";
 
-type GenerationStatus = "PENDING" | "GENERATING" | "GENERATED" | "FAILED";
+type GenerationStatus =
+  | "PENDING"
+  | "GENERATING"
+  | "GENERATED"
+  | "FAILED";
+
+type AIRequestStatus =
+  | "REQUESTED"
+  | "APPROVED"
+  | "REJECTED"
+  | "COMPLETED";
+
 type ReviewStatus =
   | "DRAFT"
   | "UNDER_REVIEW"
@@ -15,20 +26,28 @@ type ReviewStatus =
 
 type AIApprovalSummary = {
   id: string;
+
+  ai_request_id: string | null;
+  request_status: AIRequestStatus | null;
+
   survey_response_id: string;
   user_id: string;
+
   patient_id: string | null;
   patient_name: string | null;
   patient_gender: string | null;
   patient_birth_date: string | null;
   patient_age: number | null;
+
   cognitive_status: string | null;
   score: number | null;
   answer_count: number;
+
   generation_status: GenerationStatus;
   review_status: ReviewStatus | null;
   latest_revision_id: string | null;
   has_revision: boolean;
+
   created_at: string;
   updated_at: string;
   generated_at: string | null;
@@ -50,6 +69,22 @@ type AIReportDetail = {
   created_at: string;
   updated_at: string;
   generated_at: string | null;
+};
+
+type AIRequestDetail = {
+  id: string;
+  user_id: string;
+  survey_response_id: string;
+  ai_report_id: string;
+  status: AIRequestStatus;
+  approved_by: string | null;
+  approved_at: string | null;
+  created_at: string;
+};
+
+type AIApproveAndGenerateResponse = {
+  ai_request: AIRequestDetail;
+  ai_report: AIReportDetail;
 };
 
 type ReportRevisionDetail = {
@@ -319,11 +354,29 @@ export default function AdminAIApprovalsPage() {
     }
   }
 
-  async function triggerGeneration(item: AIApprovalSummary) {
-    await runAction("AI 생성 요청을 처리했습니다.", () =>
-      apiClient(`/api/admin/ai-reports/${item.id}/generate`, {
-        method: "POST",
-      })
+  async function approveAndGenerate(
+    item: AIApprovalSummary
+  ) {
+    if (
+      item.ai_request_id === null ||
+      item.request_status !== "REQUESTED" ||
+      item.generation_status !== "PENDING"
+    ) {
+      setActionMessage(
+        "REQUESTED 상태의 생성 대기 요청만 1차 승인할 수 있습니다."
+      );
+      return;
+    }
+
+  await runAction(
+      "관리자 1차 승인 및 AI 생성을 처리했습니다.",
+      () =>
+        apiClient<AIApproveAndGenerateResponse>(
+          `/api/admin/ai-approvals/${item.ai_request_id}/approve-and-generate`,
+          {
+            method: "POST",
+          }
+        )
     );
   }
 
@@ -497,7 +550,9 @@ export default function AdminAIApprovalsPage() {
                         <RowActionButtons
                           item={item}
                           isWorking={isWorking}
-                          onGenerate={triggerGeneration}
+                          onApproveAndGenerate={
+                            approveAndGenerate
+                          }
                           onCreateRevision={createRevision}
                           onMarkRevised={markRevised}
                           onRequestApproval={requestApproval}
@@ -565,22 +620,39 @@ function SummaryCard({
 function RowActionButtons({
   item,
   isWorking,
-  onGenerate,
+  onApproveAndGenerate,
   onCreateRevision,
   onMarkRevised,
   onRequestApproval,
 }: {
   item: AIApprovalSummary;
   isWorking: boolean;
-  onGenerate: (item: AIApprovalSummary) => Promise<void>;
+  onApproveAndGenerate: (item: AIApprovalSummary) => Promise<void>;
   onCreateRevision: (item: AIApprovalSummary) => Promise<void>;
   onMarkRevised: (revisionId: string) => Promise<void>;
   onRequestApproval: (revisionId: string, patientName: string | null) => void;
 }) {
   if (item.generation_status === "PENDING") {
+    const canApproveAndGenerate =
+      item.ai_request_id !== null &&
+      item.request_status === "REQUESTED";
+
+    if (!canApproveAndGenerate) {
+      return (
+        <span className="rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-500">
+          요청 확인 필요
+        </span>
+      );
+    }
+
     return (
-      <ActionButton disabled={isWorking} onClick={() => void onGenerate(item)}>
-        생성
+      <ActionButton
+        disabled={isWorking}
+        onClick={() =>
+          void onApproveAndGenerate(item)
+        }
+      >
+        1차 승인·생성
       </ActionButton>
     );
   }

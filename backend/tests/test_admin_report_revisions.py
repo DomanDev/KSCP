@@ -938,3 +938,103 @@ def test_normal_user_cannot_access_report_revision_endpoints(
     assert detail_as_user.status_code == 403
     assert update_as_user.status_code == 403
     assert approve_as_user.status_code == 403
+
+def test_admin_can_save_revision_draft_without_status_change(
+    report_revision_context,
+) -> None:
+    report = report_revision_context["report"]
+
+    create_response = client.post(
+        f"/api/admin/ai-reports/{report.id}/revisions",
+        headers=report_revision_context["admin_headers"],
+        json={
+            "revision_note": "Initial draft.",
+        },
+    )
+
+    assert create_response.status_code == 201
+
+    revision_id = create_response.json()["id"]
+
+    saved_result = {
+        **report_revision_context["original_result"],
+        "summary": "Temporarily saved admin draft.",
+    }
+
+    response = client.patch(
+        f"/api/admin/report-revisions/{revision_id}",
+        headers=report_revision_context["admin_headers"],
+        json={
+            "revised_result": saved_result,
+            "revision_note": "Temporary save.",
+        },
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["revised_result"] == saved_result
+    assert data["revision_note"] == "Temporary save."
+    assert (
+        data["review_status"]
+        == ReportRevisionStatus.DRAFT.value
+    )
+    assert data["approved_by"] is None
+    assert data["approved_at"] is None
+
+def test_admin_can_save_final_edit_and_complete_review(
+    report_revision_context,
+) -> None:
+    report = report_revision_context["report"]
+
+    create_response = client.post(
+        f"/api/admin/ai-reports/{report.id}/revisions",
+        headers=report_revision_context["admin_headers"],
+        json={
+            "revision_note": "Initial draft.",
+        },
+    )
+
+    assert create_response.status_code == 201
+
+    revision_id = create_response.json()["id"]
+
+    final_revised_result = {
+        **report_revision_context["original_result"],
+        "summary": "Final reviewed admin result.",
+        "recommendations": [
+            "Final reviewed recommendation."
+        ],
+    }
+
+    response = client.patch(
+        f"/api/admin/report-revisions/{revision_id}",
+        headers=report_revision_context["admin_headers"],
+        json={
+            "revised_result": final_revised_result,
+            "revision_note": "Admin review completed.",
+            "review_status": (
+                ReportRevisionStatus.REVISED.value
+            ),
+        },
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert (
+        data["revised_result"]
+        == final_revised_result
+    )
+    assert (
+        data["revision_note"]
+        == "Admin review completed."
+    )
+    assert (
+        data["review_status"]
+        == ReportRevisionStatus.REVISED.value
+    )
+    assert data["approved_by"] is None
+    assert data["approved_at"] is None

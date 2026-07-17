@@ -114,6 +114,11 @@ type ApprovalConfirmState = {
   patientName: string | null;
 };
 
+type RevisionEditPayload = {
+  revised_result: Record<string, unknown>;
+  revision_note: string | null;
+};
+
 type TabKey = "pending" | "approved" | "rejected" | "all";
 
 const tabs: { key: TabKey; label: string }[] = [
@@ -182,6 +187,32 @@ function stringifyJson(value: unknown) {
   }
 
   return JSON.stringify(value, null, 2);
+}
+
+function parseRevisionResult(
+  value: string
+): Record<string, unknown> {
+  let parsed: unknown;
+
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    throw new Error(
+      "관리자 수정 결과가 올바른 JSON 형식이 아닙니다."
+    );
+  }
+
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    Array.isArray(parsed)
+  ) {
+    throw new Error(
+      "관리자 수정 결과의 최상위 값은 JSON 객체여야 합니다."
+    );
+  }
+
+  return parsed as Record<string, unknown>;
 }
 
 function getReviewStatus(
@@ -460,28 +491,56 @@ export default function AdminAIApprovalsPage() {
     );
   }
 
-  async function markRevised(
+  async function saveRevisionDraft(
     revisionId: string,
-    reportId?: string
+    reportId: string,
+    payload: RevisionEditPayload
   ) {
     await runAction(
-      "검토를 완료하고 최종 승인 대기 상태로 전환했습니다.",
+      "관리자 검토 초안을 임시 저장했습니다.",
       () =>
-        apiClient(
+        apiClient<ReportRevisionDetail>(
           `/api/admin/report-revisions/${revisionId}`,
           {
             method: "PATCH",
-            body: JSON.stringify({
-              review_status: "REVISED",
-            }),
+            body: JSON.stringify(payload),
           }
         ),
       {
-        refreshDetailReportId:
-          reportId,
+        refreshDetailReportId: reportId,
       }
     );
-}
+  }
+
+  async function completeReview(
+    revisionId: string,
+    reportId?: string,
+    payload?: RevisionEditPayload
+  ) {
+    const requestBody = payload
+      ? {
+          ...payload,
+          review_status: "REVISED" as const,
+        }
+      : {
+          review_status: "REVISED" as const,
+        };
+
+    await runAction(
+      "수정 내용을 저장하고 검토 완료 상태로 전환했습니다.",
+      () =>
+        apiClient<ReportRevisionDetail>(
+          `/api/admin/report-revisions/${revisionId}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify(requestBody),
+          }
+        ),
+      {
+        refreshDetailReportId: reportId,
+      }
+    );
+  }
 
   async function approveRevision(revisionId: string) {
     await runAction("수정본을 승인했습니다.", () =>
@@ -689,7 +748,7 @@ export default function AdminAIApprovalsPage() {
                             approveAndGenerate
                           }
                           onCreateRevision={createRevision}
-                          onMarkRevised={markRevised}
+                          onCompleteReview={completeReview}
                           onRequestApproval={requestApproval}
                         />
                       </div>
@@ -715,10 +774,24 @@ export default function AdminAIApprovalsPage() {
               true
             )
           }
-          onMarkRevised={(revisionId) =>
-            void markRevised(
+          onSaveDraft={(
+            revisionId,
+            payload
+          ) =>
+            saveRevisionDraft(
               revisionId,
-              detailState.item.id
+              detailState.item.id,
+              payload
+            )
+          }
+          onCompleteReview={(
+            revisionId,
+            payload
+          ) =>
+            completeReview(
+              revisionId,
+              detailState.item.id,
+              payload
             )
           }
           onRequestApproval={(revisionId) =>
@@ -772,17 +845,28 @@ function RowActionButtons({
   isWorking,
   onApproveAndGenerate,
   onCreateRevision,
-  onMarkRevised,
+  onCompleteReview,
   onRequestApproval,
 }: {
   item: AIApprovalSummary;
   isWorking: boolean;
-  onApproveAndGenerate: (item: AIApprovalSummary) => Promise<void>;
-  onCreateRevision: (item: AIApprovalSummary) => Promise<void>;
-  onMarkRevised: (revisionId: string) => Promise<void>;
-  onRequestApproval: (revisionId: string, patientName: string | null) => void;
+  onApproveAndGenerate: (
+    item: AIApprovalSummary
+  ) => Promise<void>;
+  onCreateRevision: (
+    item: AIApprovalSummary
+  ) => Promise<void>;
+  onCompleteReview: (
+    revisionId: string
+  ) => Promise<void>;
+  onRequestApproval: (
+    revisionId: string,
+    patientName: string | null
+  ) => void;
 }) {
-  if (item.generation_status === "PENDING") {
+  if (
+    item.generation_status === "PENDING"
+  ) {
     const canApproveAndGenerate =
       item.ai_request_id !== null &&
       item.request_status === "REQUESTED";
@@ -807,34 +891,56 @@ function RowActionButtons({
     );
   }
 
-  if (item.generation_status !== "GENERATED") {
+  if (
+    item.generation_status !==
+    "GENERATED"
+  ) {
     return null;
   }
 
   if (!item.latest_revision_id) {
     return (
-      <ActionButton disabled={isWorking} onClick={() => void onCreateRevision(item)}>
+      <ActionButton
+        disabled={isWorking}
+        onClick={() =>
+          void onCreateRevision(item)
+        }
+      >
         초안 생성
       </ActionButton>
     );
   }
 
-  if (item.review_status === "DRAFT" || item.review_status === "UNDER_REVIEW") {
+  if (
+    item.review_status === "DRAFT" ||
+    item.review_status === "UNDER_REVIEW"
+  ) {
     return (
       <ActionButton
         disabled={isWorking}
-        onClick={() => void onMarkRevised(item.latest_revision_id as string)}
+        onClick={() =>
+          void onCompleteReview(
+            item.latest_revision_id as string
+          )
+        }
       >
         검토 완료
       </ActionButton>
     );
   }
 
-  if (item.review_status === "REVISED") {
+  if (
+    item.review_status === "REVISED"
+  ) {
     return (
       <ActionButton
         disabled={isWorking}
-        onClick={() => onRequestApproval(item.latest_revision_id as string, item.patient_name)}
+        onClick={() =>
+          onRequestApproval(
+            item.latest_revision_id as string,
+            item.patient_name
+          )
+        }
       >
         최종 승인
       </ActionButton>
@@ -870,24 +976,144 @@ function DetailModal({
   isWorking,
   onClose,
   onCreateRevision,
-  onMarkRevised,
+  onSaveDraft,
+  onCompleteReview,
   onRequestApproval,
 }: {
   detailState: DetailState;
   isWorking: boolean;
   onClose: () => void;
   onCreateRevision: () => void;
-  onMarkRevised: (revisionId: string) => void;
-  onRequestApproval: (revisionId: string) => void;
+  onSaveDraft: (
+    revisionId: string,
+    payload: RevisionEditPayload
+  ) => Promise<void>;
+  onCompleteReview: (
+    revisionId: string,
+    payload: RevisionEditPayload
+  ) => Promise<void>;
+  onRequestApproval: (
+    revisionId: string
+  ) => void;
 }) {
-  const { item, report, revision } = detailState;
+  const {
+    item,
+    report,
+    revision,
+  } = detailState;
+
+  const isEditable =
+    revision?.review_status === "DRAFT" ||
+    revision?.review_status ===
+      "UNDER_REVIEW";
+
+  const initialResultText = JSON.stringify(
+    revision?.revised_result ?? {},
+    null,
+    2
+  );
+
+  const initialRevisionNote =
+    revision?.revision_note ?? "";
+
+  const [
+    revisedResultText,
+    setRevisedResultText,
+  ] = useState(initialResultText);
+
+  const [
+    revisionNote,
+    setRevisionNote,
+  ] = useState(initialRevisionNote);
+
+  const [
+    editorError,
+    setEditorError,
+  ] = useState("");
+
+  useEffect(() => {
+    setRevisedResultText(
+      JSON.stringify(
+        revision?.revised_result ?? {},
+        null,
+        2
+      )
+    );
+
+    setRevisionNote(
+      revision?.revision_note ?? ""
+    );
+
+    setEditorError("");
+  }, [revision]);
+
+  const hasUnsavedChanges =
+    revisedResultText !==
+      initialResultText ||
+    revisionNote !==
+      initialRevisionNote;
+
+  function buildEditPayload():
+    RevisionEditPayload {
+    return {
+      revised_result:
+        parseRevisionResult(
+          revisedResultText
+        ),
+      revision_note:
+        revisionNote.trim() || null,
+    };
+  }
+
+  async function handleSaveDraft() {
+    if (!revision || !isEditable) {
+      return;
+    }
+
+    try {
+      setEditorError("");
+
+      await onSaveDraft(
+        revision.id,
+        buildEditPayload()
+      );
+    } catch (error) {
+      setEditorError(
+        error instanceof Error
+          ? error.message
+          : "수정 내용을 저장하지 못했습니다."
+      );
+    }
+  }
+
+  async function handleCompleteReview() {
+    if (!revision || !isEditable) {
+      return;
+    }
+
+    try {
+      setEditorError("");
+
+      await onCompleteReview(
+        revision.id,
+        buildEditPayload()
+      );
+    } catch (error) {
+      setEditorError(
+        error instanceof Error
+          ? error.message
+          : "검토 완료 처리에 실패했습니다."
+      );
+    }
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <section className="max-h-[90vh] w-full max-w-5xl overflow-y-auto rounded-lg bg-white p-6 shadow-2xl">
         <div>
           <p className="text-sm font-semibold text-[#b85c3d]">
-            AIReport {getShortId(report.id)}
+            AIReport{" "}
+            {getShortId(report.id)}
           </p>
 
           <h2 className="mt-2 text-2xl font-bold text-slate-900">
@@ -895,21 +1121,60 @@ function DetailModal({
           </h2>
 
           <p className="mt-2 text-sm text-slate-500">
-            original_result는 관리자 검토 참고용입니다. 사용자 화면이나 알림에는 노출하지
-            않습니다.
+            original_result는 관리자 검토
+            참고용입니다. 사용자 화면이나
+            알림에는 노출하지 않습니다.
           </p>
         </div>
 
         <div className="mt-5 grid gap-3 md:grid-cols-3">
-          <InfoBox label="환자" value={item.patient_name ?? "연결된 환자 없음"} />
-          <InfoBox label="생성 상태" value={generationStatusLabel[report.generation_status]} />
+          <InfoBox
+            label="환자"
+            value={
+              item.patient_name ??
+              "연결된 환자 없음"
+            }
+          />
+
+          <InfoBox
+            label="생성 상태"
+            value={
+              generationStatusLabel[
+                report.generation_status
+              ]
+            }
+          />
+
           <InfoBox
             label="검토 상태"
-            value={revision ? reviewStatusLabel[revision.review_status] : "-"}
+            value={
+              revision
+                ? reviewStatusLabel[
+                    revision.review_status
+                  ]
+                : "-"
+            }
           />
-          <InfoBox label="provider" value={report.provider} />
-          <InfoBox label="생성일" value={formatDateTime(report.created_at)} />
-          <InfoBox label="승인일" value={formatDateTime(revision?.approved_at ?? null)} />
+
+          <InfoBox
+            label="provider"
+            value={report.provider}
+          />
+
+          <InfoBox
+            label="생성일"
+            value={formatDateTime(
+              report.created_at
+            )}
+          />
+
+          <InfoBox
+            label="승인일"
+            value={formatDateTime(
+              revision?.approved_at ??
+                null
+            )}
+          />
         </div>
 
         {report.error_message && (
@@ -919,42 +1184,167 @@ function DetailModal({
         )}
 
         <div className="mt-5 grid gap-4 lg:grid-cols-2">
-          <JsonPanel title="AI 원본 결과 original_result" value={report.original_result} />
-          <JsonPanel title="관리자 수정 결과 revised_result" value={revision?.revised_result ?? null} />
+          <JsonPanel
+            title={
+              "AI 원본 결과 original_result"
+            }
+            value={
+              report.original_result
+            }
+          />
+
+          {isEditable && revision ? (
+            <div className="rounded-lg border border-[#ead7c8] bg-slate-950 p-4 text-white">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-bold">
+                  관리자 수정 결과
+                  revised_result
+                </p>
+
+                {hasUnsavedChanges && (
+                  <span className="rounded-md border border-amber-400/60 bg-amber-400/10 px-2 py-1 text-xs font-semibold text-amber-200">
+                    저장되지 않은 변경사항
+                  </span>
+                )}
+              </div>
+
+              <textarea
+                value={revisedResultText}
+                onChange={(event) => {
+                  setRevisedResultText(
+                    event.target.value
+                  );
+                  setEditorError("");
+                }}
+                disabled={isWorking}
+                spellCheck={false}
+                aria-label={
+                  "관리자 수정 결과 JSON"
+                }
+                className="mt-3 min-h-96 w-full resize-y rounded-md border border-slate-700 bg-slate-900 p-3 font-mono text-xs leading-5 text-slate-100 outline-none transition focus:border-[#d98a6c] disabled:cursor-not-allowed disabled:opacity-60"
+              />
+            </div>
+          ) : (
+            <JsonPanel
+              title={
+                "관리자 수정 결과 revised_result"
+              }
+              value={
+                revision?.revised_result ??
+                null
+              }
+            />
+          )}
         </div>
 
-        {revision?.revision_note && (
+        {isEditable && revision ? (
           <div className="mt-4 rounded-lg border border-[#ead7c8] bg-[#fffaf6] p-4">
-            <p className="text-sm font-bold text-slate-700">revision_note</p>
-            <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">
-              {revision.revision_note}
+            <label
+              htmlFor={`revision-note-${revision.id}`}
+              className="text-sm font-bold text-slate-700"
+            >
+              검토 메모
+            </label>
+
+            <p className="mt-1 text-xs text-slate-500">
+              수정 이유나 확인 사항을
+              기록합니다.
             </p>
+
+            <textarea
+              id={`revision-note-${revision.id}`}
+              value={revisionNote}
+              onChange={(event) => {
+                setRevisionNote(
+                  event.target.value
+                );
+              }}
+              disabled={isWorking}
+              rows={4}
+              className="mt-3 w-full resize-y rounded-md border border-[#ddcdbd] bg-white px-3 py-2 text-sm text-slate-700 outline-none transition focus:border-[#b85c3d] disabled:cursor-not-allowed disabled:opacity-60"
+              placeholder="예: 복약 시간과 활동 일정을 환자 상태에 맞게 수정함"
+            />
+          </div>
+        ) : (
+          revision?.revision_note && (
+            <div className="mt-4 rounded-lg border border-[#ead7c8] bg-[#fffaf6] p-4">
+              <p className="text-sm font-bold text-slate-700">
+                검토 메모
+              </p>
+
+              <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">
+                {revision.revision_note}
+              </p>
+            </div>
+          )
+        )}
+
+        {editorError && (
+          <div className="mt-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">
+            {editorError}
           </div>
         )}
 
-        <div className="mt-6 flex flex-wrap justify-end gap-2">
-          {report.generation_status === "GENERATED" && !revision && (
-            <ActionButton disabled={isWorking} onClick={onCreateRevision}>
-              초안 생성
-            </ActionButton>
-          )}
-          {revision &&
-            (revision.review_status === "DRAFT" ||
-              revision.review_status === "UNDER_REVIEW") && (
-              <ActionButton disabled={isWorking} onClick={() => onMarkRevised(revision.id)}>
-                검토 완료
+        <div className="mt-6 flex flex-wrap items-center justify-end gap-2">
+          {report.generation_status ===
+            "GENERATED" &&
+            !revision && (
+              <ActionButton
+                disabled={isWorking}
+                onClick={
+                  onCreateRevision
+                }
+              >
+                초안 생성
               </ActionButton>
             )}
-          {revision?.review_status === "REVISED" && (
-            <ActionButton disabled={isWorking} onClick={() => onRequestApproval(revision.id)}>
-              최종 승인
-            </ActionButton>
+
+          {isEditable && revision && (
+            <>
+              <button
+                type="button"
+                disabled={
+                  isWorking ||
+                  !hasUnsavedChanges
+                }
+                onClick={() =>
+                  void handleSaveDraft()
+                }
+                className="whitespace-nowrap rounded-md border border-[#ddcdbd] bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                임시 저장
+              </button>
+
+              <ActionButton
+                disabled={isWorking}
+                onClick={() =>
+                  void handleCompleteReview()
+                }
+              >
+                검토 완료
+              </ActionButton>
+            </>
           )}
+
+          {revision?.review_status ===
+            "REVISED" && (
+              <ActionButton
+                disabled={isWorking}
+                onClick={() =>
+                  onRequestApproval(
+                    revision.id
+                  )
+                }
+              >
+                최종 승인
+              </ActionButton>
+            )}
+
           <button
             type="button"
             disabled={isWorking}
             onClick={onClose}
-            className="rounded-md border border-[#ddcdbd] bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="whitespace-nowrap rounded-md border border-[#ddcdbd] bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             닫기
           </button>
@@ -996,8 +1386,8 @@ function ApprovalConfirmDialog({
               이 스케줄을 최종 승인하시겠습니까?
             </h2>
             <p className="mt-2 text-sm leading-6 text-slate-600">
-              최종 승인 시 {patientName ?? "해당 사용자"}의 보호자가 최종 승인 내용을 볼 수 있게
-              됩니다.
+              최종 승인 시 {patientName ?? "해당 사용자"}의 보호자가 최종 승인 내용을<br/>
+              볼 수 있게 됩니다.
             </p>
           </div>
         </div>
@@ -1006,18 +1396,18 @@ function ApprovalConfirmDialog({
           <button
             type="button"
             disabled={isWorking}
-            onClick={onCancel}
-            className="rounded-md border border-[#ddcdbd] bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-400 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            취소
-          </button>
-          <button
-            type="button"
-            disabled={isWorking}
             onClick={onConfirm}
             className="rounded-md bg-[#b85c3d] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:opacity-50"
           >
             최종 승인
+          </button>
+          <button
+            type="button"
+            disabled={isWorking}
+            onClick={onCancel}
+            className="rounded-md border border-[#ddcdbd] bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-400 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            취소
           </button>
         </div>
       </section>

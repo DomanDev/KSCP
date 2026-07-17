@@ -24,6 +24,48 @@ def get_audit_actor_role(user: User) -> AuditActorRole:
     return AuditActorRole.USER
 
 
+def audit_login_failure(
+    db: Session,
+    request: Request,
+    *,
+    endpoint: str,
+    failure_category: str,
+) -> None:
+    AuditService.create_audit_log(
+        db,
+        actor_user_id=None,
+        actor_role=AuditActorRole.SYSTEM,
+        action=AuditLogAction.USER_LOGIN_FAILED,
+        target_type=AuditTargetType.SYSTEM,
+        metadata={
+            "endpoint": endpoint,
+            "success": False,
+            "safe_failure_category": failure_category,
+        },
+        request=request,
+    )
+
+
+def audit_login_success(
+    db: Session,
+    request: Request,
+    *,
+    endpoint: str,
+    user: User,
+) -> None:
+    AuditService.create_audit_log(
+        db,
+        actor_user_id=user.id,
+        actor_role=get_audit_actor_role(user),
+        action=AuditLogAction.USER_LOGGED_IN,
+        target_type=AuditTargetType.USER,
+        target_id=user.id,
+        target_user_id=user.id,
+        metadata={"endpoint": endpoint, "success": True},
+        request=request,
+    )
+
+
 @router.post(
     "/register",
     response_model=UserRead,
@@ -88,18 +130,11 @@ def login(
         password=credentials.password,
     )
     if user is None:
-        AuditService.create_audit_log(
+        audit_login_failure(
             db,
-            actor_user_id=None,
-            actor_role=AuditActorRole.SYSTEM,
-            action=AuditLogAction.USER_LOGIN_FAILED,
-            target_type=AuditTargetType.SYSTEM,
-            metadata={
-                "endpoint": "login",
-                "success": False,
-                "safe_failure_category": "invalid_credentials",
-            },
-            request=request,
+            request,
+            endpoint="login",
+            failure_category="invalid_credentials",
         )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -108,18 +143,11 @@ def login(
         )
 
     if not user.is_active:
-        AuditService.create_audit_log(
+        audit_login_failure(
             db,
-            actor_user_id=None,
-            actor_role=AuditActorRole.SYSTEM,
-            action=AuditLogAction.USER_LOGIN_FAILED,
-            target_type=AuditTargetType.SYSTEM,
-            metadata={
-                "endpoint": "login",
-                "success": False,
-                "safe_failure_category": "inactive_user",
-            },
-            request=request,
+            request,
+            endpoint="login",
+            failure_category="inactive_user",
         )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -127,21 +155,17 @@ def login(
         )
 
     access_token = AuthService.create_access_token_for_user(user)
-    AuditService.create_audit_log(
+    audit_login_success(
         db,
-        actor_user_id=user.id,
-        actor_role=get_audit_actor_role(user),
-        action=AuditLogAction.USER_LOGGED_IN,
-        target_type=AuditTargetType.USER,
-        target_id=user.id,
-        target_user_id=user.id,
-        metadata={"endpoint": "login", "success": True},
-        request=request,
+        request,
+        endpoint="login",
+        user=user,
     )
     return TokenResponse(access_token=access_token)
 
 # swagger authorize(자물쇠) 인증 처리 전용 엔드포인트 추가
 @router.post("/token", response_model=TokenResponse)
+@limiter.limit("5/minute")
 def login_for_swagger_token(
     request: Request,
     form_data: OAuth2PasswordRequestForm = Depends(),
@@ -154,18 +178,36 @@ def login_for_swagger_token(
         password=form_data.password,
     )
     if user is None:
+        audit_login_failure(
+            db,
+            request,
+            endpoint="token",
+            failure_category="invalid_credentials",
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
             headers={"WWW-Authenticate": "Bearer"},
         )
     if not user.is_active:
+        audit_login_failure(
+            db,
+            request,
+            endpoint="token",
+            failure_category="inactive_user",
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="User account is inactive.",
         )
-    
+
     access_token = AuthService.create_access_token_for_user(user)
+    audit_login_success(
+        db,
+        request,
+        endpoint="token",
+        user=user,
+    )
     return TokenResponse(access_token=access_token)
 
 def ensure_dev_caregiver_profile(

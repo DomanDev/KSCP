@@ -230,3 +230,90 @@ def test_inactive_user_login_creates_safe_system_audit_log() -> None:
     finally:
         _cleanup_auth_audit_test(db, [email], [request_id])
         db.close()
+
+
+def test_swagger_token_login_creates_safe_success_audit_log() -> None:
+    db = SessionLocal()
+    email = f"swagger-token-{uuid.uuid4()}@example.com"
+    password = "safe-password-123"
+    request_id = f"test-swagger-token-{uuid.uuid4()}"
+    user = User(
+        email=email,
+        password_hash=AuthService.hash_password(password),
+        role=UserRole.ADMIN.value,
+        is_active=True,
+    )
+
+    try:
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+
+        response = client.post(
+            "/api/auth/token",
+            headers={"x-request-id": request_id},
+            data={"username": email, "password": password},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["access_token"]
+        audit_log = (
+            db.query(AuditLog)
+            .filter(
+                AuditLog.action == AuditLogAction.USER_LOGGED_IN.value,
+                AuditLog.request_id == request_id,
+            )
+            .first()
+        )
+        assert audit_log is not None
+        assert audit_log.actor_role == "ADMIN"
+        assert audit_log.actor_user_id == user.id
+        assert audit_log.target_user_id == user.id
+        assert audit_log.event_metadata == {
+            "endpoint": "token",
+            "success": True,
+        }
+        assert email not in str(audit_log.event_metadata)
+        assert password not in str(audit_log.event_metadata)
+    finally:
+        _cleanup_auth_audit_test(db, [email], [request_id])
+        db.close()
+
+
+def test_swagger_token_failure_is_audited_without_credentials() -> None:
+    db = SessionLocal()
+    attempted_email = f"missing-swagger-token-{uuid.uuid4()}@example.com"
+    request_id = f"test-swagger-token-failed-{uuid.uuid4()}"
+
+    try:
+        response = client.post(
+            "/api/auth/token",
+            headers={"x-request-id": request_id},
+            data={
+                "username": attempted_email,
+                "password": "wrong-password-123",
+            },
+        )
+
+        assert response.status_code == 401
+        audit_log = (
+            db.query(AuditLog)
+            .filter(
+                AuditLog.action == AuditLogAction.USER_LOGIN_FAILED.value,
+                AuditLog.request_id == request_id,
+            )
+            .first()
+        )
+        assert audit_log is not None
+        assert audit_log.actor_user_id is None
+        assert audit_log.actor_role == "SYSTEM"
+        assert audit_log.event_metadata == {
+            "endpoint": "token",
+            "success": False,
+            "safe_failure_category": "invalid_credentials",
+        }
+        assert attempted_email not in str(audit_log.event_metadata)
+        assert "wrong-password" not in str(audit_log.event_metadata)
+    finally:
+        _cleanup_auth_audit_test(db, [attempted_email], [request_id])
+        db.close()

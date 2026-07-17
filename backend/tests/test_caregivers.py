@@ -409,3 +409,18 @@ def test_caregiver_rejects_own_request_and_cannot_process_it_twice(
         headers=caregiver_context["caregiver_headers"],
     )
     assert repeated_response.status_code == 409
+
+
+def test_received_assignments_require_authenticated_caregiver(
+    caregiver_context,
+) -> None:
+    normal_user_response = client.get(
+        "/api/caregivers/assignments/received",
+        headers=caregiver_context["normal_headers"],
+    )
+    unauthenticated_response = client.get(
+        "/api/caregivers/assignments/received"
+    )
+
+    assert normal_user_response.status_code == 403
+    assert unauthenticated_response.status_code == 401

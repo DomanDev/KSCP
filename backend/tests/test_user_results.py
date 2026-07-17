@@ -159,6 +159,7 @@ def user_result_context():
         yield {
             "user_a_headers": {"Authorization": f"Bearer {create_access_token(user_a.id)}"},
             "user_b_headers": {"Authorization": f"Bearer {create_access_token(user_b.id)}"},
+            "patient_a": patient_a,
             "approved_revision_a": approved_revision_a,
             "unapproved_revision_a": unapproved_revision_a,
             "approved_revision_b": approved_revision_b,
@@ -212,6 +213,8 @@ def test_user_can_list_only_own_approved_results(user_result_context) -> None:
     data = response.json()
     assert len(data) == 1
     assert data[0]["id"] == str(user_result_context["approved_revision_a"].id)
+    assert data[0]["patient_id"] == str(user_result_context["patient_a"].id)
+    assert data[0]["patient_name"] == user_result_context["patient_a"].name
     assert data[0]["result"] == user_result_context["approved_result_a"]
     assert "original-only" not in str(data[0])
     assert "Unapproved draft" not in str(data[0])
@@ -231,6 +234,8 @@ def test_user_can_get_own_approved_result_detail(user_result_context) -> None:
         assert response.status_code == 200
         data = response.json()
         assert data["id"] == str(result_id)
+        assert data["patient_id"] == str(user_result_context["patient_a"].id)
+        assert data["patient_name"] == user_result_context["patient_a"].name
         assert data["survey_response_id"] == str(
             user_result_context["approved_revision_a"].survey_response_id
         )

@@ -85,6 +85,14 @@ type AiSchedule = {
   }[];
 };
 
+type UserResultApiResponse = {
+  id: string;
+  patient_id: string | null;
+  result: unknown;
+  approved_at: string | null;
+  created_at: string;
+};
+
 type CareRecord = {
   id: string;
   date: string;
@@ -167,7 +175,10 @@ const memoCategories: MemoCategory[] = [
   "중요",
 ];
 
-function mapPatientToDetailItem(patient: PatientApiResponse): Patient {
+function mapPatientToDetailItem(
+  patient: PatientApiResponse,
+  resultRows: UserResultApiResponse[]
+): Patient {
   const profile = patient.profile ?? {};
 
   return {
@@ -212,7 +223,8 @@ function mapPatientToDetailItem(patient: PatientApiResponse): Patient {
           },
         ]
       : [],
-    aiSchedules: [],
+    // /api/results/me는 현재 보호자 소유의 APPROVED 결과만 반환한다.
+    aiSchedules: mapApprovedResultsToSchedules(resultRows, patient.id),
     careRecords: [],
     memos: patient.memo
       ? [
@@ -228,6 +240,132 @@ function mapPatientToDetailItem(patient: PatientApiResponse): Patient {
       : [],
     seniorTests: createEmptySeniorTests(),
   };
+}
+
+function mapApprovedResultsToSchedules(
+  resultRows: UserResultApiResponse[],
+  patientId: string
+): AiSchedule[] {
+  return resultRows
+    .filter((row) => row.patient_id === patientId)
+    .sort(
+      (first, second) =>
+        getDateTimestamp(first.approved_at ?? first.created_at) -
+        getDateTimestamp(second.approved_at ?? second.created_at)
+    )
+    .map((row, index) => mapApprovedResultToSchedule(row, index + 1))
+    .reverse();
+}
+
+function mapApprovedResultToSchedule(
+  row: UserResultApiResponse,
+  versionNumber: number
+): AiSchedule {
+  const result = asRecord(row.result);
+  const vipPlan = asRecord(result.vipPlan);
+  const weeklySchedule = asRecordArray(result.weeklySchedule);
+  const clinicalPurpose = getStringArray(vipPlan.clinicalPurpose);
+  const behavioralInterventions = getStringArray(
+    vipPlan.behavioralInterventions
+  );
+  const environmentalSafetyGuides = getStringArray(
+    vipPlan.environmentalSafetyGuides
+  );
+  const riskCautions = asRecordArray(vipPlan.detailedCareRisks)
+    .map((risk) => getString(risk.prevention_guide))
+    .filter((item): item is string => Boolean(item));
+
+  const mappedWeek = weeklySchedule.map((dayRow) => {
+    const tasks = asRecordArray(dayRow.tasks);
+
+    return {
+      day: getString(dayRow.day) ?? "요일 미지정",
+      morning: summarizeTasks(tasks, 0, 12),
+      afternoon: summarizeTasks(tasks, 12, 18),
+      evening: summarizeTasks(tasks, 18, 24),
+    };
+  });
+
+  const todayTasks = asRecordArray(weeklySchedule[0]?.tasks).map((task) => ({
+    time: getString(task.time) ?? "시간 미지정",
+    title: getString(task.title) ?? "돌봄 일정",
+    detail:
+      getString(task.detail) ??
+      getString(task.reason) ??
+      "상세 내용이 없습니다.",
+  }));
+
+  return {
+    version: `v${versionNumber}`,
+    status: "완료",
+    createdAt: formatDateTimeText(row.approved_at ?? row.created_at),
+    summary:
+      getString(vipPlan.subtitle) ??
+      getString(vipPlan.title) ??
+      "관리자가 승인한 AI 케어 스케줄입니다.",
+    goals: clinicalPurpose,
+    recommendedSchedule: behavioralInterventions,
+    cautions: [...riskCautions, ...environmentalSafetyGuides],
+    weeklySchedule: mappedWeek,
+    todayPlan: todayTasks,
+  };
+}
+
+function summarizeTasks(
+  tasks: Record<string, unknown>[],
+  startHour: number,
+  endHour: number
+): string {
+  const titles = tasks
+    .filter((task) => {
+      const hour = getTaskStartHour(getString(task.time));
+      return hour !== null && hour >= startHour && hour < endHour;
+    })
+    .map((task) => getString(task.title))
+    .filter((title): title is string => Boolean(title));
+
+  return titles.length > 0 ? titles.join(", ") : "등록된 일정 없음";
+}
+
+function getTaskStartHour(time: string | null): number | null {
+  if (!time) {
+    return null;
+  }
+
+  const match = time.match(/^(\d{1,2}):\d{2}/);
+  if (!match) {
+    return null;
+  }
+
+  const hour = Number(match[1]);
+  return Number.isInteger(hour) && hour >= 0 && hour < 24 ? hour : null;
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function asRecordArray(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value) ? value.map(asRecord) : [];
+}
+
+function getString(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
+function getStringArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter(
+        (item): item is string => typeof item === "string" && Boolean(item.trim())
+      )
+    : [];
+}
+
+function getDateTimestamp(value: string): number {
+  const timestamp = new Date(value).getTime();
+  return Number.isNaN(timestamp) ? 0 : timestamp;
 }
 
 function getAgeText(birthDate: string | null) {
@@ -356,11 +494,14 @@ export default function GuardianPatientDetailPage() {
           setIsLoading(true);
           setErrorMessage("");
 
-          const result = await apiClient<PatientApiResponse>(
-            `/api/patients/${params.patientId}`
-          );
+          const [result, resultRows] = await Promise.all([
+            apiClient<PatientApiResponse>(
+              `/api/patients/${params.patientId}`
+            ),
+            apiClient<UserResultApiResponse[]>("/api/results/me"),
+          ]);
 
-          const mappedPatient = mapPatientToDetailItem(result);
+          const mappedPatient = mapPatientToDetailItem(result, resultRows);
 
           setPatient(mappedPatient);
           setMemos(mappedPatient.memos);

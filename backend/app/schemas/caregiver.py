@@ -99,3 +99,16 @@ class CaregiverAssignmentRead(BaseModel):
     cancelled_at: datetime | None
     created_at: datetime
     updated_at: datetime
+
+class CaregiverAssignmentScheduleRead(BaseModel):
+    assignment_id: UUID
+    patient_id: UUID
+    patient_name: str
+    report_revision_id: UUID
+
+    assignment_status: str
+    start_date: date | None
+    end_date: date | None
+
+    result: dict[str, Any]
+    approved_at: datetime | None

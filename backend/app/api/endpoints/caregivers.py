@@ -8,6 +8,7 @@ from app.models.user import User
 from app.schemas.caregiver import (
     CaregiverAssignmentCreate,
     CaregiverAssignmentRead,
+    CaregiverAssignmentScheduleRead,
     CaregiverSummary,
 )
 from app.services.caregiver_service import CaregiverService
@@ -148,6 +149,97 @@ def list_received_assignments(
         caregiver_id=caregiver.id,
         skip=skip,
         limit=limit,
+    )
+
+@router.get(
+    "/assignments/{assignment_id}/schedule",
+    response_model=CaregiverAssignmentScheduleRead,
+)
+def get_received_assignment_schedule(
+    assignment_id: UUID,
+    db: Session = Depends(get_db),
+    current_caregiver: User = Depends(
+        require_caregiver
+    ),
+) -> CaregiverAssignmentScheduleRead:
+    caregiver = (
+        CaregiverService.get_caregiver_by_user_id(
+            db,
+            current_caregiver.id,
+        )
+    )
+
+    if caregiver is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Caregiver profile not found.",
+        )
+
+    assignment = (
+        CaregiverService.get_assignment_for_caregiver(
+            db,
+            assignment_id=assignment_id,
+            caregiver_id=caregiver.id,
+        )
+    )
+
+    if assignment is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Assignment not found.",
+        )
+
+    if (
+        assignment.status
+        not in CaregiverService
+        .CAREGIVER_SCHEDULE_VISIBLE_ASSIGNMENT_STATUSES
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Care schedule is not available for "
+                "rejected or cancelled assignments."
+            ),
+        )
+
+    schedule_row = (
+        CaregiverService
+        .get_approved_schedule_for_assignment(
+            db,
+            assignment=assignment,
+        )
+    )
+
+    if schedule_row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Approved care schedule not found.",
+        )
+
+    revision, patient = schedule_row
+
+    if not isinstance(
+        revision.revised_result,
+        dict,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Approved care schedule result "
+                "is unavailable."
+            ),
+        )
+
+    return CaregiverAssignmentScheduleRead(
+        assignment_id=assignment.id,
+        patient_id=patient.id,
+        patient_name=patient.name,
+        report_revision_id=revision.id,
+        assignment_status=assignment.status,
+        start_date=assignment.start_date,
+        end_date=assignment.end_date,
+        result=revision.revised_result,
+        approved_at=revision.approved_at,
     )
 
 @router.patch(

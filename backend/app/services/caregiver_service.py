@@ -32,6 +32,13 @@ class CaregiverService:
         CaregiverAssignmentStatus.ACTIVE.value,
     }
     
+    CAREGIVER_SCHEDULE_VISIBLE_ASSIGNMENT_STATUSES = {
+        CaregiverAssignmentStatus.REQUESTED.value,
+        CaregiverAssignmentStatus.ACCEPTED.value,
+        CaregiverAssignmentStatus.ACTIVE.value,
+        CaregiverAssignmentStatus.COMPLETED.value,
+    }
+
     ADMIN_ALLOWED_ASSIGNMENT_STATUSES = {
         assignment_status.value
         for assignment_status in CaregiverAssignmentStatus
@@ -53,6 +60,7 @@ class CaregiverService:
         CaregiverAssignmentStatus.CANCELLED.value: set(),
         CaregiverAssignmentStatus.COMPLETED.value: set(),
     }
+    
 
     @staticmethod
     def list_available_caregivers(
@@ -367,6 +375,66 @@ class CaregiverService:
                 caregiver,
             ) in rows
         ]
+
+    @staticmethod
+    def get_assignment_for_caregiver(
+        db: Session,
+        *,
+        assignment_id: UUID,
+        caregiver_id: UUID,
+    ) -> CaregiverAssignment | None:
+        return (
+            db.query(CaregiverAssignment)
+            .filter(
+                CaregiverAssignment.id == assignment_id,
+                CaregiverAssignment.caregiver_id
+                == caregiver_id,
+            )
+            .first()
+        )
+
+    @staticmethod
+    def get_approved_schedule_for_assignment(
+        db: Session,
+        *,
+        assignment: CaregiverAssignment,
+    ) -> tuple[ReportRevision, Patient] | None:
+        if assignment.report_revision_id is None:
+            return None
+
+        return (
+            db.query(
+                ReportRevision,
+                Patient,
+            )
+            .join(
+                SurveyResponse,
+                ReportRevision.survey_response_id
+                == SurveyResponse.id,
+            )
+            .join(
+                Patient,
+                SurveyResponse.patient_id == Patient.id,
+            )
+            .filter(
+                ReportRevision.id
+                == assignment.report_revision_id,
+                ReportRevision.review_status
+                == ReportRevisionStatus.APPROVED.value,
+                ReportRevision.user_id
+                == assignment.guardian_id,
+                SurveyResponse.id
+                == ReportRevision.survey_response_id,
+                SurveyResponse.patient_id
+                == assignment.patient_id,
+                SurveyResponse.user_id
+                == assignment.guardian_id,
+                Patient.id == assignment.patient_id,
+                Patient.guardian_id
+                == assignment.guardian_id,
+            )
+            .first()
+        )
 
     @staticmethod
     def get_received_assignment(

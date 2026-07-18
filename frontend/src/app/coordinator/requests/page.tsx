@@ -99,6 +99,16 @@ const statusLabel: Record<
   COMPLETED: "돌봄 완료",
 };
 
+const WEEKDAY_ORDER = [
+  "월요일",
+  "화요일",
+  "수요일",
+  "목요일",
+  "금요일",
+  "토요일",
+  "일요일",
+] as const;
+
 function canViewAssignmentSchedule(
   status: AssignmentStatus
 ) {
@@ -593,8 +603,49 @@ function CareScheduleModal({
       ? schedule.result.weeklySchedule
       : [];
 
+  const orderedWeeklySchedule =
+    WEEKDAY_ORDER.map((day) => {
+      const matchingSchedule =
+        weeklySchedule.find(
+          (daySchedule) =>
+            daySchedule.day === day
+        );
+
+      return {
+        day,
+        tasks: Array.isArray(
+          matchingSchedule?.tasks
+        )
+          ? matchingSchedule.tasks
+          : [],
+      };
+    });
+
+  const [
+    openDayIndexes,
+    setOpenDayIndexes,
+  ] = useState<number[]>([]);
+
   const vipPlan =
     schedule.result.vipPlan;
+
+  useEffect(() => {
+    setOpenDayIndexes([]);
+  }, [schedule.assignment_id]);
+
+  function toggleDay(dayIndex: number) {
+    setOpenDayIndexes((current) =>
+      current.includes(dayIndex)
+        ? current.filter(
+            (index) =>
+              index !== dayIndex
+          )
+        : [
+            ...current,
+            dayIndex,
+          ]
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
@@ -672,99 +723,157 @@ function CareScheduleModal({
         )}
 
         <section className="mt-6">
-          <h3 className="text-xl font-bold text-slate-900">
-            주간 돌봄 일정
-          </h3>
+          <div>
+            <h3 className="text-xl font-bold text-slate-900">
+              주간 돌봄 일정
+            </h3>
 
-          {weeklySchedule.length === 0 ? (
-            <p className="mt-4 rounded-2xl border border-[#ead7c8] bg-slate-50 px-5 py-10 text-center text-sm font-semibold text-slate-400">
-              등록된 주간 돌봄 일정이 없습니다.
+            <p className="mt-1 text-sm text-slate-500">
+              요일을 선택하면 상세 돌봄 계획을
+              확인할 수 있습니다.
             </p>
-          ) : (
-            <div className="mt-4 space-y-5">
-              {weeklySchedule.map(
-                (daySchedule, dayIndex) => {
-                  const tasks =
-                    Array.isArray(
-                      daySchedule.tasks
-                    )
-                      ? daySchedule.tasks
-                      : [];
+          </div>
 
-                  return (
-                    <article
-                      key={`${daySchedule.day ?? "day"}-${dayIndex}`}
-                      className="rounded-2xl border border-[#ead7c8] bg-white p-5"
+          <div className="mt-4 grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {orderedWeeklySchedule.map(
+              (
+                daySchedule,
+                dayIndex
+              ) => {
+                const isOpen =
+                  openDayIndexes.includes(
+                    dayIndex
+                  );
+
+                const panelId =
+                  `care-schedule-${schedule.assignment_id}-${dayIndex}`;
+
+                return (
+                  <article
+                    key={daySchedule.day}
+                    className="overflow-hidden rounded-2xl border border-[#ead7c8] bg-white shadow-sm"
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        toggleDay(dayIndex)
+                      }
+                      aria-expanded={isOpen}
+                      aria-controls={panelId}
+                      className="flex w-full items-center justify-between gap-3 bg-[#fffaf6] px-4 py-4 text-left transition hover:bg-[#fff1e8]"
                     >
-                      <h4 className="text-lg font-bold text-slate-900">
-                        {daySchedule.day ||
-                          `${dayIndex + 1}일차`}
-                      </h4>
+                      <div>
+                        <h4 className="text-lg font-bold text-slate-900">
+                          {daySchedule.day}
+                        </h4>
 
-                      {tasks.length === 0 ? (
-                        <p className="mt-3 text-sm text-slate-400">
-                          등록된 일정이 없습니다.
+                        <p className="mt-1 text-xs text-slate-400">
+                          일정{" "}
+                          {
+                            daySchedule
+                              .tasks.length
+                          }
+                          개
                         </p>
-                      ) : (
-                        <div className="mt-4 space-y-3">
-                          {tasks.map(
-                            (
-                              task,
-                              taskIndex
-                            ) => (
-                              <div
-                                key={`${task.title ?? "task"}-${taskIndex}`}
-                                className="rounded-xl border border-[#ead7c8] bg-[#fffaf6] p-4"
-                              >
-                                <div className="flex flex-wrap items-center gap-2">
-                                  {task.time && (
-                                    <span className="rounded-lg bg-[#b85c3d] px-2 py-1 text-xs font-semibold text-white">
-                                      {task.time}
-                                    </span>
+                      </div>
+
+                      <span
+                        aria-hidden="true"
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#ead7c8] bg-white text-sm font-bold text-[#b85c3d] transition-transform ${
+                          isOpen
+                            ? "rotate-180"
+                            : ""
+                        }`}
+                      >
+                        ▼
+                      </span>
+                    </button>
+
+                    {isOpen && (
+                      <div
+                        id={panelId}
+                        className="border-t border-[#ead7c8]"
+                      >
+                        {daySchedule.tasks
+                          .length === 0 ? (
+                          <p className="p-5 text-sm text-slate-400">
+                            등록된 일정이
+                            없습니다.
+                          </p>
+                        ) : (
+                          <div className="divide-y divide-[#f0e2d6]">
+                            {daySchedule.tasks.map(
+                              (
+                                task,
+                                taskIndex
+                              ) => (
+                                <div
+                                  key={`${daySchedule.day}-${task.time ?? "time"}-${task.title ?? "task"}-${taskIndex}`}
+                                  className="p-4"
+                                >
+                                  <div className="flex items-start justify-between gap-3">
+                                    <div className="min-w-0">
+                                      {task.time && (
+                                        <p className="font-bold text-slate-900">
+                                          {
+                                            task.time
+                                          }
+                                        </p>
+                                      )}
+
+                                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                                        {task.category && (
+                                          <span className="rounded-md border border-orange-200 bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-600">
+                                            {
+                                              task.category
+                                            }
+                                          </span>
+                                        )}
+
+                                        <span className="font-semibold text-slate-800">
+                                          {task.title ||
+                                            "돌봄 일정"}
+                                        </span>
+                                      </div>
+                                    </div>
+
+                                    {task.priority && (
+                                      <span className="shrink-0 rounded-md border border-orange-200 bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-600">
+                                        {
+                                          task.priority
+                                        }
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  {task.detail && (
+                                    <p className="mt-3 text-sm leading-6 text-slate-500">
+                                      {
+                                        task.detail
+                                      }
+                                    </p>
                                   )}
 
-                                  {task.category && (
-                                    <span className="rounded-lg border border-[#ddcdbd] bg-white px-2 py-1 text-xs font-semibold text-slate-600">
-                                      {task.category}
-                                    </span>
-                                  )}
-
-                                  {task.priority && (
-                                    <span className="text-xs font-semibold text-orange-600">
-                                      우선순위{" "}
-                                      {task.priority}
-                                    </span>
+                                  {task.reason && (
+                                    <p className="mt-2 text-xs leading-5 text-slate-400">
+                                      선정 이유:{" "}
+                                      {
+                                        task.reason
+                                      }
+                                    </p>
                                   )}
                                 </div>
-
-                                <p className="mt-3 font-bold text-slate-900">
-                                  {task.title ||
-                                    "돌봄 일정"}
-                                </p>
-
-                                {task.detail && (
-                                  <p className="mt-2 text-sm leading-6 text-slate-600">
-                                    {task.detail}
-                                  </p>
-                                )}
-
-                                {task.reason && (
-                                  <p className="mt-2 text-xs leading-5 text-slate-400">
-                                    필요 사유:{" "}
-                                    {task.reason}
-                                  </p>
-                                )}
-                              </div>
-                            )
-                          )}
-                        </div>
-                      )}
-                    </article>
-                  );
-                }
-              )}
-            </div>
-          )}
+                              )
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </article>
+                );
+              }
+            )}
+          </div>
         </section>
 
         <div className="mt-6 flex justify-end border-t border-[#ead7c8] pt-5">

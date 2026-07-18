@@ -299,17 +299,26 @@ def list_my_caregiver_assignments(
     )
 
 
-@router.patch("/assignments/{assignment_id}/cancel", response_model=CaregiverAssignmentRead)
+@router.patch(
+    "/assignments/{assignment_id}/cancel",
+    response_model=CaregiverAssignmentRead,
+)
 def cancel_my_caregiver_assignment(
     assignment_id: UUID,
     db: Session = Depends(get_db),
-    current_guardian: User = Depends(require_guardian),
+    current_guardian: User = Depends(
+        require_guardian
+    ),
 ) -> CaregiverAssignmentRead:
-    assignment = CaregiverService.get_guardian_assignment(
-        db,
-        assignment_id,
-        current_guardian.id,
+    assignment = (
+        CaregiverService
+        .get_guardian_assignment_for_update(
+            db,
+            assignment_id,
+            current_guardian.id,
+        )
     )
+
     if assignment is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -317,18 +326,35 @@ def cancel_my_caregiver_assignment(
         )
 
     try:
-        cancelled = CaregiverService.cancel_guardian_assignment(
-            db,
-            assignment,
-            current_guardian,
+        cancelled = (
+            CaregiverService
+            .cancel_guardian_assignment(
+                db,
+                assignment,
+                current_guardian,
+            )
         )
+
     except ValueError as exc:
+        db.rollback()
+
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=str(exc),
         )
 
-    return CaregiverService._build_assignment_read(cancelled, None, current_guardian, None)
+    result = CaregiverService.get_assignment_read(
+        db,
+        cancelled.id,
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Assignment not found.",
+        )
+
+    return result
 
 
 @router.get("/{caregiver_id}", response_model=CaregiverSummary)

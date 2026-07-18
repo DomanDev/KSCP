@@ -26,6 +26,12 @@ class CaregiverService:
         CaregiverAssignmentStatus.ACTIVE.value,
     }
 
+    GUARDIAN_CANCELLABLE_ASSIGNMENT_STATUSES = {
+        CaregiverAssignmentStatus.REQUESTED.value,
+        CaregiverAssignmentStatus.ACCEPTED.value,
+        CaregiverAssignmentStatus.ACTIVE.value,
+    }
+    
     ADMIN_ALLOWED_ASSIGNMENT_STATUSES = {
         assignment_status.value
         for assignment_status in CaregiverAssignmentStatus
@@ -261,6 +267,23 @@ class CaregiverService:
                 CaregiverAssignment.id == assignment_id,
                 CaregiverAssignment.guardian_id == guardian_id,
             )
+            .first()
+        )
+
+    @staticmethod
+    def get_guardian_assignment_for_update(
+        db: Session,
+        assignment_id: UUID,
+        guardian_id: UUID,
+    ) -> CaregiverAssignment | None:
+        return (
+            db.query(CaregiverAssignment)
+            .filter(
+                CaregiverAssignment.id == assignment_id,
+                CaregiverAssignment.guardian_id
+                == guardian_id,
+            )
+            .with_for_update()
             .first()
         )
 
@@ -559,18 +582,89 @@ class CaregiverService:
         assignment: CaregiverAssignment,
         guardian: User,
     ) -> CaregiverAssignment:
-        if assignment.status in {
-            CaregiverAssignmentStatus.CANCELLED.value,
-            CaregiverAssignmentStatus.COMPLETED.value,
+        current_status = assignment.status
+
+        if (
+            current_status
+            not in CaregiverService
+            .GUARDIAN_CANCELLABLE_ASSIGNMENT_STATUSES
+        ):
+            raise ValueError(
+                "Only REQUESTED, ACCEPTED, or ACTIVE "
+                "assignments can be cancelled."
+            )
+
+        patient = None
+        other_confirmed_assignments: list[
+            CaregiverAssignment
+        ] = []
+
+        # 확정되거나 진행 중인 배정을 취소할 때는
+        # 환자 상태도 같은 트랜잭션에서 조정합니다.
+        if current_status in {
+            CaregiverAssignmentStatus.ACCEPTED.value,
+            CaregiverAssignmentStatus.ACTIVE.value,
         }:
-            raise ValueError("Assignment cannot be cancelled.")
+            patient = (
+                db.query(Patient)
+                .filter(
+                    Patient.id == assignment.patient_id
+                )
+                .with_for_update()
+                .first()
+            )
+
+            other_confirmed_assignments = (
+                db.query(CaregiverAssignment)
+                .filter(
+                    CaregiverAssignment.patient_id
+                    == assignment.patient_id,
+                    CaregiverAssignment.id
+                    != assignment.id,
+                    CaregiverAssignment.status.in_(
+                        [
+                            CaregiverAssignmentStatus
+                            .ACCEPTED.value,
+                            CaregiverAssignmentStatus
+                            .ACTIVE.value,
+                        ]
+                    ),
+                )
+                .with_for_update()
+                .all()
+            )
 
         now = datetime.now(timezone.utc)
-        assignment.status = CaregiverAssignmentStatus.CANCELLED.value
+
+        assignment.status = (
+            CaregiverAssignmentStatus.CANCELLED.value
+        )
         assignment.cancelled_by = guardian.id
         assignment.cancelled_at = now
+
+        if patient is not None:
+            has_other_active = any(
+                item.status
+                == CaregiverAssignmentStatus.ACTIVE.value
+                for item in other_confirmed_assignments
+            )
+
+            has_other_accepted = any(
+                item.status
+                == CaregiverAssignmentStatus.ACCEPTED.value
+                for item in other_confirmed_assignments
+            )
+
+            if has_other_active:
+                patient.care_status = "ACTIVE"
+            elif has_other_accepted:
+                patient.care_status = "ASSIGNED"
+            else:
+                patient.care_status = "REGISTERED"
+
         db.commit()
         db.refresh(assignment)
+
         return assignment
 
     @staticmethod

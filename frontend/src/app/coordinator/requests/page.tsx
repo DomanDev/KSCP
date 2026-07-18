@@ -46,6 +46,43 @@ type Assignment = {
   updated_at: string;
 };
 
+type ScheduleTask = {
+  time?: string;
+  category?: string;
+  title?: string;
+  detail?: string;
+  reason?: string;
+  priority?: string;
+};
+
+type DaySchedule = {
+  day?: string;
+  tasks?: ScheduleTask[];
+};
+
+type CareScheduleResult = {
+  format?: string;
+  weeklySchedule?: DaySchedule[];
+  vipPlan?: {
+    title?: string;
+    subtitle?: string;
+  };
+};
+
+type AssignmentSchedule = {
+  assignment_id: string;
+  patient_id: string;
+  patient_name: string;
+  report_revision_id: string;
+
+  assignment_status: AssignmentStatus;
+  start_date: string | null;
+  end_date: string | null;
+
+  result: CareScheduleResult;
+  approved_at: string | null;
+};
+
 type StatusFilter =
   | "ALL"
   | AssignmentStatus;
@@ -61,6 +98,17 @@ const statusLabel: Record<
   CANCELLED: "취소",
   COMPLETED: "돌봄 완료",
 };
+
+function canViewAssignmentSchedule(
+  status: AssignmentStatus
+) {
+  return (
+    status === "REQUESTED" ||
+    status === "ACCEPTED" ||
+    status === "ACTIVE" ||
+    status === "COMPLETED"
+  );
+}
 
 export default function CoordinatorRequestsPage() {
   const [assignments, setAssignments] =
@@ -110,6 +158,21 @@ export default function CoordinatorRequestsPage() {
         assignment.status === statusFilter
     );
   }, [assignments, statusFilter]);
+
+  const [
+    selectedSchedule,
+    setSelectedSchedule,
+  ] = useState<AssignmentSchedule | null>(null);
+
+  const [
+    loadingScheduleAssignmentId,
+    setLoadingScheduleAssignmentId,
+  ] = useState<string | null>(null);
+
+  const [
+    scheduleErrorMessage,
+    setScheduleErrorMessage,
+  ] = useState("");
 
   async function loadAssignments() {
     try {
@@ -192,6 +255,41 @@ export default function CoordinatorRequestsPage() {
     }
   }
 
+  async function handleOpenSchedule(
+    assignment: Assignment
+  ) {
+    if (
+      !canViewAssignmentSchedule(
+        assignment.status
+      )
+    ) {
+      return;
+    }
+
+    try {
+      setLoadingScheduleAssignmentId(
+        assignment.id
+      );
+      setScheduleErrorMessage("");
+      setSelectedSchedule(null);
+
+      const schedule =
+        await apiClient<AssignmentSchedule>(
+          `/api/caregivers/assignments/${assignment.id}/schedule`
+        );
+
+      setSelectedSchedule(schedule);
+    } catch (error) {
+      console.error(error);
+
+      setScheduleErrorMessage(
+        "케어 계획을 불러오지 못했습니다. 최종 승인 상태와 배정 상태를 확인해 주세요."
+      );
+    } finally {
+      setLoadingScheduleAssignmentId(null);
+    }
+  }
+
   return (
     <>
       <header className="mb-6 rounded-3xl border border-[#ead7c8] bg-white p-6 shadow-sm">
@@ -246,6 +344,12 @@ export default function CoordinatorRequestsPage() {
       {errorMessage && (
         <section className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">
           {errorMessage}
+        </section>
+      )}
+
+      {scheduleErrorMessage && (
+        <section className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">
+          {scheduleErrorMessage}
         </section>
       )}
 
@@ -377,15 +481,59 @@ export default function CoordinatorRequestsPage() {
                           </div>
                         </div>
 
-                        <div className="flex shrink-0 gap-2">
+                        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+                          {canViewAssignmentSchedule(
+                            assignment.status
+                          ) && (
+                            <button
+                              type="button"
+                              disabled={
+                                loadingScheduleAssignmentId !==
+                                  null ||
+                                workingAssignmentId !== null
+                              }
+                              onClick={() =>
+                                void handleOpenSchedule(
+                                  assignment
+                                )
+                              }
+                              className="whitespace-nowrap rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d] disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              {loadingScheduleAssignmentId ===
+                              assignment.id
+                                ? "불러오는 중"
+                                : "케어 계획"}
+                            </button>
+                          )}
+
                           {assignment.status ===
                           "REQUESTED" ? (
                             <>
                               <button
                                 type="button"
                                 disabled={
-                                  workingAssignmentId !==
-                                  null
+                                  workingAssignmentId !== null ||
+                                  loadingScheduleAssignmentId !==
+                                    null
+                                }
+                                onClick={() =>
+                                  void handleAssignmentResponse(
+                                    assignment,
+                                    "accept"
+                                  )
+                                }
+                                className="w-24 whitespace-nowrap rounded-xl bg-[#b85c3d] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                {isWorking
+                                  ? "처리 중"
+                                  : "수락"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={
+                                  workingAssignmentId !== null ||
+                                  loadingScheduleAssignmentId !==
+                                    null
                                 }
                                 onClick={() =>
                                   void handleAssignmentResponse(
@@ -400,30 +548,15 @@ export default function CoordinatorRequestsPage() {
                                   : "거절"}
                               </button>
 
-                              <button
-                                type="button"
-                                disabled={
-                                  workingAssignmentId !==
-                                  null
-                                }
-                                onClick={() =>
-                                  void handleAssignmentResponse(
-                                    assignment,
-                                    "accept"
-                                  )
-                                }
-                                className="w-24 whitespace-nowrap rounded-xl bg-[#b85c3d] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:opacity-50"
-                              >
-                                {isWorking
-                                  ? "처리 중"
-                                  : "수락"}
-                              </button>
+                              
                             </>
-                          ) : (
+                          ) : !canViewAssignmentSchedule(
+                              assignment.status
+                            ) ? (
                             <span className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-400">
                               처리 완료
                             </span>
-                          )}
+                          ) : null}
                         </div>
                       </div>
                     </article>
@@ -434,7 +567,217 @@ export default function CoordinatorRequestsPage() {
           )}
         </div>
       </section>
+      {selectedSchedule && (
+        <CareScheduleModal
+          schedule={selectedSchedule}
+          onClose={() =>
+            setSelectedSchedule(null)
+          }
+        />
+      )}
     </>
+  );
+}
+
+function CareScheduleModal({
+  schedule,
+  onClose,
+}: {
+  schedule: AssignmentSchedule;
+  onClose: () => void;
+}) {
+  const weeklySchedule =
+    Array.isArray(
+      schedule.result.weeklySchedule
+    )
+      ? schedule.result.weeklySchedule
+      : [];
+
+  const vipPlan =
+    schedule.result.vipPlan;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+      <section className="max-h-[90vh] w-full max-w-5xl overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl">
+        <div className="flex flex-col gap-4 border-b border-[#ead7c8] pb-5 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <p className="text-sm font-semibold text-[#b85c3d]">
+              최종 승인 케어 계획
+            </p>
+
+            <h2 className="mt-2 text-2xl font-bold text-slate-900">
+              {schedule.patient_name}
+            </h2>
+
+            <p className="mt-2 text-sm text-slate-500">
+              관리자 검토와 최종 승인이 완료된
+              돌봄 계획입니다.
+            </p>
+          </div>
+
+          <StatusBadge
+            status={
+              schedule.assignment_status
+            }
+          />
+        </div>
+
+        <dl className="mt-5 grid gap-4 rounded-2xl border border-[#ead7c8] bg-[#fffaf6] p-5 text-sm sm:grid-cols-3">
+          <InfoRow
+            label="배정 기간"
+            value={formatPeriod(
+              schedule.start_date,
+              schedule.end_date
+            )}
+          />
+
+          <InfoRow
+            label="최종 승인일"
+            value={
+              schedule.approved_at
+                ? formatDateTime(
+                    schedule.approved_at
+                  )
+                : "-"
+            }
+          />
+
+          <InfoRow
+            label="배정 상태"
+            value={
+              statusLabel[
+                schedule.assignment_status
+              ]
+            }
+          />
+        </dl>
+
+        {vipPlan && (
+          <section className="mt-5 rounded-2xl border border-blue-200 bg-blue-50 p-5">
+            <p className="text-xs font-semibold text-blue-500">
+              핵심 돌봄 계획
+            </p>
+
+            <h3 className="mt-2 text-lg font-bold text-blue-900">
+              {vipPlan.title ||
+                "최종 승인 돌봄 계획"}
+            </h3>
+
+            {vipPlan.subtitle && (
+              <p className="mt-2 text-sm leading-6 text-blue-700">
+                {vipPlan.subtitle}
+              </p>
+            )}
+          </section>
+        )}
+
+        <section className="mt-6">
+          <h3 className="text-xl font-bold text-slate-900">
+            주간 돌봄 일정
+          </h3>
+
+          {weeklySchedule.length === 0 ? (
+            <p className="mt-4 rounded-2xl border border-[#ead7c8] bg-slate-50 px-5 py-10 text-center text-sm font-semibold text-slate-400">
+              등록된 주간 돌봄 일정이 없습니다.
+            </p>
+          ) : (
+            <div className="mt-4 space-y-5">
+              {weeklySchedule.map(
+                (daySchedule, dayIndex) => {
+                  const tasks =
+                    Array.isArray(
+                      daySchedule.tasks
+                    )
+                      ? daySchedule.tasks
+                      : [];
+
+                  return (
+                    <article
+                      key={`${daySchedule.day ?? "day"}-${dayIndex}`}
+                      className="rounded-2xl border border-[#ead7c8] bg-white p-5"
+                    >
+                      <h4 className="text-lg font-bold text-slate-900">
+                        {daySchedule.day ||
+                          `${dayIndex + 1}일차`}
+                      </h4>
+
+                      {tasks.length === 0 ? (
+                        <p className="mt-3 text-sm text-slate-400">
+                          등록된 일정이 없습니다.
+                        </p>
+                      ) : (
+                        <div className="mt-4 space-y-3">
+                          {tasks.map(
+                            (
+                              task,
+                              taskIndex
+                            ) => (
+                              <div
+                                key={`${task.title ?? "task"}-${taskIndex}`}
+                                className="rounded-xl border border-[#ead7c8] bg-[#fffaf6] p-4"
+                              >
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {task.time && (
+                                    <span className="rounded-lg bg-[#b85c3d] px-2 py-1 text-xs font-semibold text-white">
+                                      {task.time}
+                                    </span>
+                                  )}
+
+                                  {task.category && (
+                                    <span className="rounded-lg border border-[#ddcdbd] bg-white px-2 py-1 text-xs font-semibold text-slate-600">
+                                      {task.category}
+                                    </span>
+                                  )}
+
+                                  {task.priority && (
+                                    <span className="text-xs font-semibold text-orange-600">
+                                      우선순위{" "}
+                                      {task.priority}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <p className="mt-3 font-bold text-slate-900">
+                                  {task.title ||
+                                    "돌봄 일정"}
+                                </p>
+
+                                {task.detail && (
+                                  <p className="mt-2 text-sm leading-6 text-slate-600">
+                                    {task.detail}
+                                  </p>
+                                )}
+
+                                {task.reason && (
+                                  <p className="mt-2 text-xs leading-5 text-slate-400">
+                                    필요 사유:{" "}
+                                    {task.reason}
+                                  </p>
+                                )}
+                              </div>
+                            )
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  );
+                }
+              )}
+            </div>
+          )}
+        </section>
+
+        <div className="mt-6 flex justify-end border-t border-[#ead7c8] pt-5">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-[#ddcdbd] bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
+          >
+            닫기
+          </button>
+        </div>
+      </section>
+    </div>
   );
 }
 

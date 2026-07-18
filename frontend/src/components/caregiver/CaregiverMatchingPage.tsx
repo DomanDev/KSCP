@@ -44,15 +44,22 @@ type Assignment = {
   report_revision_id: string | null;
   guardian_id: string;
   caregiver_id: string;
+
   patient_name: string | null;
   guardian_name: string | null;
   caregiver_name: string | null;
+
   hourly_rate: string | number | null;
+  start_date: string | null;
+  end_date: string | null;
+
   status: string;
   memo: string | null;
+
   requested_by: string | null;
   approved_by: string | null;
   cancelled_by: string | null;
+
   requested_at: string;
   approved_at: string | null;
   cancelled_at: string | null;
@@ -127,7 +134,13 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
   const [selectedCaregiverId, setSelectedCaregiverId] = useState("");
   const [detailCaregiverId, setDetailCaregiverId] = useState("");
   const [hourlyRate, setHourlyRate] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [memo, setMemo] = useState("");
+  const [
+    showAssignmentValidation,
+    setShowAssignmentValidation,
+  ] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isWorking, setIsWorking] = useState(false);
   const [message, setMessage] = useState("");
@@ -159,23 +172,74 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
     isAdmin,
     selectedPatientId,
   ]);
+  const hasCompleteAssignmentPeriod =
+    Boolean(startDate) &&
+    Boolean(endDate);
+
+  const hourlyRateNumber = Number(
+    hourlyRate.replace(/,/g, "")
+  );
+
+  const hasValidHourlyRate =
+    Number.isFinite(hourlyRateNumber) &&
+    hourlyRateNumber > 0;
+
+  const hasValidAssignmentPeriod =
+    Boolean(startDate) &&
+    Boolean(endDate) &&
+    endDate >= startDate;
+
   const canAssign =
     !isAdmin &&
     Boolean(selectedPatientId) &&
     Boolean(selectedApprovedResult) &&
     Boolean(selectedCaregiverId) &&
-    Number(
-      hourlyRate.replace(/,/g, "")
-    ) > 0 &&
+    hasValidHourlyRate &&
+    hasValidAssignmentPeriod &&
     !isWorking;
 
-  const sortedAssignments = useMemo(
-    () =>
-      [...assignments].sort((a, b) =>
-        (b.created_at || b.requested_at).localeCompare(a.created_at || a.requested_at)
-      ),
-    [assignments]
-  );
+  const patientFieldError =
+    showAssignmentValidation &&
+    !selectedPatientId
+      ? "환자를 선택해 주세요."
+      : "";
+
+  const caregiverFieldError =
+    showAssignmentValidation &&
+    !selectedCaregiverId
+      ? "간병인을 선택해 주세요."
+      : "";
+
+  const hourlyRateFieldError =
+    showAssignmentValidation &&
+    !hasValidHourlyRate
+      ? "0원보다 큰 값을 입력해 주세요."
+      : "";
+
+  const startDateFieldError =
+    showAssignmentValidation &&
+    !startDate
+      ? "배정 시작일을 입력해 주세요."
+      : "";
+
+  const endDateFieldError =
+    showAssignmentValidation &&
+    !endDate
+      ? "배정 종료일을 입력해 주세요."
+      : showAssignmentValidation &&
+          startDate &&
+          endDate &&
+          endDate < startDate
+        ? "배정 종료일은 시작일과 같거나 이후여야 합니다."
+        : "";
+
+    const sortedAssignments = useMemo(
+      () =>
+        [...assignments].sort((a, b) =>
+          (b.created_at || b.requested_at).localeCompare(a.created_at || a.requested_at)
+        ),
+      [assignments]
+    );
 
   async function loadData() {
     try {
@@ -222,24 +286,27 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
   }, []);
 
   async function handleAssign() {
-    if (
-      isAdmin ||
-      !canAssign ||
-      !selectedApprovedResult
-    ) {
+    if (isAdmin || isWorking) {
+      return;
+    }
+
+    setShowAssignmentValidation(true);
+    setMessage("");
+
+    if (!canAssign || !selectedApprovedResult) {
       return;
     }
 
     try {
       setIsWorking(true);
-      setMessage("");
 
       await apiClient(
         "/api/caregivers/assignments",
         {
           method: "POST",
           body: JSON.stringify({
-            patient_id: selectedPatientId,
+            patient_id:
+              selectedPatientId,
 
             report_revision_id:
               selectedApprovedResult.id,
@@ -247,12 +314,14 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
             caregiver_id:
               selectedCaregiverId,
 
-            hourly_rate: Number(
-              hourlyRate.replace(/,/g, "")
-            ),
+            hourly_rate:
+              hourlyRateNumber,
 
-            start_date: null,
-            end_date: null,
+            start_date:
+              startDate,
+
+            end_date:
+              endDate,
 
             memo:
               memo.trim() || null,
@@ -260,10 +329,15 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
         }
       );
 
+      setStartDate("");
+      setEndDate("");
       setMemo("");
+      setShowAssignmentValidation(
+        false
+      );
 
       setMessage(
-        "최종 승인된 AI 케어 스케줄을 기준으로 케어기버 배정 요청을 보냈습니다."
+        "최종 승인된 AI 케어 스케줄을 기준으로 간병인 배정 요청을 보냈습니다."
       );
 
       await loadData();
@@ -271,7 +345,7 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
       console.error(error);
 
       setMessage(
-        "배정 요청을 처리하지 못했습니다. 동일한 환자와 케어기버 사이에 진행 중인 요청이 있는지 확인해 주세요."
+        "배정 요청을 처리하지 못했습니다. 동일한 환자와 간병인 사이에 진행 중인 요청이 있는지 확인해 주세요."
       );
     } finally {
       setIsWorking(false);
@@ -337,85 +411,296 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
         </section>
       )}
       {!isAdmin && (
-        <section className="mb-4 rounded-lg border border-[#ead7c8] bg-white shadow-sm">
-          <div className="border-b border-[#ead7c8] px-5 py-4">
-            <h1 className="text-xl font-bold text-slate-900">케어기버 배정</h1>
-          </div>
+      <section className="mb-4 rounded-lg border border-[#ead7c8] bg-white shadow-sm">
+        <div className="border-b border-[#ead7c8] px-5 py-4">
+          <h1 className="text-xl font-bold text-slate-900">
+            케어기버 배정
+          </h1>
+        </div>
 
-          <div className="grid gap-3 p-5 md:grid-cols-2 xl:grid-cols-[180px_minmax(0,1fr)_160px_112px]">
+        {/* 필수 배정 정보 */}
+        <div className="grid gap-4 px-5 pt-5 md:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_minmax(260px,1.4fr)_minmax(150px,0.8fr)_minmax(170px,0.9fr)_minmax(170px,0.9fr)]">
+          <label className="block min-w-0">
+            <span className="mb-2 block text-left text-xs font-semibold text-slate-600">
+              &nbsp;환자 선택
+              <span className="ml-1 text-red-500">
+                *
+              </span>
+            </span>
+
             <SelectBox
               value={selectedPatientId}
-              onChange={setSelectedPatientId}
+              onChange={(value) => {
+                setSelectedPatientId(
+                  value
+                );
+
+                if (
+                  showAssignmentValidation
+                ) {
+                  setMessage("");
+                }
+              }}
               placeholder="환자 선택"
-              options={patients.map((patient) => ({
-                value: patient.id,
-                label: patient.label,
-              }))}
+              options={patients.map(
+                (patient) => ({
+                  value: patient.id,
+                  label: patient.label,
+                })
+              )}
             />
+
+            {patientFieldError && (
+              <p className="mt-1.5 text-xs font-medium text-red-500">
+                &nbsp;{patientFieldError}
+              </p>
+            )}
+          </label>
+
+          <label className="block min-w-0">
+            <span className="mb-2 block text-left text-xs font-semibold text-slate-600">
+              &nbsp;간병인 선택
+              <span className="ml-1 text-red-500">
+                *
+              </span>
+            </span>
 
             <SelectBox
               value={selectedCaregiverId}
               onChange={(value) => {
-                setSelectedCaregiverId(value);
-                setDetailCaregiverId(value);
-                const caregiver = caregivers.find((item) => item.id === value);
+                setSelectedCaregiverId(
+                  value
+                );
+                setDetailCaregiverId(
+                  value
+                );
+
+                const caregiver =
+                  caregivers.find(
+                    (item) =>
+                      item.id === value
+                  );
+
                 if (caregiver) {
-                  setHourlyRate(formatNumber(toNumber(caregiver.base_hourly_rate)));
+                  setHourlyRate(
+                    formatNumber(
+                      toNumber(
+                        caregiver
+                          .base_hourly_rate
+                      )
+                    )
+                  );
+                } else {
+                  setHourlyRate("");
                 }
               }}
-              placeholder="케어기버 선택"
-              options={caregivers.map((caregiver) => ({
-                value: caregiver.id,
-                label: `${caregiver.name} (기본 시급: ${formatWon(caregiver.base_hourly_rate)})`,
-              }))}
+              placeholder="간병인 선택"
+              options={caregivers.map(
+                (caregiver) => ({
+                  value: caregiver.id,
+                  label: `${caregiver.name} (기본 시급: ${formatWon(
+                    caregiver
+                      .base_hourly_rate
+                  )})`,
+                })
+              )}
             />
+
+            {caregiverFieldError && (
+              <p className="mt-1.5 text-xs font-medium text-red-500">
+                &nbsp;{caregiverFieldError}
+              </p>
+            )}
+          </label>
+
+          <label className="block min-w-0">
+            <span className="mb-2 block text-left text-xs font-semibold text-slate-600">
+              &nbsp;요청 시급
+              <span className="ml-1 text-red-500">
+                *
+              </span>
+            </span>
 
             <input
               value={hourlyRate}
-              onChange={(event) => setHourlyRate(formatNumber(event.target.value.replace(/\D/g, "")))}
+              inputMode="numeric"
+              aria-invalid={
+                Boolean(
+                  hourlyRateFieldError
+                )
+              }
+              onChange={(event) =>
+                setHourlyRate(
+                  formatNumber(
+                    event.target.value
+                      .replace(
+                        /\D/g,
+                        ""
+                      )
+                  )
+                )
+              }
               placeholder="시급(원)"
-              className="min-w-0 w-full rounded-md border border-[#ddcdbd] bg-white px-3 py-2 text-sm outline-none focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
+              className={`w-full min-w-0 rounded-md border bg-white px-3 py-2 text-sm outline-none focus:ring-2 ${
+                hourlyRateFieldError
+                  ? "border-red-300 focus:border-red-500 focus:ring-red-100"
+                  : "border-[#ddcdbd] focus:border-[#b85c3d] focus:ring-[#b85c3d]/15"
+              }`}
             />
 
+            {hourlyRateFieldError && (
+              <p className="mt-1.5 text-xs font-medium text-red-500">
+                &nbsp;{hourlyRateFieldError}
+              </p>
+            )}
+          </label>
+
+          <label className="block min-w-0">
+            <span className="mb-2 block text-left text-xs font-semibold text-slate-600">
+              &nbsp;배정 시작일
+              <span className="ml-1 text-red-500">
+                *
+              </span>
+            </span>
+
+            <input
+              type="date"
+              value={startDate}
+              required
+              aria-invalid={
+                Boolean(
+                  startDateFieldError
+                )
+              }
+              onChange={(event) => {
+                const nextStartDate =
+                  event.target.value;
+
+                setStartDate(
+                  nextStartDate
+                );
+
+                if (
+                  endDate &&
+                  nextStartDate &&
+                  endDate < nextStartDate
+                ) {
+                  setEndDate("");
+                }
+              }}
+              className={`w-full min-w-0 rounded-md border bg-white px-3 py-2 text-sm outline-none focus:ring-2 ${
+                startDateFieldError
+                  ? "border-red-300 focus:border-red-500 focus:ring-red-100"
+                  : "border-[#ddcdbd] focus:border-[#b85c3d] focus:ring-[#b85c3d]/15"
+              }`}
+            />
+
+            {startDateFieldError && (
+              <p className="mt-1.5 text-xs font-medium text-red-500">
+                &nbsp;{startDateFieldError}
+              </p>
+            )}
+          </label>
+
+          <label className="block min-w-0">
+            <span className="mb-2 block text-left text-xs font-semibold text-slate-600">
+              &nbsp;배정 종료일
+              <span className="ml-1 text-red-500">
+                *
+              </span>
+            </span>
+
+            <input
+              type="date"
+              value={endDate}
+              min={
+                startDate || undefined
+              }
+              required
+              aria-invalid={
+                Boolean(
+                  endDateFieldError
+                )
+              }
+              onChange={(event) =>
+                setEndDate(
+                  event.target.value
+                )
+              }
+              className={`w-full min-w-0 rounded-md border bg-white px-3 py-2 text-sm outline-none focus:ring-2 ${
+                endDateFieldError
+                  ? "border-red-300 focus:border-red-500 focus:ring-red-100"
+                  : "border-[#ddcdbd] focus:border-[#b85c3d] focus:ring-[#b85c3d]/15"
+              }`}
+            />
+
+            {endDateFieldError && (
+              <p className="mt-1.5 text-xs font-medium text-red-500">
+                &nbsp;{endDateFieldError}
+              </p>
+            )}
+          </label>
+        </div>
+
+        {/* 선택 환자의 AI 케어 스케줄 상태 */}
+        <div className="px-5 pt-4">
+          {!selectedPatientId ? (
+            <p className="rounded-md border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-500">
+              간병인 요청을 생성할
+              환자를 선택해 주세요.
+            </p>
+          ) : selectedApprovedResult ? (
+            <p className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700">
+              이 환자의 가장 최근 최종
+              승인 AI 케어 스케줄을
+              기준으로 배정 요청이
+              생성됩니다.
+            </p>
+          ) : (
+            <p className="rounded-md border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-600">
+              이 환자는 최종 승인된 AI
+              케어 스케줄이 없어 간병인
+              요청을 생성할 수 없습니다.
+            </p>
+          )}
+        </div>
+
+        {/* 선택 메모 및 최종 요청 */}
+        <div className="grid gap-3 px-5 pb-5 pt-4 md:grid-cols-[minmax(0,1fr)_160px]">
+          <label className="block min-w-0">
+            <span className="mb-2 block text-left text-xs font-semibold text-slate-600">
+              전달 메모
+            </span>
+
+            <input
+              value={memo}
+              onChange={(event) =>
+                setMemo(
+                  event.target.value
+                )
+              }
+              placeholder="간병인에게 전달할 내용을 입력해 주세요."
+              className="w-full min-w-0 rounded-md border border-[#ddcdbd] bg-white px-3 py-2 text-sm outline-none focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
+            />
+          </label>
+
+          <div className="flex items-end">
             <button
               type="button"
-              onClick={() => void handleAssign()}
-              disabled={!canAssign}
-              className="min-h-10 w-full whitespace-nowrap rounded-md bg-[#b85c3d] px-3 py-2 text-sm font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+              onClick={() =>
+                void handleAssign()
+              }
+              disabled={isWorking}
+              className="min-h-10 w-full whitespace-nowrap rounded-md bg-[#b85c3d] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
             >
               {isWorking
                 ? "요청 중..."
                 : "배정 요청"}
             </button>
           </div>
-          <div className="px-5 pb-3">
-            {!selectedPatientId ? (
-              <p className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-500">
-                간병인 요청을 생성할 환자를 선택해
-                주세요.
-              </p>
-            ) : selectedApprovedResult ? (
-              <p className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">
-                이 환자의 가장 최근 최종 승인 AI 케어
-                스케줄을 기준으로 배정 요청이 생성됩니다.
-              </p>
-            ) : (
-              <p className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">
-                이 환자는 최종 승인된 AI 케어 스케줄이
-                없어 케어기버 요청을 생성할 수 없습니다.
-              </p>
-            )}
-          </div>
-          <div className="px-5 pb-5">
-            <input
-              value={memo}
-              onChange={(event) => setMemo(event.target.value)}
-              placeholder="메모 입력"
-              className="w-full rounded-md border border-[#ddcdbd] bg-white px-3 py-2 text-sm outline-none focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
-            />
-          </div>
-        </section>
-      )}
+        </div>
+      </section>
+    )}
 
       {message && (
         <div className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-700">
@@ -425,7 +710,7 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
 
       <section className="mb-4 rounded-lg border border-[#ead7c8] bg-white shadow-sm">
         <div className="border-b border-[#ead7c8] px-5 py-4">
-          <h2 className="font-bold text-slate-900">사용 가능한 케어기버</h2>
+          <h2 className="font-bold text-slate-900">신청 가능한 케어기버</h2>
         </div>
 
         <div className="overflow-x-auto p-5">
@@ -490,7 +775,7 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
 
       <section className="rounded-lg border border-[#ead7c8] bg-white shadow-sm">
         <div className="border-b border-[#ead7c8] px-5 py-4">
-          <h2 className="font-bold text-slate-900">배정 현황</h2>
+          <h2 className="font-bold text-slate-900">배정 요청 현황</h2>
         </div>
 
         <div className="overflow-x-auto p-5">
@@ -500,6 +785,7 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
                 <th className="px-3 py-3 font-semibold">환자</th>
                 <th className="px-3 py-3 font-semibold">케어기버</th>
                 <th className="px-3 py-3 font-semibold">상태</th>
+                <th className="px-3 py-3 font-semibold">배정 기간</th>
                 <th className="px-3 py-3 font-semibold">시급</th>
                 <th className="px-3 py-3 font-semibold">메모</th>
                 <th className="px-3 py-3 font-semibold">액션</th>
@@ -508,7 +794,7 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
             <tbody className="divide-y divide-[#f0e2d6]">
               {sortedAssignments.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-3 py-10 text-center text-slate-500">
+                  <td colSpan={7} className="px-3 py-10 text-center text-slate-500">
                     아직 배정 내역이 없습니다.
                   </td>
                 </tr>
@@ -523,6 +809,12 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
                     </td>
                     <td className="px-3 py-4">
                       <StatusBadge status={assignment.status} />
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-4 text-slate-600">
+                      {formatAssignmentPeriod(
+                        assignment.start_date,
+                        assignment.end_date
+                      )}
                     </td>
                     <td className="px-3 py-4 font-semibold text-slate-700">
                       {formatWon(assignment.hourly_rate)}
@@ -1009,19 +1301,34 @@ function SelectBox({
   options,
 }: {
   value: string;
-  onChange: (value: string) => void;
+  onChange: (
+    value: string
+  ) => void;
   placeholder: string;
-  options: { value: string; label: string }[];
+  options: {
+    value: string;
+    label: string;
+  }[];
 }) {
   return (
     <select
       value={value}
-      onChange={(event) => onChange(event.target.value)}
-      className="min-w-0 rounded-md border border-[#ddcdbd] bg-white px-3 py-2 text-sm outline-none focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
+      onChange={(event) =>
+        onChange(
+          event.target.value
+        )
+      }
+      className="w-full min-w-0 rounded-md border border-[#ddcdbd] bg-white px-3 py-2 text-sm outline-none focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
     >
-      <option value="">{placeholder}</option>
+      <option value="">
+        {placeholder}
+      </option>
+
       {options.map((option) => (
-        <option key={option.value} value={option.value}>
+        <option
+          key={option.value}
+          value={option.value}
+        >
           {option.label}
         </option>
       ))}
@@ -1254,6 +1561,34 @@ function toNumber(value: string | number | null | undefined) {
   }
   const numberValue = typeof value === "number" ? value : Number(value);
   return Number.isFinite(numberValue) ? numberValue : 0;
+}
+
+function formatAssignmentPeriod(
+  startDate: string | null,
+  endDate: string | null
+) {
+  if (!startDate || !endDate) {
+    return "기간 미등록";
+  }
+
+  return `${formatAssignmentDate(
+    startDate
+  )} ~ ${formatAssignmentDate(
+    endDate
+  )}`;
+}
+
+function formatAssignmentDate(
+  value: string
+) {
+  const [year, month, day] =
+    value.split("-");
+
+  if (!year || !month || !day) {
+    return value;
+  }
+
+  return `${year}.${month}.${day}`;
 }
 
 function formatWon(value: string | number | null | undefined) {

@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -242,38 +242,352 @@ def test_admin_cannot_accept_requested_assignment(admin_caregiver_context) -> No
     assert "REQUESTED to ACCEPTED" in response.json()["detail"]
 
 
-def test_admin_can_activate_accepted_assignment(admin_caregiver_context) -> None:
+def test_admin_can_activate_accepted_assignment(
+    admin_caregiver_context,
+) -> None:
+    today = date.today()
+    start_date = today - timedelta(days=1)
+    end_date = today + timedelta(days=7)
+
     db = SessionLocal()
+
     try:
         assignment = db.get(
             CaregiverAssignment,
             admin_caregiver_context["assignment"].id,
         )
+
         assert assignment is not None
+
         assignment.status = "ACCEPTED"
-        assignment.start_date = None
-        assignment.end_date = None
+        assignment.start_date = start_date
+        assignment.end_date = end_date
+
         db.commit()
+
     finally:
         db.close()
 
     response = client.patch(
-        f"/api/admin/caregiver-assignments/{admin_caregiver_context['assignment'].id}",
-        headers=admin_caregiver_context["admin_headers"],
+        (
+            "/api/admin/caregiver-assignments/"
+            f"{admin_caregiver_context['assignment'].id}"
+        ),
+        headers=(
+            admin_caregiver_context["admin_headers"]
+        ),
         json={
             "status": "ACTIVE",
-            "start_date": "2026-07-10",
-            "end_date": "2026-07-31",
         },
     )
 
     assert response.status_code == 200
+
     updated = response.json()
+
     assert updated["status"] == "ACTIVE"
-    assert updated["approved_by"] == str(admin_caregiver_context["admin"].id)
+    assert (
+        updated["start_date"]
+        == start_date.isoformat()
+    )
+    assert (
+        updated["end_date"]
+        == end_date.isoformat()
+    )
+    assert (
+        updated["approved_by"]
+        == str(
+            admin_caregiver_context["admin"].id
+        )
+    )
     assert updated["approved_at"] is not None
 
 
+def test_admin_cannot_activate_assignment_before_start_date(
+    admin_caregiver_context,
+) -> None:
+    today = date.today()
+    start_date = today + timedelta(days=1)
+    end_date = today + timedelta(days=7)
+
+    db = SessionLocal()
+
+    try:
+        assignment = db.get(
+            CaregiverAssignment,
+            admin_caregiver_context["assignment"].id,
+        )
+
+        assert assignment is not None
+
+        assignment.status = "ACCEPTED"
+        assignment.start_date = start_date
+        assignment.end_date = end_date
+
+        db.commit()
+
+    finally:
+        db.close()
+
+    response = client.patch(
+        (
+            "/api/admin/caregiver-assignments/"
+            f"{admin_caregiver_context['assignment'].id}"
+        ),
+        headers=(
+            admin_caregiver_context["admin_headers"]
+        ),
+        json={
+            "status": "ACTIVE",
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == (
+        "ACTIVE assignments require today's date "
+        "to be within the assignment period."
+    )
+
+def test_admin_cannot_activate_assignment_after_end_date(
+    admin_caregiver_context,
+) -> None:
+    today = date.today()
+    start_date = today - timedelta(days=7)
+    end_date = today - timedelta(days=1)
+
+    db = SessionLocal()
+
+    try:
+        assignment = db.get(
+            CaregiverAssignment,
+            admin_caregiver_context["assignment"].id,
+        )
+
+        assert assignment is not None
+
+        assignment.status = "ACCEPTED"
+        assignment.start_date = start_date
+        assignment.end_date = end_date
+
+        db.commit()
+
+    finally:
+        db.close()
+
+    response = client.patch(
+        (
+            "/api/admin/caregiver-assignments/"
+            f"{admin_caregiver_context['assignment'].id}"
+        ),
+        headers=(
+            admin_caregiver_context["admin_headers"]
+        ),
+        json={
+            "status": "ACTIVE",
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == (
+        "ACTIVE assignments require today's date "
+        "to be within the assignment period."
+    )
+def test_admin_cannot_complete_assignment_before_end_date(
+    admin_caregiver_context,
+) -> None:
+    today = date.today()
+    start_date = today - timedelta(days=7)
+    end_date = today + timedelta(days=1)
+
+    db = SessionLocal()
+
+    try:
+        assignment = db.get(
+            CaregiverAssignment,
+            admin_caregiver_context["assignment"].id,
+        )
+        patient = db.get(
+            Patient,
+            admin_caregiver_context["patient"].id,
+        )
+
+        assert assignment is not None
+        assert patient is not None
+
+        assignment.status = "ACTIVE"
+        assignment.start_date = start_date
+        assignment.end_date = end_date
+        patient.care_status = "ACTIVE"
+
+        db.commit()
+
+    finally:
+        db.close()
+
+    response = client.patch(
+        (
+            "/api/admin/caregiver-assignments/"
+            f"{admin_caregiver_context['assignment'].id}"
+        ),
+        headers=(
+            admin_caregiver_context["admin_headers"]
+        ),
+        json={
+            "status": "COMPLETED",
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == (
+        "COMPLETED assignments require the end date "
+        "to be today or earlier."
+    )
+
+    verification_db = SessionLocal()
+
+    try:
+        assignment = verification_db.get(
+            CaregiverAssignment,
+            admin_caregiver_context["assignment"].id,
+        )
+        patient = verification_db.get(
+            Patient,
+            admin_caregiver_context["patient"].id,
+        )
+
+        assert assignment is not None
+        assert patient is not None
+        assert assignment.status == "ACTIVE"
+        assert patient.care_status == "ACTIVE"
+
+    finally:
+        verification_db.close()
+
+def test_admin_can_complete_assignment_on_end_date(
+    admin_caregiver_context,
+) -> None:
+    today = date.today()
+    start_date = today - timedelta(days=7)
+    end_date = today
+
+    db = SessionLocal()
+
+    try:
+        assignment = db.get(
+            CaregiverAssignment,
+            admin_caregiver_context["assignment"].id,
+        )
+        patient = db.get(
+            Patient,
+            admin_caregiver_context["patient"].id,
+        )
+
+        assert assignment is not None
+        assert patient is not None
+
+        assignment.status = "ACTIVE"
+        assignment.start_date = start_date
+        assignment.end_date = end_date
+        patient.care_status = "ACTIVE"
+
+        db.commit()
+
+    finally:
+        db.close()
+
+    response = client.patch(
+        (
+            "/api/admin/caregiver-assignments/"
+            f"{admin_caregiver_context['assignment'].id}"
+        ),
+        headers=(
+            admin_caregiver_context["admin_headers"]
+        ),
+        json={
+            "status": "COMPLETED",
+        },
+    )
+
+    assert response.status_code == 200
+
+    updated = response.json()
+
+    assert updated["status"] == "COMPLETED"
+    assert (
+        updated["start_date"]
+        == start_date.isoformat()
+    )
+    assert (
+        updated["end_date"]
+        == end_date.isoformat()
+    )
+
+    verification_db = SessionLocal()
+
+    try:
+        patient = verification_db.get(
+            Patient,
+            admin_caregiver_context["patient"].id,
+        )
+
+        assert patient is not None
+        assert patient.care_status == "REGISTERED"
+
+    finally:
+        verification_db.close()
+
+def test_admin_cannot_move_active_assignment_outside_today(
+    admin_caregiver_context,
+) -> None:
+    today = date.today()
+
+    db = SessionLocal()
+
+    try:
+        assignment = db.get(
+            CaregiverAssignment,
+            admin_caregiver_context["assignment"].id,
+        )
+
+        assert assignment is not None
+
+        assignment.status = "ACTIVE"
+        assignment.start_date = (
+            today - timedelta(days=1)
+        )
+        assignment.end_date = (
+            today + timedelta(days=7)
+        )
+
+        db.commit()
+
+    finally:
+        db.close()
+
+    response = client.patch(
+        (
+            "/api/admin/caregiver-assignments/"
+            f"{admin_caregiver_context['assignment'].id}"
+        ),
+        headers=(
+            admin_caregiver_context["admin_headers"]
+        ),
+        json={
+            "start_date": (
+                today + timedelta(days=1)
+            ).isoformat(),
+            "end_date": (
+                today + timedelta(days=7)
+            ).isoformat(),
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == (
+        "ACTIVE assignments require today's date "
+        "to be within the assignment period."
+    )
+    
 def test_admin_can_create_assignment_for_existing_patient(admin_caregiver_context) -> None:
     response = client.post(
         "/api/admin/caregiver-assignments",

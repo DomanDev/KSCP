@@ -592,6 +592,7 @@ class CaregiverService:
 
         caregiver_id = update_data.get("caregiver_id")
 
+        # 간병인 변경은 REQUESTED 상태에서만 허용합니다.
         if (
             caregiver_id is not None
             and caregiver_id != assignment.caregiver_id
@@ -630,6 +631,7 @@ class CaregiverService:
                     "exists for this patient and caregiver."
                 )
 
+        # 요청에 날짜가 포함되지 않았다면 기존 날짜를 사용합니다.
         start_date = update_data.get(
             "start_date",
             assignment.start_date,
@@ -639,12 +641,14 @@ class CaregiverService:
             assignment.end_date,
         )
 
+        # 종료일이 시작일보다 빠른 기본적인 날짜 오류를 검증합니다.
         CaregiverService._validate_assignment_dates(
             start_date,
             end_date,
         )
 
         requested_status = update_data.get("status")
+
         status_changed = (
             requested_status is not None
             and requested_status != current_status
@@ -655,8 +659,11 @@ class CaregiverService:
                 requested_status
                 not in CaregiverService.ADMIN_ALLOWED_ASSIGNMENT_STATUSES
             ):
-                raise ValueError("Invalid assignment status.")
+                raise ValueError(
+                    "Invalid assignment status."
+                )
 
+        # 상태가 변경되는 경우 허용된 전이인지 확인합니다.
         if status_changed:
             allowed_statuses = (
                 CaregiverService
@@ -671,48 +678,63 @@ class CaregiverService:
                     f"{current_status} to {requested_status}."
                 )
 
-            if requested_status in {
-                CaregiverAssignmentStatus.ACTIVE.value,
-                CaregiverAssignmentStatus.COMPLETED.value,
-            }:
-                if start_date is None or end_date is None:
-                    raise ValueError(
-                        "Start date and end date are required "
-                        "for active or completed assignments."
-                    )
+        # 이미 ACTIVE 또는 COMPLETED인 배정의 날짜만 수정할 때도
+        # 실제 유효 기간 검증이 실행되어야 합니다.
+        dates_changed = (
+            "start_date" in update_data
+            or "end_date" in update_data
+        )
 
-            if (
-                requested_status
-                == CaregiverAssignmentStatus.ACTIVE.value
-            ):
-                existing_confirmed_assignment = (
-                    db.query(CaregiverAssignment)
-                    .filter(
-                        CaregiverAssignment.patient_id
-                        == assignment.patient_id,
-                        CaregiverAssignment.id
-                        != assignment.id,
-                        CaregiverAssignment.status.in_(
-                            [
-                                CaregiverAssignmentStatus
-                                .ACCEPTED.value,
-                                CaregiverAssignmentStatus
-                                .ACTIVE.value,
-                            ]
-                        ),
-                    )
-                    .with_for_update()
-                    .first()
+        effective_status = (
+            requested_status
+            if requested_status is not None
+            else current_status
+        )
+
+        if status_changed or dates_changed:
+            CaregiverService._validate_assignment_effective_dates(
+                effective_status,
+                start_date,
+                end_date,
+            )
+
+        # ACTIVE 전환 시 같은 환자에게 다른 확정 배정이 있는지
+        # 잠금 조회로 다시 확인합니다.
+        if (
+            status_changed
+            and requested_status
+            == CaregiverAssignmentStatus.ACTIVE.value
+        ):
+            existing_confirmed_assignment = (
+                db.query(CaregiverAssignment)
+                .filter(
+                    CaregiverAssignment.patient_id
+                    == assignment.patient_id,
+                    CaregiverAssignment.id
+                    != assignment.id,
+                    CaregiverAssignment.status.in_(
+                        [
+                            CaregiverAssignmentStatus
+                            .ACCEPTED.value,
+                            CaregiverAssignmentStatus
+                            .ACTIVE.value,
+                        ]
+                    ),
+                )
+                .with_for_update()
+                .first()
+            )
+
+            if existing_confirmed_assignment is not None:
+                raise ValueError(
+                    "The patient already has another "
+                    "confirmed caregiver assignment."
                 )
 
-                if existing_confirmed_assignment is not None:
-                    raise ValueError(
-                        "The patient already has another "
-                        "confirmed caregiver assignment."
-                    )
-
+        if status_changed:
             now = datetime.now(timezone.utc)
 
+            # ACTIVE 전환 처리자와 시각을 기록합니다.
             if (
                 requested_status
                 == CaregiverAssignmentStatus.ACTIVE.value
@@ -721,6 +743,7 @@ class CaregiverService:
                 assignment.approved_by = admin.id
                 assignment.approved_at = now
 
+            # CANCELLED 전환 처리자와 시각을 기록합니다.
             if (
                 requested_status
                 == CaregiverAssignmentStatus.CANCELLED.value
@@ -758,8 +781,13 @@ class CaregiverService:
                 ):
                     patient.care_status = "REGISTERED"
 
+        # 검증이 끝난 뒤에만 실제 필드에 값을 반영합니다.
         for field, value in update_data.items():
-            setattr(assignment, field, value)
+            setattr(
+                assignment,
+                field,
+                value,
+            )
 
         db.commit()
         db.refresh(assignment)
@@ -818,3 +846,49 @@ class CaregiverService:
     ) -> None:
         if start_date is not None and end_date is not None and end_date < start_date:
             raise ValueError("Assignment end date cannot be before start date.")
+
+    @staticmethod
+    def _validate_assignment_effective_dates(
+        assignment_status: str,
+        start_date: date | None,
+        end_date: date | None,
+        *,
+        reference_date: date | None = None,
+    ) -> None:
+        if assignment_status not in {
+            CaregiverAssignmentStatus.ACTIVE.value,
+            CaregiverAssignmentStatus.COMPLETED.value,
+        }:
+            return
+
+        if start_date is None or end_date is None:
+            raise ValueError(
+                "Start date and end date are required "
+                "for active or completed assignments."
+            )
+
+        effective_date = reference_date or date.today()
+
+        if (
+            assignment_status
+            == CaregiverAssignmentStatus.ACTIVE.value
+        ):
+            if not (
+                start_date
+                <= effective_date
+                <= end_date
+            ):
+                raise ValueError(
+                    "ACTIVE assignments require today's date "
+                    "to be within the assignment period."
+                )
+
+        if (
+            assignment_status
+            == CaregiverAssignmentStatus.COMPLETED.value
+            and end_date > effective_date
+        ):
+            raise ValueError(
+                "COMPLETED assignments require the end date "
+                "to be today or earlier."
+            )

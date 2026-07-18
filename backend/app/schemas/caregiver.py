@@ -3,7 +3,12 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    model_validator,
+)
 
 
 class CaregiverSummary(BaseModel):
@@ -59,10 +64,28 @@ class CaregiverAssignmentCreate(BaseModel):
     patient_id: UUID
     report_revision_id: UUID
     caregiver_id: UUID
-    hourly_rate: Decimal | None = Field(default=None, ge=0)
-    start_date: date | None = None
-    end_date: date | None = None
+
+    hourly_rate: Decimal | None = Field(
+        default=None,
+        ge=0,
+    )
+
+    start_date: date
+    end_date: date
+
     memo: str | None = None
+
+    @model_validator(mode="after")
+    def validate_assignment_period(
+        self,
+    ) -> "CaregiverAssignmentCreate":
+        if self.end_date < self.start_date:
+            raise ValueError(
+                "Assignment end date cannot be "
+                "before start date."
+            )
+
+        return self
 
 
 class CaregiverAssignmentUpdate(BaseModel):

@@ -1003,8 +1003,8 @@ class CaregiverService:
 
     @staticmethod
     def _validate_assignment_dates(
-        start_date: date | None,
-        end_date: date | None,
+        start_date: date,
+        end_date: date,
     ) -> None:
         if start_date is not None and end_date is not None and end_date < start_date:
             raise ValueError("Assignment end date cannot be before start date.")

@@ -4,6 +4,7 @@ from collections import Counter
 from typing import Any
 
 from app.models.survey import SurveyResponse
+from app.utils.privacy import redact_text_pii  # 비식별화 유틸리티 로드
 
 
 class SanitizedSurveyInputBuilder:
@@ -18,7 +19,7 @@ class SanitizedSurveyInputBuilder:
     MAX_NARRATIVE_LENGTH = 1000
 
     @staticmethod
-    def build_input_summary(survey_response: SurveyResponse) -> dict[str, Any]:
+    def build_input_summary(survey_response: SurveyResponse, patient_name: str | None = None) -> dict[str, Any]:
         answers = survey_response.answers if isinstance(survey_response.answers, dict) else {}
         questions = getattr(survey_response.survey, "questions", None) or []
         questions_by_key = {
@@ -34,6 +35,7 @@ class SanitizedSurveyInputBuilder:
         normalized_answers, excluded_fields = SanitizedSurveyInputBuilder._build_normalized_answers(
             answers,
             questions_by_key,
+            patient_name=patient_name,
         )
 
         return {
@@ -52,6 +54,7 @@ class SanitizedSurveyInputBuilder:
     def _build_normalized_answers(
         answers: dict[str, Any],
         questions_by_key: dict[str, Any],
+        patient_name: str | None = None,
     ) -> tuple[dict[str, Any], list[str]]:
         normalized_answers: dict[str, Any] = {}
         excluded_fields: list[str] = []
@@ -65,17 +68,21 @@ class SanitizedSurveyInputBuilder:
                 excluded_fields.append(question_key)
                 continue
 
+            # 1. 서술형 문항 타입이거나, 명시된 APPROVED_NARRATIVE_KEYS인 경우 긴 텍스트 비식별화 처리
             if (
-                question_key
-                in SanitizedSurveyInputBuilder.APPROVED_NARRATIVE_KEYS
+                question_type in SanitizedSurveyInputBuilder.FREE_TEXT_TYPES
+                or question_key in SanitizedSurveyInputBuilder.APPROVED_NARRATIVE_KEYS
             ):
                 narrative = SanitizedSurveyInputBuilder._sanitize_narrative(
-                    value
+                    value, 
+                    patient_name=patient_name
                 )
                 if narrative is not None:
                     normalized_answers[question_key] = narrative
                 else:
                     excluded_fields.append(question_key)
+            
+            # 2. 그 외 정형화된 안전한 데이터 타입 처리
             elif SanitizedSurveyInputBuilder._is_safe_structured_value(value):
                 normalized_answers[question_key] = value
             else:
@@ -90,24 +97,24 @@ class SanitizedSurveyInputBuilder:
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             return True
         if isinstance(value, str):
+            # 100자 이하의 짧은 일반 텍스트만 통과 (서술형은 상단 if문에서 걸러짐)
             return len(value) <= 100
         if isinstance(value, list):
             return all(isinstance(item, (str, int, float, bool)) for item in value)
         return False
 
     @staticmethod
-    def _sanitize_narrative(value: Any) -> str | None:
+    def _sanitize_narrative(value: Any, patient_name: str | None = None) -> str | None:
         if not isinstance(value, str):
             return None
 
+        # 공백 정리
         cleaned = " ".join(value.split())
-        if (
-            not cleaned
-            or len(cleaned)
-            > SanitizedSurveyInputBuilder.MAX_NARRATIVE_LENGTH
-        ):
+        if not cleaned or len(cleaned) > SanitizedSurveyInputBuilder.MAX_NARRATIVE_LENGTH:
             return None
-        return cleaned
+        
+        # PII 마스킹 처리 및 환자 성함 실시간 대조 마스킹
+        return redact_text_pii(cleaned, patient_name=patient_name)
 
 
 SurveyResponseAIInputBuilder = SanitizedSurveyInputBuilder

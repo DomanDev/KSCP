@@ -26,10 +26,12 @@ class AIReportService:
 
     @staticmethod
     def get_survey_response(db: Session, survey_response_id: UUID) -> SurveyResponse | None:
+        # [변경점 1] 동적 마스킹을 위해 survey_response를 가져올 때 patient 관계도 미리 로드(joinedload)합니다.
         return (
             db.query(SurveyResponse)
             .options(
                 joinedload(SurveyResponse.survey).joinedload(Survey.questions),
+                joinedload(SurveyResponse.patient),
             )
             .filter(SurveyResponse.id == survey_response_id)
             .first()
@@ -102,7 +104,6 @@ class AIReportService:
         db.flush()
 
         try:
-            # provider에는 raw survey answer가 아니라 sanitized prompt_input_summary만 전달한다.
             provider_response = provider.generate_report(report.prompt_input_summary or {})
             result = provider_response.result_dict()
             token_usage = provider_response.token_usage_dict()
@@ -131,13 +132,22 @@ class AIReportService:
         if survey_response is None:
             raise ValueError("Survey response not found.")
 
+        # [변경점 2] 매핑된 patient 객체가 존재하면 객체의 'name' 속성을 동적으로 추출합니다.
+        patient_name = None
+        if survey_response.patient and hasattr(survey_response.patient, "name"):
+            patient_name = survey_response.patient.name
+
         report = AIReport(
             survey_response_id=survey_response.id,
             user_id=survey_response.user_id,
             provider=provider,
             model_name=model_name,
             prompt_version=prompt_version,
-            prompt_input_summary=prompt_builder.build_input_summary(survey_response),
+            # [변경점 3] 추출된 환자 이름을 빌더에 주입하여 프롬프트 상의 실명을 원천 마스킹합니다.
+            prompt_input_summary=prompt_builder.build_input_summary(
+                survey_response, 
+                patient_name=patient_name
+            ),
             generation_status=AIReportGenerationStatus.PENDING.value,
         )
         db.add(report)
@@ -165,15 +175,12 @@ class AIReportService:
             expected=AIReportGenerationStatus.GENERATING,
             action="store generated result",
         )
-        # DB에 저장하기 전에 VIP 스키마 규격을 충족하는지 강제 검증
         from app.schemas.ai_report import AIReportOutput
         try:
             AIReportOutput.model_validate(result)
         except Exception as exc:
-            # 검증 실패 시 에러 상태로 기록 파이프라인 우회
             return AIReportService.store_failed_result(report, f"Data validation failed: {str(exc)}")
         
-        # original_result는 추적용 AI 원본이며, 사용자가 보는 최종본은 ReportRevision에 저장한다.
         report.generation_status = AIReportGenerationStatus.GENERATED.value
         report.original_result = result
         report.token_usage = token_usage
@@ -205,7 +212,6 @@ class AIReportService:
 
     @staticmethod
     def _safe_error_message(error_message: str) -> str:
-        # provider 예외 원문에는 prompt, secret, raw response가 섞일 수 있어 범주형 메시지만 저장한다.
         cleaned = " ".join(str(error_message or "").split())
         if not cleaned:
             return "AI generation provider failed."
@@ -220,6 +226,8 @@ class AIReportService:
             or "field required" in lowered
         ):
             return "AI generation provider returned invalid output."
+        if "identity check failed" in lowered:
+            return "AI generation security baseline verification failed."
         return "AI generation provider failed."
     
     @staticmethod
@@ -227,9 +235,6 @@ class AIReportService:
         db: Session,
         survey_response_id: UUID,
     ) -> AIReport:
-        #보호자의 AI 리포트 생성을 안전하게 접수.
-        #이미 진행 중이거나 생성 완료된 동일 설문의 리포트가 있다면 예외를 발생시킴.
-        # 중복 요청 차단 및 대기 상태 껍데기 생성 로직을 서비스 레이어로 캡슐화
         duplicate = AIReportService.get_duplicate_blocking_report(db, survey_response_id)
         if duplicate is not None:
             raise ValueError(

@@ -193,6 +193,49 @@ def test_admin_can_list_and_update_caregivers(admin_caregiver_context) -> None:
     assert updated["services"] == ["mobility", "personal_care"]
     assert updated["base_hourly_rate"] == "23000.00"
 
+def test_admin_can_get_assignment_with_related_names(
+    admin_caregiver_context,
+) -> None:
+    response = client.get(
+        (
+            "/api/admin/caregiver-assignments/"
+            f"{admin_caregiver_context['assignment'].id}"
+        ),
+        headers=(
+            admin_caregiver_context[
+                "admin_headers"
+            ]
+        ),
+    )
+
+    assert response.status_code == 200
+
+    assignment = response.json()
+
+    assert (
+        assignment["patient_name"]
+        == admin_caregiver_context[
+            "patient"
+        ].name
+    )
+    assert (
+        assignment["patient_gender"]
+        == admin_caregiver_context[
+            "patient"
+        ].gender
+    )
+    assert (
+        assignment["guardian_name"]
+        == admin_caregiver_context[
+            "guardian"
+        ].name
+    )
+    assert (
+        assignment["caregiver_name"]
+        == admin_caregiver_context[
+            "caregiver"
+        ].name
+    )
 
 def test_admin_can_list_and_update_assignments(admin_caregiver_context) -> None:
     list_response = client.get(
@@ -229,6 +272,24 @@ def test_admin_can_list_and_update_assignments(admin_caregiver_context) -> None:
     assert updated["end_date"] == "2026-07-31"
     assert updated["approved_by"] is None
     assert updated["approved_at"] is None
+    assert (
+        updated["patient_name"]
+        == admin_caregiver_context[
+            "patient"
+        ].name
+    )
+    assert (
+        updated["guardian_name"]
+        == admin_caregiver_context[
+            "guardian"
+        ].name
+    )
+    assert (
+        updated["caregiver_name"]
+        == admin_caregiver_context[
+            "replacement_caregiver"
+        ].name
+    )
 
 
 def test_admin_cannot_accept_requested_assignment(admin_caregiver_context) -> None:
@@ -621,19 +682,84 @@ def test_admin_can_create_assignment_for_existing_patient(admin_caregiver_contex
     assert created["end_date"] == "2026-08-31"
     assert created["requested_by"] == str(admin_caregiver_context["admin"].id)
     assert created["status"] == "REQUESTED"
+    assert (
+        created["patient_name"]
+        == admin_caregiver_context[
+            "patient"
+        ].name
+    )
+    assert (
+        created["guardian_name"]
+        == admin_caregiver_context[
+            "guardian"
+        ].name
+    )
+    assert (
+        created["guardian_name"]
+        != admin_caregiver_context[
+            "admin"
+        ].name
+    )
+    assert (
+        created["caregiver_name"]
+        == admin_caregiver_context[
+            "replacement_caregiver"
+        ].name
+    )
 
 
-def test_admin_rejects_assignment_end_date_before_start_date(admin_caregiver_context) -> None:
+def test_admin_rejects_assignment_end_date_before_start_date(
+    admin_caregiver_context,
+) -> None:
+    assignment_id = (
+        admin_caregiver_context[
+            "assignment"
+        ].id
+    )
+
     response = client.patch(
-        f"/api/admin/caregiver-assignments/{admin_caregiver_context['assignment'].id}",
-        headers=admin_caregiver_context["admin_headers"],
+        (
+            "/api/admin/caregiver-assignments/"
+            f"{assignment_id}"
+        ),
+        headers=(
+            admin_caregiver_context[
+                "admin_headers"
+            ]
+        ),
         json={
+            "hourly_rate": "99999.00",
             "start_date": "2026-08-31",
             "end_date": "2026-08-01",
         },
     )
 
     assert response.status_code == 400
+    assert response.json()["detail"] == (
+        "Assignment end date cannot be "
+        "before start date."
+    )
+
+    verification_db = SessionLocal()
+
+    try:
+        assignment = verification_db.get(
+            CaregiverAssignment,
+            assignment_id,
+        )
+
+        assert assignment is not None
+
+        # 실패 요청의 다른 필드도 반영되지 않아야 합니다.
+        assert (
+            str(assignment.hourly_rate)
+            != "99999.00"
+        )
+        assert assignment.start_date is None
+        assert assignment.end_date is None
+
+    finally:
+        verification_db.close()
 
 
 def test_non_admin_cannot_access_admin_caregiver_endpoints(admin_caregiver_context) -> None:

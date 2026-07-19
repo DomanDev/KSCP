@@ -256,10 +256,31 @@ class CaregiverService:
         return assignment
 
     @staticmethod
-    def get_assignment(db: Session, assignment_id: UUID) -> CaregiverAssignment | None:
+    def get_assignment(
+        db: Session,
+        assignment_id: UUID,
+    ) -> CaregiverAssignment | None:
         return (
             db.query(CaregiverAssignment)
-            .filter(CaregiverAssignment.id == assignment_id)
+            .filter(
+                CaregiverAssignment.id
+                == assignment_id
+            )
+            .first()
+        )
+
+    @staticmethod
+    def get_assignment_for_update(
+        db: Session,
+        assignment_id: UUID,
+    ) -> CaregiverAssignment | None:
+        return (
+            db.query(CaregiverAssignment)
+            .filter(
+                CaregiverAssignment.id
+                == assignment_id
+            )
+            .with_for_update()
             .first()
         )
 

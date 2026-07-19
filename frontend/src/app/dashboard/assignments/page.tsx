@@ -183,16 +183,6 @@ export default function AdminAssignmentsPage() {
       ? "검색 종료일은 검색 시작일과 같거나 이후여야 합니다."
       : "";
 
-
-  const hasActiveFilters =
-    Boolean(statusFilter) ||
-    Boolean(patientSearch.trim()) ||
-    Boolean(guardianSearch.trim()) ||
-    Boolean(caregiverSearch.trim()) ||
-    Boolean(periodStartFilter) ||
-    Boolean(periodEndFilter);
-
-
   const filteredAssignments =
     useMemo(() => {
       if (periodFilterError) {
@@ -378,12 +368,9 @@ export default function AdminAssignmentsPage() {
       setSuccessMessage("");
 
       await apiClient(
-        `/api/admin/caregiver-assignments/${assignment.id}`,
+        `/api/admin/caregiver-assignments/${assignment.id}/cancel`,
         {
           method: "PATCH",
-          body: JSON.stringify({
-            status: "CANCELLED",
-          }),
         }
       );
 
@@ -540,10 +527,7 @@ export default function AdminAssignmentsPage() {
           <button
             type="button"
             onClick={resetFilters}
-            disabled={
-              !hasActiveFilters
-            }
-            className="min-h-[42px] rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm font-semibold text-slate-600 transition hover:border-[#b85c3d] hover:text-[#b85c3d] disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-300"
+            className="min-h-[42px] w-full rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm font-semibold text-slate-600 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
           >
             초기화
           </button>

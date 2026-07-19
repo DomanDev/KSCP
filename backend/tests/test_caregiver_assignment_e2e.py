@@ -439,7 +439,7 @@ def caregiver_assignment_e2e_context():
         db.close()
 
 
-def test_caregiver_assignment_full_status_transition(
+def test_assignment_request_accept_and_admin_cancel_flow(
     caregiver_assignment_e2e_context,
 ) -> None:
     context = (
@@ -662,43 +662,12 @@ def test_caregiver_assignment_full_status_transition(
         == "ASSIGNED"
     )
 
-    # 7. 관리자가 수락된 배정을 실제 돌봄 상태로 전환합니다.
-    activate_response = client.patch(
+        # 7. 수락된 배정에서도 간병인은
+    #    최종 승인 케어 계획을 조회할 수 있습니다.
+    accepted_schedule_response = client.get(
         (
-            "/api/admin/caregiver-assignments/"
-            f"{assignment_id}"
-        ),
-        headers=context[
-            "admin_headers"
-        ],
-        json={
-            "status": "ACTIVE",
-        },
-    )
-
-    assert (
-        activate_response.status_code
-        == 200
-    )
-
-    activated = activate_response.json()
-
-    assert activated["status"] == "ACTIVE"
-    assert activated["start_date"] == today
-    assert activated["end_date"] == today
-
-    assert (
-        read_patient_care_status(
-            context["patient"].id
-        )
-        == "ACTIVE"
-    )
-
-    # 8. 진행 중 배정에서도 간병인은
-    #    승인된 케어 계획을 계속 조회할 수 있습니다.
-    active_schedule_response = client.get(
-        (
-            "/api/caregivers/assignments/"
+            "/api/caregivers/"
+            "assignments/"
             f"{assignment_id}/schedule"
         ),
         headers=context[
@@ -707,41 +676,54 @@ def test_caregiver_assignment_full_status_transition(
     )
 
     assert (
-        active_schedule_response.status_code
+        accepted_schedule_response.status_code
         == 200
     )
     assert (
-        active_schedule_response
+        accepted_schedule_response
         .json()["assignment_status"]
-        == "ACTIVE"
+        == "ACCEPTED"
     )
 
-    # 9. 종료일 당일이므로 관리자가 돌봄 완료 처리합니다.
-    complete_response = client.patch(
+    # 8. 관리자는 계약 내용을 변경하지 않고
+    #    전용 endpoint로 강제 취소합니다.
+    admin_cancel_response = client.patch(
         (
-            "/api/admin/caregiver-assignments/"
-            f"{assignment_id}"
+            "/api/admin/"
+            "caregiver-assignments/"
+            f"{assignment_id}/cancel"
         ),
         headers=context[
             "admin_headers"
         ],
-        json={
-            "status": "COMPLETED",
-        },
     )
 
     assert (
-        complete_response.status_code
+        admin_cancel_response.status_code
         == 200
     )
 
-    completed = complete_response.json()
-
-    assert (
-        completed["status"]
-        == "COMPLETED"
+    cancelled = (
+        admin_cancel_response.json()
     )
 
+    assert (
+        cancelled["status"]
+        == "CANCELLED"
+    )
+    assert (
+        cancelled["cancelled_by"]
+        == str(
+            context["admin"].id
+        )
+    )
+    assert (
+        cancelled["cancelled_at"]
+        is not None
+    )
+
+    # 수락된 배정이 취소됐으므로
+    # 환자는 다시 등록 상태가 됩니다.
     assert (
         read_patient_care_status(
             context["patient"].id
@@ -749,10 +731,12 @@ def test_caregiver_assignment_full_status_transition(
         == "REGISTERED"
     )
 
-    # 10. 완료된 배정은 다시 수락할 수 없습니다.
+    # 9. 취소된 배정은 간병인이
+    #    다시 수락할 수 없습니다.
     repeated_accept_response = client.patch(
         (
-            "/api/caregivers/assignments/"
+            "/api/caregivers/"
+            "assignments/"
             f"{assignment_id}/accept"
         ),
         headers=context[
@@ -765,10 +749,12 @@ def test_caregiver_assignment_full_status_transition(
         == 409
     )
 
-    # 11. 완료된 배정은 보호자가 취소할 수 없습니다.
-    completed_cancel_response = client.patch(
+    # 10. 취소된 배정은 보호자도
+    #     다시 취소할 수 없습니다.
+    guardian_cancel_response = client.patch(
         (
-            "/api/caregivers/assignments/"
+            "/api/caregivers/"
+            "assignments/"
             f"{assignment_id}/cancel"
         ),
         headers=context[
@@ -777,34 +763,34 @@ def test_caregiver_assignment_full_status_transition(
     )
 
     assert (
-        completed_cancel_response.status_code
+        guardian_cancel_response.status_code
         == 409
     )
 
-    # 12. 완료 상태에서 다시 ACTIVE로 되돌릴 수 없습니다.
-    invalid_admin_transition = client.patch(
+    # 11. 관리자의 중복 강제 취소도
+    #     차단됩니다.
+    repeated_admin_cancel_response = client.patch(
         (
-            "/api/admin/caregiver-assignments/"
-            f"{assignment_id}"
+            "/api/admin/"
+            "caregiver-assignments/"
+            f"{assignment_id}/cancel"
         ),
         headers=context[
             "admin_headers"
         ],
-        json={
-            "status": "ACTIVE",
-        },
     )
 
     assert (
-        invalid_admin_transition.status_code
-        == 400
+        repeated_admin_cancel_response.status_code
+        == 409
     )
 
-    # 13. 완료된 배정의 케어 계획은
-    #     과거 돌봄 확인 목적으로 계속 조회할 수 있습니다.
-    completed_schedule_response = client.get(
+    # 12. 취소된 배정에서는 간병인이
+    #     케어 계획을 조회할 수 없습니다.
+    cancelled_schedule_response = client.get(
         (
-            "/api/caregivers/assignments/"
+            "/api/caregivers/"
+            "assignments/"
             f"{assignment_id}/schedule"
         ),
         headers=context[
@@ -813,11 +799,36 @@ def test_caregiver_assignment_full_status_transition(
     )
 
     assert (
-        completed_schedule_response.status_code
-        == 200
+        cancelled_schedule_response.status_code
+        == 409
     )
     assert (
-        completed_schedule_response
-        .json()["assignment_status"]
-        == "COMPLETED"
+        cancelled_schedule_response
+        .json()["detail"]
+        == (
+            "Care schedule is not available for "
+            "rejected or cancelled assignments."
+        )
+    )
+
+    # 13. 관리자 일반 수정 endpoint는
+    #     제거됐으므로 사용할 수 없습니다.
+    forbidden_admin_update = client.patch(
+        (
+            "/api/admin/"
+            "caregiver-assignments/"
+            f"{assignment_id}"
+        ),
+        headers=context[
+            "admin_headers"
+        ],
+        json={
+            "status": "ACTIVE",
+            "hourly_rate": "99999.00",
+        },
+    )
+
+    assert (
+        forbidden_admin_update.status_code
+        == 405
     )

@@ -8,9 +8,7 @@ from app.models.user import User
 from app.schemas.caregiver import (
     AdminCaregiverRead,
     AdminCaregiverUpdate,
-    CaregiverAssignmentCreate,
     CaregiverAssignmentRead,
-    CaregiverAssignmentUpdate,
 )
 from app.services.caregiver_service import CaregiverService
 
@@ -98,94 +96,6 @@ def list_admin_caregiver_assignments(
         caregiver_id=caregiver_id,
     )
 
-
-@router.post(
-    "/caregiver-assignments",
-    response_model=CaregiverAssignmentRead,
-    status_code=status.HTTP_201_CREATED,
-)
-def create_admin_caregiver_assignment(
-    assignment_in: CaregiverAssignmentCreate,
-    db: Session = Depends(get_db),
-    current_admin: User = Depends(require_admin),
-) -> CaregiverAssignmentRead:
-    patient = CaregiverService.get_patient(db, assignment_in.patient_id)
-    if patient is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Patient not found.",
-        )
-
-    approved_schedule = (
-    CaregiverService.get_owned_approved_schedule(
-        db,
-        report_revision_id=(
-            assignment_in.report_revision_id
-        ),
-        patient_id=assignment_in.patient_id,
-        guardian_id=patient.guardian_id,
-    )
-)
-
-    if approved_schedule is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=(
-                "Approved care schedule not found."
-            ),
-        )
-
-    caregiver = CaregiverService.get_active_caregiver(db, assignment_in.caregiver_id)
-    if caregiver is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Caregiver not found.",
-        )
-
-    active_assignment = (
-        CaregiverService.get_active_assignment_for_pair(
-            db,
-            patient_id=assignment_in.patient_id,
-            caregiver_id=assignment_in.caregiver_id,
-        )
-    )
-
-    if active_assignment is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                "An active caregiver assignment already "
-                "exists for this patient and caregiver."
-            ),
-        )
-
-    assignment = CaregiverService.create_assignment(
-        db,
-        patient=patient,
-        caregiver=caregiver,
-        report_revision_id=approved_schedule.id,
-        guardian_id=patient.guardian_id,
-        requested_by=current_admin.id,
-        hourly_rate=assignment_in.hourly_rate,
-        start_date=assignment_in.start_date,
-        end_date=assignment_in.end_date,
-        memo=assignment_in.memo,
-    )
-
-    result = CaregiverService.get_assignment_read(
-        db,
-        assignment.id,
-    )
-
-    if result is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Assignment not found.",
-        )
-
-    return result
-
-
 @router.get(
     "/caregiver-assignments/{assignment_id}",
     response_model=CaregiverAssignmentRead,
@@ -210,14 +120,15 @@ def get_admin_caregiver_assignment(
 
     return result
 
-
 @router.patch(
-    "/caregiver-assignments/{assignment_id}",
-    response_model=CaregiverAssignmentRead,
+    "/caregiver-assignments/"
+    "{assignment_id}/cancel",
+    response_model=(
+        CaregiverAssignmentRead
+    ),
 )
-def update_admin_caregiver_assignment(
+def cancel_admin_caregiver_assignment(
     assignment_id: UUID,
-    assignment_in: CaregiverAssignmentUpdate,
     db: Session = Depends(get_db),
     current_admin: User = Depends(
         require_admin
@@ -233,20 +144,19 @@ def update_admin_caregiver_assignment(
 
     if assignment is None:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+            ),
             detail="Assignment not found.",
         )
 
     try:
-        updated = (
+        cancelled = (
             CaregiverService
-            .update_admin_assignment(
+            .cancel_admin_assignment(
                 db,
                 assignment,
                 current_admin,
-                assignment_in.model_dump(
-                    exclude_unset=True
-                ),
             )
         )
 
@@ -254,18 +164,25 @@ def update_admin_caregiver_assignment(
         db.rollback()
 
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=(
+                status.HTTP_409_CONFLICT
+            ),
             detail=str(exc),
         )
 
-    result = CaregiverService.get_assignment_read(
-        db,
-        updated.id,
+    result = (
+        CaregiverService
+        .get_assignment_read(
+            db,
+            cancelled.id,
+        )
     )
 
     if result is None:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+            ),
             detail="Assignment not found.",
         )
 

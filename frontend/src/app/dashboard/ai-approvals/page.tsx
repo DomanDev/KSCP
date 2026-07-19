@@ -119,13 +119,13 @@ type RevisionEditPayload = {
   revision_note: string | null;
 };
 
-type TabKey = "pending" | "approved" | "rejected" | "all";
+type TabKey = "all" |"pending" | "approved" | "rejected";
 
 const tabs: { key: TabKey; label: string }[] = [
+  { key: "all", label: "전체" },
   { key: "pending", label: "승인 대기" },
   { key: "approved", label: "승인 완료" },
   { key: "rejected", label: "반려/실패" },
-  { key: "all", label: "전체" },
 ];
 
 const generationStatusLabel: Record<GenerationStatus, string> = {
@@ -287,7 +287,7 @@ async function fetchRows(): Promise<AIApprovalSummary[]> {
 
 export default function AdminAIApprovalsPage() {
   const [rows, setRows] = useState<AIApprovalSummary[]>([]);
-  const [activeTab, setActiveTab] = useState<TabKey>("pending");
+  const [activeTab, setActiveTab] = useState<TabKey>("all");
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const [actionMessage, setActionMessage] = useState("");

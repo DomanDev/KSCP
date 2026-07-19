@@ -12,13 +12,13 @@ type SidebarItem = {
 
 const adminMenuItems: SidebarItem[] = [
   { label: "홈", href: "/dashboard", icon: "⌂" },
-  { label: "환자 관리", href: "/dashboard/patients", icon: "♙" },
-  { label: "케어기버 배정", href: "/dashboard/caregiver-matching", icon: "♟" },
   { label: "사용자", href: "/dashboard/users", icon: "♙" },
+  { label: "환자 관리", href: "/dashboard/patients", icon: "♙" },
   { label: "배정 관리", href: "/dashboard/assignments", icon: "☷" },
+  { label: "AI 승인", href: "/dashboard/ai-approvals", icon: "▥" },
+  { label: "--케어기버 배정--", href: "/dashboard/caregiver-matching", icon: "♟" },
   { label: "청구", href: "/dashboard/billing", icon: "▩" },
   { label: "매출", href: "/dashboard/revenue", icon: "⌁" },
-  { label: "AI 승인", href: "/dashboard/ai-approvals", icon: "▥" },
   { label: "감사", href: "/dashboard/audit", icon: "▧" },
 ];
 

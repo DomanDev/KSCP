@@ -1,0 +1,823 @@
+import uuid
+from datetime import date, datetime, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.core.security import create_access_token
+from app.db.session import SessionLocal
+from app.main import app
+from app.models.ai_report import (
+    AIReport,
+    AIReportGenerationStatus,
+)
+from app.models.caregiver import (
+    Caregiver,
+    CaregiverStatus,
+)
+from app.models.caregiver_assignment import (
+    CaregiverAssignment,
+)
+from app.models.patient import Patient
+from app.models.report_revision import (
+    ReportRevision,
+    ReportRevisionStatus,
+)
+from app.models.survey import (
+    Survey,
+    SurveyResponse,
+    SurveyResponseStatus,
+)
+from app.models.user import User, UserRole
+from app.services.auth_service import AuthService
+
+
+client = TestClient(app)
+
+
+def read_patient_care_status(
+    patient_id: uuid.UUID,
+) -> str:
+    db = SessionLocal()
+
+    try:
+        patient = db.get(
+            Patient,
+            patient_id,
+        )
+
+        assert patient is not None
+
+        return patient.care_status
+
+    finally:
+        db.close()
+
+
+@pytest.fixture()
+def caregiver_assignment_e2e_context():
+    db = SessionLocal()
+
+    guardian_email = (
+        "assignment-e2e-guardian-"
+        f"{uuid.uuid4()}@example.com"
+    )
+    caregiver_email = (
+        "assignment-e2e-caregiver-"
+        f"{uuid.uuid4()}@example.com"
+    )
+    other_caregiver_email = (
+        "assignment-e2e-other-caregiver-"
+        f"{uuid.uuid4()}@example.com"
+    )
+    admin_email = (
+        "assignment-e2e-admin-"
+        f"{uuid.uuid4()}@example.com"
+    )
+
+    guardian = User(
+        email=guardian_email,
+        name="E2E 보호자",
+        password_hash=AuthService.hash_password(
+            "test-password-123"
+        ),
+        role=UserRole.GUARDIAN.value,
+    )
+
+    caregiver_user = User(
+        email=caregiver_email,
+        name="E2E 간병인 계정",
+        password_hash=AuthService.hash_password(
+            "test-password-123"
+        ),
+        role=UserRole.CAREGIVER.value,
+    )
+
+    other_caregiver_user = User(
+        email=other_caregiver_email,
+        name="다른 간병인 계정",
+        password_hash=AuthService.hash_password(
+            "test-password-123"
+        ),
+        role=UserRole.CAREGIVER.value,
+    )
+
+    admin = User(
+        email=admin_email,
+        name="E2E 관리자",
+        password_hash=AuthService.hash_password(
+            "test-password-123"
+        ),
+        role=UserRole.ADMIN.value,
+    )
+
+    try:
+        db.add_all(
+            [
+                guardian,
+                caregiver_user,
+                other_caregiver_user,
+                admin,
+            ]
+        )
+        db.flush()
+
+        patient = Patient(
+            guardian_id=guardian.id,
+            name="E2E 환자",
+            gender="FEMALE",
+            profile={},
+        )
+
+        caregiver = Caregiver(
+            user_id=caregiver_user.id,
+            name="배정 대상 간병인",
+            phone="010-1111-2222",
+            services=[
+                "신체",
+                "복약",
+            ],
+            service_regions=[
+                "서울",
+            ],
+            languages=[
+                "한국어",
+            ],
+            certifications=[
+                "요양보호사",
+            ],
+            preferred_work_types=[
+                "평일",
+            ],
+            availability={
+                "월": [9, 10, 11],
+            },
+            base_hourly_rate="23000.00",
+            status=CaregiverStatus.ACTIVE.value,
+            profile={},
+        )
+
+        other_caregiver = Caregiver(
+            user_id=other_caregiver_user.id,
+            name="배정되지 않은 간병인",
+            phone="010-3333-4444",
+            services=[],
+            service_regions=[],
+            languages=[],
+            certifications=[],
+            preferred_work_types=[],
+            availability={},
+            base_hourly_rate="20000.00",
+            status=CaregiverStatus.ACTIVE.value,
+            profile={},
+        )
+
+        db.add_all(
+            [
+                patient,
+                caregiver,
+                other_caregiver,
+            ]
+        )
+        db.flush()
+
+        survey = Survey(
+            title=(
+                "Caregiver Assignment E2E Survey "
+                f"{uuid.uuid4()}"
+            ),
+            version=1,
+            is_active=True,
+        )
+
+        db.add(survey)
+        db.flush()
+
+        survey_response = SurveyResponse(
+            user_id=guardian.id,
+            survey_id=survey.id,
+            patient_id=patient.id,
+            answers={
+                "mobility_level": (
+                    "needs_support"
+                ),
+            },
+            status=(
+                SurveyResponseStatus
+                .SUBMITTED.value
+            ),
+            submitted_at=datetime.now(
+                timezone.utc
+            ),
+        )
+
+        db.add(survey_response)
+        db.flush()
+
+        original_result = {
+            "weeklySchedule": [
+                {
+                    "day": "월요일",
+                    "activities": [
+                        "AI 원본 일정",
+                    ],
+                }
+            ],
+            "vipPlan": {
+                "summary": "AI 원본 계획",
+            },
+        }
+
+        approved_result = {
+            "weeklySchedule": [
+                {
+                    "day": "월요일",
+                    "activities": [
+                        "오전 복약 확인",
+                        "가벼운 보행 보조",
+                    ],
+                },
+                {
+                    "day": "화요일",
+                    "activities": [
+                        "식사 상태 확인",
+                    ],
+                },
+            ],
+            "vipPlan": {
+                "summary": (
+                    "관리자가 최종 승인한 "
+                    "케어 계획"
+                ),
+            },
+        }
+
+        report = AIReport(
+            survey_response_id=(
+                survey_response.id
+            ),
+            user_id=guardian.id,
+            provider="fake",
+            prompt_version=(
+                "care_report_v1"
+            ),
+            original_result=original_result,
+            generation_status=(
+                AIReportGenerationStatus
+                .GENERATED.value
+            ),
+            generated_at=datetime.now(
+                timezone.utc
+            ),
+        )
+
+        db.add(report)
+        db.flush()
+
+        approved_revision = ReportRevision(
+            ai_report_id=report.id,
+            survey_response_id=(
+                survey_response.id
+            ),
+            user_id=guardian.id,
+            revised_result=approved_result,
+            review_status=(
+                ReportRevisionStatus
+                .APPROVED.value
+            ),
+            reviewed_by=admin.id,
+            approved_by=admin.id,
+            reviewed_at=datetime.now(
+                timezone.utc
+            ),
+            approved_at=datetime.now(
+                timezone.utc
+            ),
+        )
+
+        db.add(approved_revision)
+        db.commit()
+
+        db.refresh(guardian)
+        db.refresh(caregiver_user)
+        db.refresh(other_caregiver_user)
+        db.refresh(admin)
+        db.refresh(patient)
+        db.refresh(caregiver)
+        db.refresh(other_caregiver)
+        db.refresh(approved_revision)
+
+        yield {
+            "guardian": guardian,
+            "caregiver_user": (
+                caregiver_user
+            ),
+            "other_caregiver_user": (
+                other_caregiver_user
+            ),
+            "admin": admin,
+            "patient": patient,
+            "caregiver": caregiver,
+            "other_caregiver": (
+                other_caregiver
+            ),
+            "approved_revision": (
+                approved_revision
+            ),
+            "approved_result": (
+                approved_result
+            ),
+            "guardian_headers": {
+                "Authorization": (
+                    "Bearer "
+                    f"{create_access_token(guardian.id)}"
+                )
+            },
+            "caregiver_headers": {
+                "Authorization": (
+                    "Bearer "
+                    f"{create_access_token(caregiver_user.id)}"
+                )
+            },
+            "other_caregiver_headers": {
+                "Authorization": (
+                    "Bearer "
+                    f"{create_access_token(other_caregiver_user.id)}"
+                )
+            },
+            "admin_headers": {
+                "Authorization": (
+                    "Bearer "
+                    f"{create_access_token(admin.id)}"
+                )
+            },
+        }
+
+    finally:
+        db.rollback()
+
+        db.query(
+            CaregiverAssignment
+        ).filter(
+            CaregiverAssignment.guardian_id
+            == guardian.id
+        ).delete(
+            synchronize_session=False
+        )
+
+        db.query(
+            ReportRevision
+        ).filter(
+            ReportRevision.ai_report_id
+            == report.id
+        ).delete(
+            synchronize_session=False
+        )
+
+        db.query(
+            AIReport
+        ).filter(
+            AIReport.id == report.id
+        ).delete(
+            synchronize_session=False
+        )
+
+        db.query(
+            SurveyResponse
+        ).filter(
+            SurveyResponse.id
+            == survey_response.id
+        ).delete(
+            synchronize_session=False
+        )
+
+        db.query(
+            Patient
+        ).filter(
+            Patient.id == patient.id
+        ).delete(
+            synchronize_session=False
+        )
+
+        db.query(
+            Caregiver
+        ).filter(
+            Caregiver.id.in_(
+                [
+                    caregiver.id,
+                    other_caregiver.id,
+                ]
+            )
+        ).delete(
+            synchronize_session=False
+        )
+
+        db.query(
+            Survey
+        ).filter(
+            Survey.id == survey.id
+        ).delete(
+            synchronize_session=False
+        )
+
+        db.query(
+            User
+        ).filter(
+            User.email.in_(
+                [
+                    guardian_email,
+                    caregiver_email,
+                    other_caregiver_email,
+                    admin_email,
+                ]
+            )
+        ).delete(
+            synchronize_session=False
+        )
+
+        db.commit()
+        db.close()
+
+
+def test_caregiver_assignment_full_status_transition(
+    caregiver_assignment_e2e_context,
+) -> None:
+    context = (
+        caregiver_assignment_e2e_context
+    )
+
+    today = date.today().isoformat()
+
+    # 1. 보호자가 최종 승인 케어 계획을 기준으로
+    #    간병인 배정 요청을 생성합니다.
+    create_response = client.post(
+        "/api/caregivers/assignments",
+        headers=context[
+            "guardian_headers"
+        ],
+        json={
+            "patient_id": str(
+                context["patient"].id
+            ),
+            "report_revision_id": str(
+                context[
+                    "approved_revision"
+                ].id
+            ),
+            "caregiver_id": str(
+                context["caregiver"].id
+            ),
+            "hourly_rate": (
+                "23000.00"
+            ),
+            "start_date": today,
+            "end_date": today,
+            "memo": (
+                "복약 시간 확인을 "
+                "부탁드립니다."
+            ),
+        },
+    )
+
+    assert create_response.status_code == 201
+
+    created = create_response.json()
+    assignment_id = created["id"]
+
+    assert created["status"] == "REQUESTED"
+    assert (
+        created["patient_id"]
+        == str(context["patient"].id)
+    )
+    assert (
+        created["guardian_id"]
+        == str(context["guardian"].id)
+    )
+    assert (
+        created["caregiver_id"]
+        == str(context["caregiver"].id)
+    )
+    assert (
+        created["report_revision_id"]
+        == str(
+            context[
+                "approved_revision"
+            ].id
+        )
+    )
+    assert (
+        created["patient_name"]
+        == context["patient"].name
+    )
+    assert (
+        created["guardian_name"]
+        == context["guardian"].name
+    )
+    assert (
+        created["caregiver_name"]
+        == context["caregiver"].name
+    )
+    assert (
+        created["hourly_rate"]
+        == "23000.00"
+    )
+    assert created["start_date"] == today
+    assert created["end_date"] == today
+    assert (
+        created["memo"]
+        == "복약 시간 확인을 부탁드립니다."
+    )
+
+    # 2. 보호자 자신의 배정 목록에도 요청이 표시됩니다.
+    guardian_list_response = client.get(
+        "/api/caregivers/assignments/me",
+        headers=context[
+            "guardian_headers"
+        ],
+    )
+
+    assert (
+        guardian_list_response.status_code
+        == 200
+    )
+
+    guardian_assignment = next(
+        item
+        for item
+        in guardian_list_response.json()
+        if item["id"] == assignment_id
+    )
+
+    assert (
+        guardian_assignment["status"]
+        == "REQUESTED"
+    )
+
+    # 3. 배정되지 않은 다른 간병인은
+    #    해당 케어 계획을 조회할 수 없습니다.
+    hidden_schedule_response = client.get(
+        (
+            "/api/caregivers/assignments/"
+            f"{assignment_id}/schedule"
+        ),
+        headers=context[
+            "other_caregiver_headers"
+        ],
+    )
+
+    assert (
+        hidden_schedule_response.status_code
+        == 404
+    )
+
+    # 4. 배정 대상 간병인은 관리자 최종 승인본만 조회합니다.
+    schedule_response = client.get(
+        (
+            "/api/caregivers/assignments/"
+            f"{assignment_id}/schedule"
+        ),
+        headers=context[
+            "caregiver_headers"
+        ],
+    )
+
+    assert schedule_response.status_code == 200
+
+    schedule = schedule_response.json()
+
+    assert (
+        schedule["assignment_id"]
+        == assignment_id
+    )
+    assert (
+        schedule["patient_id"]
+        == str(context["patient"].id)
+    )
+    assert (
+        schedule["patient_name"]
+        == context["patient"].name
+    )
+    assert (
+        schedule["report_revision_id"]
+        == str(
+            context[
+                "approved_revision"
+            ].id
+        )
+    )
+    assert (
+        schedule["assignment_status"]
+        == "REQUESTED"
+    )
+    assert schedule["start_date"] == today
+    assert schedule["end_date"] == today
+    assert (
+        schedule["result"]
+        == context["approved_result"]
+    )
+    assert schedule["approved_at"] is not None
+
+    assert "original_result" not in schedule
+    assert "revision_note" not in schedule
+    assert "guardian_id" not in schedule
+
+    # 5. 다른 간병인은 배정 요청을 수락할 수 없습니다.
+    hidden_accept_response = client.patch(
+        (
+            "/api/caregivers/assignments/"
+            f"{assignment_id}/accept"
+        ),
+        headers=context[
+            "other_caregiver_headers"
+        ],
+    )
+
+    assert (
+        hidden_accept_response.status_code
+        == 404
+    )
+
+    # 6. 배정 대상 간병인이 요청을 수락합니다.
+    accept_response = client.patch(
+        (
+            "/api/caregivers/assignments/"
+            f"{assignment_id}/accept"
+        ),
+        headers=context[
+            "caregiver_headers"
+        ],
+    )
+
+    assert accept_response.status_code == 200
+
+    accepted = accept_response.json()
+
+    assert accepted["status"] == "ACCEPTED"
+    assert accepted["approved_at"] is not None
+
+    assert (
+        read_patient_care_status(
+            context["patient"].id
+        )
+        == "ASSIGNED"
+    )
+
+    # 7. 관리자가 수락된 배정을 실제 돌봄 상태로 전환합니다.
+    activate_response = client.patch(
+        (
+            "/api/admin/caregiver-assignments/"
+            f"{assignment_id}"
+        ),
+        headers=context[
+            "admin_headers"
+        ],
+        json={
+            "status": "ACTIVE",
+        },
+    )
+
+    assert (
+        activate_response.status_code
+        == 200
+    )
+
+    activated = activate_response.json()
+
+    assert activated["status"] == "ACTIVE"
+    assert activated["start_date"] == today
+    assert activated["end_date"] == today
+
+    assert (
+        read_patient_care_status(
+            context["patient"].id
+        )
+        == "ACTIVE"
+    )
+
+    # 8. 진행 중 배정에서도 간병인은
+    #    승인된 케어 계획을 계속 조회할 수 있습니다.
+    active_schedule_response = client.get(
+        (
+            "/api/caregivers/assignments/"
+            f"{assignment_id}/schedule"
+        ),
+        headers=context[
+            "caregiver_headers"
+        ],
+    )
+
+    assert (
+        active_schedule_response.status_code
+        == 200
+    )
+    assert (
+        active_schedule_response
+        .json()["assignment_status"]
+        == "ACTIVE"
+    )
+
+    # 9. 종료일 당일이므로 관리자가 돌봄 완료 처리합니다.
+    complete_response = client.patch(
+        (
+            "/api/admin/caregiver-assignments/"
+            f"{assignment_id}"
+        ),
+        headers=context[
+            "admin_headers"
+        ],
+        json={
+            "status": "COMPLETED",
+        },
+    )
+
+    assert (
+        complete_response.status_code
+        == 200
+    )
+
+    completed = complete_response.json()
+
+    assert (
+        completed["status"]
+        == "COMPLETED"
+    )
+
+    assert (
+        read_patient_care_status(
+            context["patient"].id
+        )
+        == "REGISTERED"
+    )
+
+    # 10. 완료된 배정은 다시 수락할 수 없습니다.
+    repeated_accept_response = client.patch(
+        (
+            "/api/caregivers/assignments/"
+            f"{assignment_id}/accept"
+        ),
+        headers=context[
+            "caregiver_headers"
+        ],
+    )
+
+    assert (
+        repeated_accept_response.status_code
+        == 409
+    )
+
+    # 11. 완료된 배정은 보호자가 취소할 수 없습니다.
+    completed_cancel_response = client.patch(
+        (
+            "/api/caregivers/assignments/"
+            f"{assignment_id}/cancel"
+        ),
+        headers=context[
+            "guardian_headers"
+        ],
+    )
+
+    assert (
+        completed_cancel_response.status_code
+        == 409
+    )
+
+    # 12. 완료 상태에서 다시 ACTIVE로 되돌릴 수 없습니다.
+    invalid_admin_transition = client.patch(
+        (
+            "/api/admin/caregiver-assignments/"
+            f"{assignment_id}"
+        ),
+        headers=context[
+            "admin_headers"
+        ],
+        json={
+            "status": "ACTIVE",
+        },
+    )
+
+    assert (
+        invalid_admin_transition.status_code
+        == 400
+    )
+
+    # 13. 완료된 배정의 케어 계획은
+    #     과거 돌봄 확인 목적으로 계속 조회할 수 있습니다.
+    completed_schedule_response = client.get(
+        (
+            "/api/caregivers/assignments/"
+            f"{assignment_id}/schedule"
+        ),
+        headers=context[
+            "caregiver_headers"
+        ],
+    )
+
+    assert (
+        completed_schedule_response.status_code
+        == 200
+    )
+    assert (
+        completed_schedule_response
+        .json()["assignment_status"]
+        == "COMPLETED"
+    )

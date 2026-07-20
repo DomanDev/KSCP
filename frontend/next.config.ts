@@ -9,6 +9,10 @@ const API_PROXY_TARGET =
   "http://127.0.0.1:8000";
 
 const nextConfig: NextConfig = {
+  allowedDevOrigins: [
+      "titanium-arising-language-wild.trycloudflare.com",
+    ],
+
   turbopack: {
     root: path.resolve(
       __dirname

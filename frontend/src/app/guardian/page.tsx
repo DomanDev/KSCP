@@ -263,11 +263,11 @@ export default function GuardianPage() {
         setErrorMessage("");
 
         const [
-          me,
+          meResult,
           patientResult,
           assignmentResult,
-          finalResultRows,
-        ] = await Promise.all([
+          finalResultResult,
+        ] = await Promise.allSettled([
           apiClient<UserMeResponse>(
             "/api/auth/me"
           ),
@@ -291,27 +291,100 @@ export default function GuardianPage() {
           ),
         ]);
 
+        if (
+          meResult.status === "rejected"
+        ) {
+          throw meResult.reason;
+        }
+
+        if (
+          patientResult.status ===
+          "rejected"
+        ) {
+          throw patientResult.reason;
+        }
+
+        setGuardianName(
+          meResult.value.name?.trim() ||
+            getFallbackNameFromEmail(
+              meResult.value.email
+            )
+        );
+
+        setPatientRows(
+          patientResult.value
+        );
+
+        setAssignments(
+          assignmentResult.status ===
+            "fulfilled"
+            ? assignmentResult.value
+            : []
+        );
+
+        setResultRows(
+          finalResultResult.status ===
+            "fulfilled"
+            ? finalResultResult.value
+            : []
+        );
+
+        if (
+          assignmentResult.status ===
+            "rejected"
+        ) {
+          console.error(
+            "배정 정보 조회 실패:",
+            assignmentResult.reason
+          );
+        }
+
+        if (
+          finalResultResult.status ===
+            "rejected"
+        ) {
+          console.error(
+            "AI 결과 조회 실패:",
+            finalResultResult.reason
+          );
+        }
+
+        if (
+          assignmentResult.status ===
+            "rejected" ||
+          finalResultResult.status ===
+            "rejected"
+        ) {
+          setErrorMessage(
+            "환자 정보는 불러왔지만 일부 대시보드 정보를 불러오지 못했습니다."
+          );
+        }
+
         if (!isMounted) {
           return;
         }
 
         setGuardianName(
-          me.name?.trim() ||
+          meResult.value.name?.trim() ||
             getFallbackNameFromEmail(
-              me.email
+              meResult.value.email
             )
         );
 
         setPatientRows(
-          patientResult
+          patientResult.value
         );
 
         setAssignments(
-          assignmentResult
+          assignmentResult.status === "fulfilled"
+            ? assignmentResult.value
+            : []
         );
 
         setResultRows(
-          finalResultRows
+          finalResultResult.status === "fulfilled"
+            ? finalResultResult.value
+            : []
         );
 
       } catch (error) {

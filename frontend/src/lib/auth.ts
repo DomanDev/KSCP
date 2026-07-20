@@ -54,7 +54,7 @@ export async function login(email: string, password: string) {
 
 export function getRoleHome(role: UserRole) {
   if (role === "ADMIN") return "/dashboard";
-  if (role === "CAREGIVER") return "/coordinator";
+  if (role === "CAREGIVER") return "/caregiver";
   return "/guardian";
 }
 

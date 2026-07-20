@@ -32,7 +32,6 @@ def list_admin_caregivers(
         status=status_filter,
     )
 
-
 @router.get("/caregivers/{caregiver_id}", response_model=AdminCaregiverRead)
 def get_admin_caregiver(
     caregiver_id: UUID,
@@ -46,7 +45,6 @@ def get_admin_caregiver(
             detail="Caregiver not found.",
         )
     return caregiver
-
 
 @router.patch("/caregivers/{caregiver_id}", response_model=AdminCaregiverRead)
 def update_admin_caregiver(
@@ -73,7 +71,6 @@ def update_admin_caregiver(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
         )
-
 
 @router.get("/caregiver-assignments", response_model=list[CaregiverAssignmentRead])
 def list_admin_caregiver_assignments(

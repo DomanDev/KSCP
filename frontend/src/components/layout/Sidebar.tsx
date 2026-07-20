@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 import { logout } from "@/lib/auth";
 
@@ -23,6 +24,8 @@ const adminMenuItems: SidebarItem[] = [
 ];
 
 export default function Sidebar() {
+  const pathname = usePathname();
+
   return (
     <aside className="fixed left-0 top-0 flex h-screen w-64 flex-col border-r border-[#e7d8c9] bg-[#fbf6ee]">
       <div className="flex h-16 items-center border-b border-[#e7d8c9] px-6">
@@ -33,18 +36,22 @@ export default function Sidebar() {
 
       <nav className="flex-1 overflow-y-auto px-3 py-4">
         <ul className="space-y-1">
-          {adminMenuItems.map((item, index) => {
-            const isHome = index === 0;
+          {adminMenuItems.map((item) => {
+            const isActive =
+              item.href === "/dashboard"
+                ? pathname === item.href
+                : pathname === item.href || pathname.startsWith(`${item.href}/`);
 
             return (
               <li key={item.href}>
                 <Link
                   href={item.href}
                   className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition ${
-                    isHome
+                    isActive
                       ? "bg-[#f3ded3] text-[#b85c3d]"
                       : "text-slate-700 hover:bg-[#f3eee7] hover:text-[#b85c3d]"
                   }`}
+                  aria-current={isActive ? "page" : undefined}
                 >
                   <span className="w-5 text-center text-base">{item.icon}</span>
                   <span>{item.label}</span>

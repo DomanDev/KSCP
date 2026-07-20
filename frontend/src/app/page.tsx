@@ -147,7 +147,7 @@ export default function Home() {
 
               <button
                 type="button"
-                onClick={() => handleTestLogin("CAREGIVER", "/coordinator")}
+                onClick={() => handleTestLogin("CAREGIVER", "/caregiver")}
                 className="w-full rounded-xl border border-[#b85c3d] bg-white px-5 py-3 font-semibold text-[#b85c3d] transition hover:bg-[#fff1e8]"
               >
                 간병인으로 테스트하기

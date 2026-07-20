@@ -240,8 +240,8 @@ class CaregiverService:
         requested_by: UUID,
         hourly_rate,
         memo: str | None,
-        start_date: date | None = None,
-        end_date: date | None = None,
+        start_date: date,
+        end_date: date,
     ) -> CaregiverAssignment:
         CaregiverService._validate_assignment_dates(start_date, end_date)
         assignment = CaregiverAssignment(

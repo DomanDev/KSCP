@@ -410,7 +410,34 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
           </Link>
         </section>
       )}
+
       {!isAdmin && (
+        <header className="mb-5 rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm sm:p-6">
+          <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-2xl text-[#b85c3d]">♡</span>
+                <h1 className="text-2xl font-bold text-blue-900">간병인 배정</h1>
+              </div>
+
+              <p className="mt-2 text-sm leading-6 text-slate-500">
+                환자와 간병인을 선택하고 시급을 입력해 배정 요청을 생성합니다.
+                간병인 이름을 클릭하면 우측 상세 패널이 열립니다.
+              </p>
+            </div>
+
+            <Link
+              href="/guardian/patients"
+              className="w-fit whitespace-nowrap rounded-xl border border-[#ead7c8] bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:text-[#b85c3d]"
+            >
+              환자 관리로 이동
+            </Link>
+          </div>
+        </header>
+      )}
+
+      {!isAdmin && (
+        
       <section className="mb-4 rounded-lg border border-[#ead7c8] bg-white shadow-sm">
         <div className="border-b border-[#ead7c8] px-5 py-4">
           <h1 className="text-xl font-bold text-slate-900">

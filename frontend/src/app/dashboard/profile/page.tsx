@@ -116,7 +116,7 @@ export default function AdminProfilePage() {
     if (typeof window !== "undefined") {
       window.localStorage.setItem(profileStorageKey, JSON.stringify(nextCaregivers));
       appendCaregiverNotification({
-        id: `caregiver-profile-${nextProfile.id}-${Date.now()}`,
+        id: createCaregiverNotificationId(nextProfile.id),
         caregiverId: nextProfile.id,
         category: "프로필",
         title: "관리자가 케어기버 프로필을 수정했습니다.",
@@ -493,6 +493,15 @@ function readCaregiverNotifications(): CaregiverNotification[] {
     return [];
   }
 }
+
+function createCaregiverNotificationId(
+    caregiverId: string
+  ): string {
+    return (
+      `caregiver-profile-${caregiverId}-` +
+      Date.now()
+    );
+  }
 
 function formatNow() {
   const now = new Date();

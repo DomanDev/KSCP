@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useState, Suspense } from "react";
 
 import { caregiverPatients } from "../_data/caregiverDashboard";
 
@@ -200,11 +200,59 @@ function createEmptyMeals() {
   }, {});
 }
 
+function CaregiverCareRecordsFallback() {
+  return (
+    <>
+      <header className="mb-5">
+        <h1 className="text-2xl font-bold text-slate-900">
+          비의료 돌봄 기록 작성
+        </h1>
+
+        <p className="mt-2 text-sm text-slate-500">
+          돌봄 기록 화면을 불러오는 중입니다.
+        </p>
+      </header>
+
+      <section className="rounded-3xl border border-[#ead7c8] bg-white p-6 shadow-sm">
+        <div className="h-6 w-48 animate-pulse rounded-lg bg-slate-200" />
+
+        <div className="mt-5 space-y-3">
+          <div className="h-12 animate-pulse rounded-xl bg-slate-100" />
+          <div className="h-12 animate-pulse rounded-xl bg-slate-100" />
+          <div className="h-12 animate-pulse rounded-xl bg-slate-100" />
+        </div>
+      </section>
+    </>
+  );
+}
+
 export default function CaregiverCareRecordsPage() {
-  const searchParams = useSearchParams();
-  const patientIdFromQuery = searchParams.get("patientId") ?? caregiverPatients[0]?.id ?? "";
+  return (
+    <Suspense
+      fallback={
+        <CaregiverCareRecordsFallback />
+      }
+    >
+      <CaregiverCareRecordsContent />
+    </Suspense>
+  );
+}
+
+function CaregiverCareRecordsContent() {
+  const searchParams =
+    useSearchParams();
+
+  const patientIdFromQuery =
+    searchParams.get("patientId") ??
+    caregiverPatients[0]?.id ??
+    "";
+
   const defaultSchedule =
-    scheduleOptions.find((schedule) => schedule.patientId === patientIdFromQuery) ?? scheduleOptions[0];
+    scheduleOptions.find(
+      (schedule) =>
+        schedule.patientId ===
+        patientIdFromQuery
+    ) ?? scheduleOptions[0];
 
   const [activeTab, setActiveTab] = useState<RecordTab>("checklist");
   const [selectedScheduleId, setSelectedScheduleId] = useState(defaultSchedule?.id ?? "");

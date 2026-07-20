@@ -1,5 +1,10 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import (
+    date,
+    datetime,
+    timedelta,
+    timezone,
+)
 
 import pytest
 from fastapi.testclient import TestClient
@@ -116,12 +121,34 @@ def admin_caregiver_context():
         )
         db.add(approved_revision)
         db.flush()
+        assignment_start_date = (
+            date.today()
+            + timedelta(days=1)
+        )
+
+        assignment_end_date = (
+            assignment_start_date
+            + timedelta(days=7)
+        )
+
         assignment = CaregiverAssignment(
             patient_id=patient.id,
-            report_revision_id=approved_revision.id,
+            report_revision_id=(
+                approved_revision.id
+            ),
             guardian_id=guardian.id,
             caregiver_id=caregiver.id,
-            status="REQUESTED",
+            hourly_rate="23000.00",
+            start_date=(
+                assignment_start_date
+            ),
+            end_date=(
+                assignment_end_date
+            ),
+            status=(
+                CaregiverAssignmentStatus
+                .REQUESTED.value
+            ),
             requested_by=guardian.id,
         )
         db.add(assignment)

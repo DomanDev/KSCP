@@ -8,6 +8,7 @@ from datetime import (
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import IntegrityError
 
 from app.core.security import create_access_token
 from app.db.session import SessionLocal
@@ -22,6 +23,7 @@ from app.models.caregiver import (
 )
 from app.models.caregiver_assignment import (
     CaregiverAssignment,
+    CaregiverAssignmentStatus,
 )
 from app.models.patient import Patient
 from app.models.report_revision import (
@@ -1092,3 +1094,137 @@ def test_received_assignments_require_authenticated_caregiver(
         unauthenticated_response.status_code
         == 401
     )
+
+@pytest.mark.parametrize(
+    (
+        "start_date",
+        "end_date",
+    ),
+    [
+        (
+            None,
+            date.today(),
+        ),
+        (
+            date.today(),
+            None,
+        ),
+    ],
+)
+def test_assignment_dates_are_required_by_database(
+    caregiver_context,
+    start_date: date | None,
+    end_date: date | None,
+) -> None:
+    db = SessionLocal()
+
+    try:
+        assignment = CaregiverAssignment(
+            patient_id=(
+                caregiver_context[
+                    "patient"
+                ].id
+            ),
+            report_revision_id=(
+                caregiver_context[
+                    "approved_revision"
+                ].id
+            ),
+            guardian_id=(
+                caregiver_context[
+                    "guardian"
+                ].id
+            ),
+            caregiver_id=(
+                caregiver_context[
+                    "caregiver"
+                ].id
+            ),
+            hourly_rate="23000.00",
+            start_date=start_date,
+            end_date=end_date,
+            status=(
+                CaregiverAssignmentStatus
+                .REQUESTED.value
+            ),
+            requested_by=(
+                caregiver_context[
+                    "guardian"
+                ].id
+            ),
+        )
+
+        db.add(assignment)
+
+        with pytest.raises(
+            IntegrityError
+        ):
+            db.commit()
+
+        db.rollback()
+
+    finally:
+        db.close()
+
+
+def test_assignment_end_date_cannot_precede_start_date_in_database(
+    caregiver_context,
+) -> None:
+    db = SessionLocal()
+
+    try:
+        assignment = CaregiverAssignment(
+            patient_id=(
+                caregiver_context[
+                    "patient"
+                ].id
+            ),
+            report_revision_id=(
+                caregiver_context[
+                    "approved_revision"
+                ].id
+            ),
+            guardian_id=(
+                caregiver_context[
+                    "guardian"
+                ].id
+            ),
+            caregiver_id=(
+                caregiver_context[
+                    "caregiver"
+                ].id
+            ),
+            hourly_rate="23000.00",
+            start_date=(
+                date.today()
+                + timedelta(days=7)
+            ),
+            end_date=date.today(),
+            status=(
+                CaregiverAssignmentStatus
+                .REQUESTED.value
+            ),
+            requested_by=(
+                caregiver_context[
+                    "guardian"
+                ].id
+            ),
+        )
+
+        db.add(assignment)
+
+        with pytest.raises(
+            IntegrityError
+        ) as error_info:
+            db.commit()
+
+        db.rollback()
+
+        assert (
+            "ck_caregiver_assignments_"
+            "date_range_valid"
+            in str(error_info.value.orig)
+        )
+
+    finally:
+        db.close()

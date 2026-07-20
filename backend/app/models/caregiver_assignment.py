@@ -23,8 +23,22 @@ class CaregiverAssignment(Base):
     __tablename__ = "caregiver_assignments"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('REQUESTED', 'ACCEPTED', 'REJECTED', 'ACTIVE', 'CANCELLED', 'COMPLETED')",
-            name="ck_caregiver_assignments_status_valid",
+            (
+                "status IN "
+                "('REQUESTED', 'ACCEPTED', 'REJECTED', "
+                "'ACTIVE', 'CANCELLED', 'COMPLETED')"
+            ),
+            name=(
+                "ck_caregiver_assignments_"
+                "status_valid"
+            ),
+        ),
+        CheckConstraint(
+            "start_date <= end_date",
+            name=(
+                "ck_caregiver_assignments_"
+                "date_range_valid"
+            ),
         ),
     )
 
@@ -62,8 +76,8 @@ class CaregiverAssignment(Base):
         index=True,
     )
     hourly_rate: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
-    start_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
-    end_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    start_date: Mapped[date | None] = mapped_column(Date, nullable=False, index=True)
+    end_date: Mapped[date | None] = mapped_column(Date, nullable=False, index=True)
     status: Mapped[str] = mapped_column(
         String(30),
         nullable=False,

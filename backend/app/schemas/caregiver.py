@@ -110,8 +110,8 @@ class CaregiverAssignmentRead(BaseModel):
     guardian_name: str | None = None
     caregiver_name: str | None = None
     hourly_rate: Decimal | None
-    start_date: date | None
-    end_date: date | None
+    start_date: date
+    end_date: date
     status: str
     memo: str | None
     requested_by: UUID | None
@@ -130,8 +130,8 @@ class CaregiverAssignmentScheduleRead(BaseModel):
     report_revision_id: UUID
 
     assignment_status: str
-    start_date: date | None
-    end_date: date | None
+    start_date: date
+    end_date: date
 
     result: dict[str, Any]
     approved_at: datetime | None

@@ -12,7 +12,12 @@ from app.models.survey import Survey, SurveyQuestion, SurveyQuestionType
 from app.models.user import User, UserRole
 from app.schemas.user import UserCreate
 from app.services.auth_service import AuthService
-
+from scripts.seed_dev_survey import (
+    QUESTION_DEFINITIONS as ACTIVE_SURVEY_QUESTION_DEFINITIONS,
+    deactivate_other_surveys,
+    get_or_create_survey,
+    seed_questions,
+)
 
 TEST_PASSWORD = "test1234!"
 
@@ -208,85 +213,28 @@ def seed_test_users(db: Session) -> dict[UserRole, User]:
 
 
 def seed_active_survey(db: Session) -> Survey:
-    """활성 설문과 문항을 재실행 가능한 방식으로 생성합니다."""
+    """
+    프론트 환자 등록 폼과 일치하는
+    25문항 개발용 설문을 활성화합니다.
 
-    survey = (
-        db.query(Survey)
-        .filter(
-            Survey.title == SURVEY_TITLE,
-            Survey.version == SURVEY_VERSION,
-        )
-        .first()
+    임시 통합 처리:
+    설문 정의는 seed_dev_survey.py를 사용합니다.
+    """
+
+    survey = get_or_create_survey(db)
+
+    deactivate_other_surveys(
+        db,
+        survey,
     )
 
-    if survey is None:
-        survey = Survey(
-            title=SURVEY_TITLE,
-            description=SURVEY_DESCRIPTION,
-            version=SURVEY_VERSION,
-            is_active=True,
-        )
-        db.add(survey)
-        db.flush()
-    else:
-        survey.description = SURVEY_DESCRIPTION
-        survey.is_active = True
-
-    # 개발 중에는 seed 설문 하나만 활성 상태로 유지합니다.
-    (
-        db.query(Survey)
-        .filter(Survey.id != survey.id)
-        .update(
-            {Survey.is_active: False},
-            synchronize_session=False,
-        )
+    seed_questions(
+        db,
+        survey,
     )
-
-    existing_questions = {
-        question.question_key: question
-        for question in (
-            db.query(SurveyQuestion)
-            .filter(SurveyQuestion.survey_id == survey.id)
-            .all()
-        )
-    }
-
-    seeded_keys: set[str] = set()
-
-    for display_order, question_data in enumerate(
-        QUESTION_DEFINITIONS,
-        start=1,
-    ):
-        question_key = question_data["question_key"]
-        seeded_keys.add(question_key)
-
-        question = existing_questions.get(question_key)
-
-        if question is None:
-            question = SurveyQuestion(
-                survey_id=survey.id,
-                question_key=question_key,
-                question_text=question_data["question_text"],
-                question_type=question_data["question_type"],
-                options=question_data["options"],
-                is_required=question_data["is_required"],
-                display_order=display_order,
-            )
-            db.add(question)
-            continue
-
-        question.question_text = question_data["question_text"]
-        question.question_type = question_data["question_type"]
-        question.options = question_data["options"]
-        question.is_required = question_data["is_required"]
-        question.display_order = display_order
-
-    # seed 정의에서 제거된 문항은 개발용 설문에서도 제거합니다.
-    for question_key, question in existing_questions.items():
-        if question_key not in seeded_keys:
-            db.delete(question)
 
     db.flush()
+
     return survey
 
 
@@ -377,7 +325,10 @@ def seed_development_data() -> None:
 
         print("개발용 초기 데이터 생성 완료")
         print(f"- 활성 설문: {survey.title} v{survey.version}")
-        print(f"- 설문 문항 수: {len(QUESTION_DEFINITIONS)}")
+        print(
+            "- 설문 문항 수: "
+            f"{len(ACTIVE_SURVEY_QUESTION_DEFINITIONS)}"
+        )
         print(f"- 테스트 비밀번호: {TEST_PASSWORD}")
         print(f"- 간병인 프로필 ID: {caregiver.id}")
 

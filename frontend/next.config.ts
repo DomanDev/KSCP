@@ -3,7 +3,7 @@ import path from "path";
 
 const nextConfig: NextConfig = {
   allowedDevOrigins: [
-    "titanium-arising-language-wild.trycloudflare.com",
+    "localhost:3000",
   ],
 
   turbopack: {

@@ -24,8 +24,12 @@ function createEmptyCell(): Cell {
   return { top: true, right: true, bottom: true, left: true };
 }
 
-function shuffle<T>(items: T[]) {
-  return [...items].sort(() => Math.random() - 0.5);
+function shuffle<T>(
+  items: readonly T[]
+): T[] {
+  return [...items].sort(
+    () => Math.random() - 0.5
+  );
 }
 
 function createMaze(size: number): Maze {

@@ -15,15 +15,15 @@ import {
   useState,
 } from "react";
 
-import {
-  getMyCaregiverProfile,
-  getReceivedAssignments,
-  getTodayScheduleTasks,
-  loadAssignedPatientsWithSchedules,
-  type AssignedPatientWithSchedule,
-  type CaregiverAssignment,
-  type CaregiverProfileResponse,
-} from "./caregiver/_lib/caregiverApi";
+// import {
+//   getMyCaregiverProfile,
+//   getReceivedAssignments,
+//   getTodayScheduleTasks,
+//   loadAssignedPatientsWithSchedules,
+//   type AssignedPatientWithSchedule,
+//   type CaregiverAssignment,
+//   type CaregiverProfileResponse,
+// } from "./caregiver/_lib/caregiverApi";
 
 export default function Home() {
   const router = useRouter();
@@ -33,26 +33,26 @@ export default function Home() {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
 
-  const [
-    profile,
-    setProfile,
-  ] = useState<
-    CaregiverProfileResponse | null
-  >(null);
+  // const [
+  //   profile,
+  //   setProfile,
+  // ] = useState<
+  //   CaregiverProfileResponse | null
+  // >(null);
 
-  const [
-    assignments,
-    setAssignments,
-  ] = useState<
-    CaregiverAssignment[]
-  >([]);
+  // const [
+  //   assignments,
+  //   setAssignments,
+  // ] = useState<
+  //   CaregiverAssignment[]
+  // >([]);
 
-  const [
-    assignedPatients,
-    setAssignedPatients,
-  ] = useState<
-    AssignedPatientWithSchedule[]
-  >([]);
+  // const [
+  //   assignedPatients,
+  //   setAssignedPatients,
+  // ] = useState<
+  //   AssignedPatientWithSchedule[]
+  // >([]);
 
   const [
     isLoading,
@@ -104,105 +104,105 @@ export default function Home() {
   useEffect(() => {
     let isMounted = true;
 
-    async function loadDashboard() {
-      try {
-        setIsLoading(true);
-        setErrorMessage("");
+    // async function loadDashboard() {
+    //   try {
+    //     setIsLoading(true);
+    //     setErrorMessage("");
 
-        const [
-          profileResult,
-          assignmentResult,
-          patientResult,
-        ] = await Promise.all([
-          getMyCaregiverProfile(),
-          getReceivedAssignments(),
-          loadAssignedPatientsWithSchedules(),
-        ]);
+    //     const [
+    //       profileResult,
+    //       assignmentResult,
+    //       patientResult,
+    //     ] = await Promise.all([
+    //       getMyCaregiverProfile(),
+    //       getReceivedAssignments(),
+    //       loadAssignedPatientsWithSchedules(),
+    //     ]);
 
-        if (!isMounted) {
-          return;
-        }
+    //     if (!isMounted) {
+    //       return;
+    //     }
 
-        setProfile(profileResult);
-        setAssignments(
-          assignmentResult
-        );
-        setAssignedPatients(
-          patientResult
-        );
-      } catch (error) {
-        console.error(error);
+    //     setProfile(profileResult);
+    //     setAssignments(
+    //       assignmentResult
+    //     );
+    //     setAssignedPatients(
+    //       patientResult
+    //     );
+    //   } catch (error) {
+    //     console.error(error);
 
-        if (isMounted) {
-          setErrorMessage(
-            "간병인 대시보드 정보를 불러오지 못했습니다."
-          );
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
-    }
+    //     if (isMounted) {
+    //       setErrorMessage(
+    //         "간병인 대시보드 정보를 불러오지 못했습니다."
+    //       );
+    //     }
+    //   } finally {
+    //     if (isMounted) {
+    //       setIsLoading(false);
+    //     }
+    //   }
+    // }
 
-    void loadDashboard();
+    // void loadDashboard();
 
     return () => {
       isMounted = false;
     };
   }, []);
 
-  const pendingRequestCount =
-    useMemo(
-      () =>
-        assignments.filter(
-          (assignment) =>
-            assignment.status ===
-            "REQUESTED"
-        ).length,
-      [assignments]
-    );
+  // const pendingRequestCount =
+  //   useMemo(
+  //     () =>
+  //       assignments.filter(
+  //         (assignment) =>
+  //           assignment.status ===
+  //           "REQUESTED"
+  //       ).length,
+  //     [assignments]
+  //   );
 
-  const activeAssignmentCount =
-    useMemo(
-      () =>
-        assignments.filter(
-          (assignment) =>
-            assignment.status ===
-            "ACTIVE"
-        ).length,
-      [assignments]
-    );
+  // const activeAssignmentCount =
+  //   useMemo(
+  //     () =>
+  //       assignments.filter(
+  //         (assignment) =>
+  //           assignment.status ===
+  //           "ACTIVE"
+  //       ).length,
+  //     [assignments]
+  //   );
 
-  const todayActivities =
-    useMemo(
-      () =>
-        assignedPatients.flatMap(
-          ({ patient, schedule }) =>
-            getTodayScheduleTasks(
-              schedule
-            ).map(
-              (task, index) => ({
-                id:
-                  `${patient.patient_id}-${index}`,
-                patientId:
-                  patient.patient_id,
-                patientName:
-                  patient.patient_name,
-                time:
-                  task.time ||
-                  "시간 미정",
-                title:
-                  task.title ||
-                  task.category ||
-                  "돌봄 일정",
-                detail:
-                  task.detail || "",
-              })
-            )
-        ),
-      [assignedPatients]
-    );
+  // const todayActivities =
+  //   useMemo(
+  //     () =>
+  //       assignedPatients.flatMap(
+  //         ({ patient, schedule }) =>
+  //           getTodayScheduleTasks(
+  //             schedule
+  //           ).map(
+  //             (task, index) => ({
+  //               id:
+  //                 `${patient.patient_id}-${index}`,
+  //               patientId:
+  //                 patient.patient_id,
+  //               patientName:
+  //                 patient.patient_name,
+  //               time:
+  //                 task.time ||
+  //                 "시간 미정",
+  //               title:
+  //                 task.title ||
+  //                 task.category ||
+  //                 "돌봄 일정",
+  //               detail:
+  //                 task.detail || "",
+  //             })
+  //           )
+  //       ),
+  //     [assignedPatients]
+  //   );
 
   return (
     <main className="min-h-screen bg-[#f7f3eb] text-slate-900">

@@ -32,13 +32,28 @@ export async function apiClient<T>(
     );
   }
 
+  const requestUrl =
+  `${API_BASE_URL}${path}`;
   const response = await fetch(
-    `${API_BASE_URL}${path}`,
+    requestUrl,
     {
       ...options,
       headers,
     }
   );
+
+  if (
+    typeof window !== "undefined"
+  ) {
+    console.log(
+      "[API REQUEST]",
+      {
+        page: window.location.href,
+        requestUrl,
+        hasToken: Boolean(token),
+      }
+    );
+  }
 
   const responseText =
     await response.text();

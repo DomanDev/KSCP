@@ -123,6 +123,72 @@ class CaregiverAssignmentRead(BaseModel):
     created_at: datetime
     updated_at: datetime
 
+class CaregiverSelfRead(CaregiverSummary):
+    user_id: UUID | None
+    phone: str | None
+    profile: dict[str, Any]
+
+
+class CaregiverSelfUpdate(BaseModel):
+    name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=50,
+    )
+    phone: str | None = Field(
+        default=None,
+        max_length=30,
+    )
+    gender: str | None = Field(
+        default=None,
+        max_length=20,
+    )
+    birth_date: date | None = None
+    experience_years: int | None = Field(
+        default=None,
+        ge=0,
+        le=80,
+    )
+    introduction: str | None = None
+    services: list[Any] | None = None
+    service_regions: list[Any] | None = None
+    languages: list[Any] | None = None
+    certifications: list[Any] | None = None
+    preferred_work_types: list[Any] | None = None
+    availability: dict[str, Any] | None = None
+    base_hourly_rate: Decimal | None = Field(
+        default=None,
+        ge=0,
+    )
+    profile: dict[str, Any] | None = None
+
+
+class CaregiverAssignedPatientRead(BaseModel):
+    assignment_id: UUID
+    assignment_status: str
+    assignment_start_date: date
+    assignment_end_date: date
+    hourly_rate: Decimal | None
+    assignment_memo: str | None
+
+    patient_id: UUID
+    patient_name: str
+    birth_date: date | None
+    gender: str | None
+    relation: str | None
+    patient_phone: str | None
+    diagnosis: str | None
+    cognitive_status: str | None
+    mobility_status: str | None
+    address: str | None
+    patient_memo: str | None
+    care_status: str
+    profile: dict[str, Any]
+
+    guardian_id: UUID
+    guardian_name: str | None
+    guardian_phone: str | None
+    
 class CaregiverAssignmentScheduleRead(BaseModel):
     assignment_id: UUID
     patient_id: UUID

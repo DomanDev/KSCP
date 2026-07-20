@@ -1,14 +1,29 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
 import {
   devLogin,
   getRoleHome,
   login,
   type UserRole,
 } from "@/lib/auth";
+
+import Link from "next/link";
+import {
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+
+import {
+  getMyCaregiverProfile,
+  getReceivedAssignments,
+  getTodayScheduleTasks,
+  loadAssignedPatientsWithSchedules,
+  type AssignedPatientWithSchedule,
+  type CaregiverAssignment,
+  type CaregiverProfileResponse,
+} from "./caregiver/_lib/caregiverApi";
 
 export default function Home() {
   const router = useRouter();
@@ -17,6 +32,37 @@ export default function Home() {
   const [password, setPassword] = useState("");
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
+
+  const [
+    profile,
+    setProfile,
+  ] = useState<
+    CaregiverProfileResponse | null
+  >(null);
+
+  const [
+    assignments,
+    setAssignments,
+  ] = useState<
+    CaregiverAssignment[]
+  >([]);
+
+  const [
+    assignedPatients,
+    setAssignedPatients,
+  ] = useState<
+    AssignedPatientWithSchedule[]
+  >([]);
+
+  const [
+    isLoading,
+    setIsLoading,
+  ] = useState(true);
+
+  const [
+    errorMessage,
+    setErrorMessage,
+  ] = useState("");
 
   const handleLogin = async () => {
     if (!email.trim() || !password) {
@@ -54,6 +100,109 @@ export default function Home() {
   const handleSignUp = () => {
     alert("회원가입 페이지는 다음 단계에서 만들 예정입니다.");
   };
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadDashboard() {
+      try {
+        setIsLoading(true);
+        setErrorMessage("");
+
+        const [
+          profileResult,
+          assignmentResult,
+          patientResult,
+        ] = await Promise.all([
+          getMyCaregiverProfile(),
+          getReceivedAssignments(),
+          loadAssignedPatientsWithSchedules(),
+        ]);
+
+        if (!isMounted) {
+          return;
+        }
+
+        setProfile(profileResult);
+        setAssignments(
+          assignmentResult
+        );
+        setAssignedPatients(
+          patientResult
+        );
+      } catch (error) {
+        console.error(error);
+
+        if (isMounted) {
+          setErrorMessage(
+            "간병인 대시보드 정보를 불러오지 못했습니다."
+          );
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    void loadDashboard();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const pendingRequestCount =
+    useMemo(
+      () =>
+        assignments.filter(
+          (assignment) =>
+            assignment.status ===
+            "REQUESTED"
+        ).length,
+      [assignments]
+    );
+
+  const activeAssignmentCount =
+    useMemo(
+      () =>
+        assignments.filter(
+          (assignment) =>
+            assignment.status ===
+            "ACTIVE"
+        ).length,
+      [assignments]
+    );
+
+  const todayActivities =
+    useMemo(
+      () =>
+        assignedPatients.flatMap(
+          ({ patient, schedule }) =>
+            getTodayScheduleTasks(
+              schedule
+            ).map(
+              (task, index) => ({
+                id:
+                  `${patient.patient_id}-${index}`,
+                patientId:
+                  patient.patient_id,
+                patientName:
+                  patient.patient_name,
+                time:
+                  task.time ||
+                  "시간 미정",
+                title:
+                  task.title ||
+                  task.category ||
+                  "돌봄 일정",
+                detail:
+                  task.detail || "",
+              })
+            )
+        ),
+      [assignedPatients]
+    );
 
   return (
     <main className="min-h-screen bg-[#f7f3eb] text-slate-900">

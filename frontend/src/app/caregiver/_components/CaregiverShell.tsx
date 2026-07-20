@@ -2,11 +2,22 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+
+import { logout } from "@/lib/auth";
+
+import {
+  getMyCaregiverProfile,
+} from "../_lib/caregiverApi";
 
 const caregiverMenuItems = [
   { label: "대시보드", href: "/caregiver", icon: "⌂" },
   { label: "환자관리", href: "/caregiver/patients", icon: "♙" },
+  {  label: "배정 요청",href: "/caregiver/requests",icon: "✉"},
   { label: "내 스케줄", href: "/caregiver/schedule", icon: "▦" },
   { label: "오늘의 체크리스트", href: "/caregiver/checklist", icon: "☑" },
   { label: "돌봄 기록", href: "/caregiver/care-records", icon: "▤" },
@@ -18,6 +29,49 @@ export default function CaregiverShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
+  const [
+  caregiverName,
+    setCaregiverName,
+  ] = useState("간병인");
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadProfile() {
+      try {
+        const profile =
+          await getMyCaregiverProfile();
+
+        if (isMounted) {
+          setCaregiverName(
+            profile.name.trim() ||
+              "간병인"
+          );
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    void loadProfile();
+
+    window.addEventListener(
+      "caregiver-profile-updated",
+      loadProfile
+    );
+
+    return () => {
+      isMounted = false;
+
+      window.removeEventListener(
+        "caregiver-profile-updated",
+        loadProfile
+      );
+    };
+  }, []);
+
+  const profileInitial =
+    caregiverName.trim()[0] || "간";
 
   return (
     <main className="min-h-screen bg-[#f7f3eb] text-slate-900">
@@ -82,7 +136,7 @@ export default function CaregiverShell({ children }: { children: ReactNode }) {
           {!isCollapsed ? (
             <div className="mb-3 rounded-2xl border border-[#ead7c8] bg-white p-4">
               <p className="text-xs font-semibold text-slate-400">간병인 계정</p>
-              <p className="mt-1 font-bold text-slate-800">권수진 케어코디네이터님</p>
+              <p className="mt-1 font-bold text-slate-800">{caregiverName} 간병인님</p>
               <p className="mt-1 text-xs text-slate-500">비의료 재가 돌봄 담당자</p>
               <Link
                 href="/caregiver/profile/edit"
@@ -97,12 +151,13 @@ export default function CaregiverShell({ children }: { children: ReactNode }) {
               title="프로필 수정"
               className="mb-3 flex h-11 w-full items-center justify-center rounded-xl border border-[#ead7c8] bg-white text-sm font-bold text-[#b85c3d] transition hover:border-[#b85c3d]"
             >
-              권
+              {profileInitial}
             </Link>
           )}
 
           <Link
             href="/"
+            onClick={logout}
             title={isCollapsed ? "로그아웃" : undefined}
             className={`flex items-center justify-center gap-2 rounded-xl border border-[#e0cfc0] bg-white py-3 text-sm font-medium text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d] ${
               isCollapsed ? "px-2" : "px-4"
@@ -175,10 +230,10 @@ export default function CaregiverShell({ children }: { children: ReactNode }) {
               className="flex items-center gap-2 rounded-full px-2 py-1 transition hover:bg-[#f3eee7]"
             >
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#a67c3d] font-bold text-white">
-                권
+                {profileInitial}
               </span>
               <span className="hidden text-sm font-semibold text-slate-800 sm:inline">
-                권수진 케어코디네이터님
+                {caregiverName} 간병인님
               </span>
             </Link>
           </div>

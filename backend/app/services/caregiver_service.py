@@ -20,6 +20,11 @@ from app.schemas.caregiver import CaregiverAssignmentRead
 
 
 class CaregiverService:
+    CAREGIVER_PATIENT_VISIBLE_ASSIGNMENT_STATUSES = {
+        CaregiverAssignmentStatus.ACCEPTED.value,
+        CaregiverAssignmentStatus.ACTIVE.value,
+    }
+    
     ACTIVE_ASSIGNMENT_STATUSES = {
         CaregiverAssignmentStatus.REQUESTED.value,
         CaregiverAssignmentStatus.ACCEPTED.value,
@@ -139,6 +144,114 @@ class CaregiverService:
                 Caregiver.user_id == user_id,
                 Caregiver.status
                 == CaregiverStatus.ACTIVE.value,
+            )
+            .first()
+        )
+
+    @staticmethod
+    def list_assigned_patient_rows(
+        db: Session,
+        *,
+        caregiver_id: UUID,
+    ) -> list[
+        tuple[
+            CaregiverAssignment,
+            Patient,
+            User,
+        ]
+    ]:
+        rows = (
+            db.query(
+                CaregiverAssignment,
+                Patient,
+                User,
+            )
+            .join(
+                Patient,
+                Patient.id
+                == CaregiverAssignment.patient_id,
+            )
+            .join(
+                User,
+                User.id == Patient.guardian_id,
+            )
+            .filter(
+                CaregiverAssignment.caregiver_id
+                == caregiver_id,
+                CaregiverAssignment.status.in_(
+                    CaregiverService
+                    .CAREGIVER_PATIENT_VISIBLE_ASSIGNMENT_STATUSES
+                ),
+            )
+            .order_by(
+                CaregiverAssignment.updated_at.desc(),
+                CaregiverAssignment.id.desc(),
+            )
+            .all()
+        )
+
+        latest_by_patient: dict[
+            UUID,
+            tuple[
+                CaregiverAssignment,
+                Patient,
+                User,
+            ],
+        ] = {}
+
+        for assignment, patient, guardian in rows:
+            if patient.id not in latest_by_patient:
+                latest_by_patient[patient.id] = (
+                    assignment,
+                    patient,
+                    guardian,
+                )
+
+        return list(latest_by_patient.values())
+
+
+    @staticmethod
+    def get_assigned_patient_row(
+        db: Session,
+        *,
+        caregiver_id: UUID,
+        patient_id: UUID,
+    ) -> (
+        tuple[
+            CaregiverAssignment,
+            Patient,
+            User,
+        ]
+        | None
+    ):
+        return (
+            db.query(
+                CaregiverAssignment,
+                Patient,
+                User,
+            )
+            .join(
+                Patient,
+                Patient.id
+                == CaregiverAssignment.patient_id,
+            )
+            .join(
+                User,
+                User.id == Patient.guardian_id,
+            )
+            .filter(
+                CaregiverAssignment.caregiver_id
+                == caregiver_id,
+                CaregiverAssignment.patient_id
+                == patient_id,
+                CaregiverAssignment.status.in_(
+                    CaregiverService
+                    .CAREGIVER_PATIENT_VISIBLE_ASSIGNMENT_STATUSES
+                ),
+            )
+            .order_by(
+                CaregiverAssignment.updated_at.desc(),
+                CaregiverAssignment.id.desc(),
             )
             .first()
         )

@@ -1,7 +1,18 @@
 "use client";
 
+import {
+  useEffect,
+  useState,
+} from "react";
 import { useRouter } from "next/navigation";
 
+import {
+  getAgeText,
+  getGenderText,
+  getProfileText,
+  loadAssignedPatientsWithSchedules,
+  type AssignedPatientWithSchedule,
+} from "../_lib/caregiverApi";
 import { caregiverPatients, type CaregiverPatient } from "../_data/caregiverDashboard";
 
 const statusClassName: Record<string, string> = {
@@ -12,6 +23,59 @@ const statusClassName: Record<string, string> = {
 
 export default function CaregiverPatientsPage() {
   const router = useRouter();
+  const [
+    rows,
+    setRows,
+  ] = useState<
+    AssignedPatientWithSchedule[]
+  >([]);
+
+  const [
+    isLoading,
+    setIsLoading,
+  ] = useState(true);
+
+  const [
+    errorMessage,
+    setErrorMessage,
+  ] = useState("");
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadPatients() {
+      try {
+        setIsLoading(true);
+        setErrorMessage("");
+
+        const result =
+          await loadAssignedPatientsWithSchedules();
+
+        if (isMounted) {
+          setRows(result);
+        }
+      } catch (error) {
+        console.error(error);
+
+        if (isMounted) {
+          setErrorMessage(
+            "담당 환자를 불러오지 못했습니다."
+          );
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    void loadPatients();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+  
 
   return (
     <>

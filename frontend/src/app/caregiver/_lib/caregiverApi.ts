@@ -1,0 +1,382 @@
+import { apiClient } from "@/lib/apiClient";
+
+export type AssignmentStatus =
+  | "REQUESTED"
+  | "ACCEPTED"
+  | "REJECTED"
+  | "ACTIVE"
+  | "CANCELLED"
+  | "COMPLETED";
+
+export type CaregiverProfileResponse = {
+  id: string;
+  user_id: string | null;
+  name: string;
+  phone: string | null;
+  gender: string | null;
+  birth_date: string | null;
+  experience_years: number | null;
+  introduction: string | null;
+  services: unknown[];
+  service_regions: unknown[];
+  languages: unknown[];
+  certifications: unknown[];
+  preferred_work_types: unknown[];
+  availability: Record<
+    string,
+    unknown
+  >;
+  base_hourly_rate:
+    | string
+    | number
+    | null;
+  rating: string | number | null;
+  review_count: number;
+  status: string;
+  profile: Record<
+    string,
+    unknown
+  >;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CaregiverAssignment = {
+  id: string;
+  patient_id: string;
+  report_revision_id:
+    | string
+    | null;
+  guardian_id: string;
+  caregiver_id: string;
+
+  patient_name: string | null;
+  patient_gender: string | null;
+  guardian_name: string | null;
+  caregiver_name: string | null;
+
+  hourly_rate:
+    | string
+    | number
+    | null;
+
+  start_date: string;
+  end_date: string;
+  status: AssignmentStatus;
+  memo: string | null;
+
+  requested_at: string;
+  approved_at: string | null;
+  cancelled_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ScheduleTask = {
+  time?: string;
+  category?: string;
+  title?: string;
+  detail?: string;
+  reason?: string;
+  priority?: string;
+};
+
+export type DaySchedule = {
+  day?: string;
+  tasks?: ScheduleTask[];
+};
+
+export type AssignmentSchedule = {
+  assignment_id: string;
+  patient_id: string;
+  patient_name: string;
+  report_revision_id: string;
+  assignment_status:
+    AssignmentStatus;
+  start_date: string;
+  end_date: string;
+  result: {
+    format?: string;
+    weeklySchedule?: DaySchedule[];
+    vipPlan?: {
+      title?: string;
+      subtitle?: string;
+      clinicalPurpose?: string[];
+      behavioralInterventions?: string[];
+      environmentalSafetyGuides?: string[];
+    };
+  };
+  approved_at: string | null;
+};
+
+export type AssignedPatientResponse = {
+  assignment_id: string;
+  assignment_status:
+    | "ACCEPTED"
+    | "ACTIVE";
+
+  assignment_start_date: string;
+  assignment_end_date: string;
+  hourly_rate:
+    | string
+    | number
+    | null;
+  assignment_memo: string | null;
+
+  patient_id: string;
+  patient_name: string;
+  birth_date: string | null;
+  gender: string | null;
+  relation: string | null;
+  patient_phone: string | null;
+  diagnosis: string | null;
+  cognitive_status: string | null;
+  mobility_status: string | null;
+  address: string | null;
+  patient_memo: string | null;
+  care_status: string;
+  profile: Record<
+    string,
+    unknown
+  >;
+
+  guardian_id: string;
+  guardian_name: string | null;
+  guardian_phone: string | null;
+};
+
+export type AssignedPatientWithSchedule = {
+  patient: AssignedPatientResponse;
+  schedule: AssignmentSchedule | null;
+};
+
+export async function getMyCaregiverProfile() {
+  return apiClient<
+    CaregiverProfileResponse
+  >("/api/caregivers/me");
+}
+
+export async function updateMyCaregiverProfile(
+  payload: Partial<
+    CaregiverProfileResponse
+  >
+) {
+  return apiClient<
+    CaregiverProfileResponse
+  >("/api/caregivers/me", {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getReceivedAssignments() {
+  return apiClient<
+    CaregiverAssignment[]
+  >(
+    "/api/caregivers/assignments/received?limit=100"
+  );
+}
+
+export async function getAssignmentSchedule(
+  assignmentId: string
+) {
+  return apiClient<
+    AssignmentSchedule
+  >(
+    `/api/caregivers/assignments/${assignmentId}/schedule`
+  );
+}
+
+export async function getAssignedPatients() {
+  return apiClient<
+    AssignedPatientResponse[]
+  >("/api/caregivers/patients");
+}
+
+export async function getAssignedPatient(
+  patientId: string
+) {
+  return apiClient<
+    AssignedPatientResponse
+  >(
+    `/api/caregivers/patients/${patientId}`
+  );
+}
+
+export async function loadAssignedPatientsWithSchedules() {
+  const patients =
+    await getAssignedPatients();
+
+  const rows =
+    await Promise.all(
+      patients.map(
+        async (
+          patient
+        ): Promise<AssignedPatientWithSchedule> => {
+          try {
+            const schedule =
+              await getAssignmentSchedule(
+                patient.assignment_id
+              );
+
+            return {
+              patient,
+              schedule,
+            };
+          } catch (error) {
+            console.error(error);
+
+            return {
+              patient,
+              schedule: null,
+            };
+          }
+        }
+      )
+    );
+
+  return rows;
+}
+
+export function getTodayScheduleTasks(
+  schedule:
+    | AssignmentSchedule
+    | null
+) {
+  if (!schedule) {
+    return [] as ScheduleTask[];
+  }
+
+  const dayNames = [
+    "일요일",
+    "월요일",
+    "화요일",
+    "수요일",
+    "목요일",
+    "금요일",
+    "토요일",
+  ];
+
+  const today =
+    dayNames[new Date().getDay()];
+
+  return (
+    schedule.result.weeklySchedule
+      ?.find(
+        (day) =>
+          normalizeDay(day.day) ===
+          today
+      )
+      ?.tasks ?? []
+  );
+}
+
+export function getAgeText(
+  birthDate: string | null
+) {
+  if (!birthDate) {
+    return "-";
+  }
+
+  const birth = new Date(
+    `${birthDate}T00:00:00`
+  );
+
+  if (
+    Number.isNaN(
+      birth.getTime()
+    )
+  ) {
+    return "-";
+  }
+
+  const today = new Date();
+
+  let age =
+    today.getFullYear() -
+    birth.getFullYear();
+
+  const birthdayNotPassed =
+    today.getMonth() <
+      birth.getMonth() ||
+    (
+      today.getMonth() ===
+        birth.getMonth() &&
+      today.getDate() <
+        birth.getDate()
+    );
+
+  if (birthdayNotPassed) {
+    age -= 1;
+  }
+
+  return `${Math.max(
+    age,
+    0
+  )}세`;
+}
+
+export function getGenderText(
+  gender: string | null
+) {
+  switch (gender) {
+    case "MALE":
+    case "남":
+    case "남자":
+      return "남자";
+
+    case "FEMALE":
+    case "여":
+    case "여자":
+      return "여자";
+
+    case "OTHER":
+    case "기타":
+      return "기타";
+
+    default:
+      return "-";
+  }
+}
+
+export function getProfileText(
+  profile: Record<
+    string,
+    unknown
+  >,
+  key: string,
+  fallback = "-"
+) {
+  const value = profile[key];
+
+  return typeof value === "string" &&
+    value.trim()
+    ? value.trim()
+    : fallback;
+}
+
+function normalizeDay(
+  day: string | undefined
+) {
+  if (!day) {
+    return "";
+  }
+
+  const aliases: Record<
+    string,
+    string
+  > = {
+    월: "월요일",
+    화: "화요일",
+    수: "수요일",
+    목: "목요일",
+    금: "금요일",
+    토: "토요일",
+    일: "일요일",
+  };
+
+  return (
+    aliases[day.trim()] ??
+    day.trim()
+  );
+}

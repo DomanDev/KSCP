@@ -6,16 +6,213 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db, require_guardian, require_caregiver
 from app.models.user import User
 from app.schemas.caregiver import (
+    CaregiverAssignedPatientRead,
     CaregiverAssignmentCreate,
     CaregiverAssignmentRead,
     CaregiverAssignmentScheduleRead,
+    CaregiverSelfRead,
+    CaregiverSelfUpdate,
     CaregiverSummary,
 )
 from app.services.caregiver_service import CaregiverService
+from app.models.caregiver import Caregiver
 
 router = APIRouter()
 
+def get_current_caregiver_or_404(
+    db: Session,
+    current_user: User,
+) -> Caregiver:
+    caregiver = (
+        CaregiverService.get_caregiver_by_user_id(
+            db,
+            current_user.id,
+        )
+    )
 
+    if caregiver is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Caregiver profile not found.",
+        )
+
+    return caregiver
+
+
+def build_assigned_patient_read(
+    assignment,
+    patient,
+    guardian,
+) -> CaregiverAssignedPatientRead:
+    return CaregiverAssignedPatientRead(
+        assignment_id=assignment.id,
+        assignment_status=assignment.status,
+        assignment_start_date=assignment.start_date,
+        assignment_end_date=assignment.end_date,
+        hourly_rate=assignment.hourly_rate,
+        assignment_memo=assignment.memo,
+
+        patient_id=patient.id,
+        patient_name=patient.name,
+        birth_date=patient.birth_date,
+        gender=patient.gender,
+        relation=patient.relation,
+        patient_phone=patient.phone,
+        diagnosis=patient.diagnosis,
+        cognitive_status=patient.cognitive_status,
+        mobility_status=patient.mobility_status,
+        address=patient.address,
+        patient_memo=patient.memo,
+        care_status=patient.care_status,
+        profile=patient.profile,
+
+        guardian_id=guardian.id,
+        guardian_name=guardian.name,
+        guardian_phone=guardian.phone,
+    )
+
+@router.get(
+    "/me",
+    response_model=CaregiverSelfRead,
+)
+def read_my_caregiver_profile(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_caregiver
+    ),
+) -> Caregiver:
+    return get_current_caregiver_or_404(
+        db,
+        current_user,
+    )
+
+
+@router.patch(
+    "/me",
+    response_model=CaregiverSelfRead,
+)
+def update_my_caregiver_profile(
+    profile_in: CaregiverSelfUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_caregiver
+    ),
+) -> Caregiver:
+    caregiver = get_current_caregiver_or_404(
+        db,
+        current_user,
+    )
+
+    update_data = profile_in.model_dump(
+        exclude_unset=True
+    )
+
+    for field, value in update_data.items():
+        setattr(
+            caregiver,
+            field,
+            value,
+        )
+
+    if "name" in update_data:
+        current_user.name = update_data["name"]
+
+    if "phone" in update_data:
+        current_user.phone = update_data["phone"]
+
+    if "gender" in update_data:
+        current_user.gender = update_data["gender"]
+
+    if "birth_date" in update_data:
+        current_user.birth_date = (
+            update_data["birth_date"]
+        )
+
+    db.commit()
+    db.refresh(caregiver)
+    db.refresh(current_user)
+
+    return caregiver
+
+
+@router.get(
+    "/patients",
+    response_model=list[
+        CaregiverAssignedPatientRead
+    ],
+)
+def list_my_assigned_patients(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_caregiver
+    ),
+) -> list[CaregiverAssignedPatientRead]:
+    caregiver = get_current_caregiver_or_404(
+        db,
+        current_user,
+    )
+
+    rows = (
+        CaregiverService
+        .list_assigned_patient_rows(
+            db,
+            caregiver_id=caregiver.id,
+        )
+    )
+
+    return [
+        build_assigned_patient_read(
+            assignment,
+            patient,
+            guardian,
+        )
+        for (
+            assignment,
+            patient,
+            guardian,
+        ) in rows
+    ]
+
+
+@router.get(
+    "/patients/{patient_id}",
+    response_model=CaregiverAssignedPatientRead,
+)
+def get_my_assigned_patient(
+    patient_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_caregiver
+    ),
+) -> CaregiverAssignedPatientRead:
+    caregiver = get_current_caregiver_or_404(
+        db,
+        current_user,
+    )
+
+    row = (
+        CaregiverService
+        .get_assigned_patient_row(
+            db,
+            caregiver_id=caregiver.id,
+            patient_id=patient_id,
+        )
+    )
+
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Assigned patient not found.",
+        )
+
+    assignment, patient, guardian = row
+
+    return build_assigned_patient_read(
+        assignment,
+        patient,
+        guardian,
+    )
+    
 @router.get("/available", response_model=list[CaregiverSummary])
 def list_available_caregivers(
     skip: int = Query(default=0, ge=0),

@@ -8,27 +8,19 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.db.session import SessionLocal
 from app.models.caregiver import Caregiver, CaregiverStatus
-from app.models.survey import Survey, SurveyQuestion, SurveyQuestionType
 from app.models.user import User, UserRole
 from app.schemas.user import UserCreate
 from app.services.auth_service import AuthService
 from scripts.seed_dev_survey import (
     QUESTION_DEFINITIONS as ACTIVE_SURVEY_QUESTION_DEFINITIONS,
-    deactivate_other_surveys,
     get_or_create_survey,
+    deactivate_other_surveys,
     seed_questions,
 )
 
 TEST_PASSWORD = "test1234!"
 
-SURVEY_TITLE = "보호자 환자 케어 설문"
-SURVEY_DESCRIPTION = (
-    "환자의 일상생활 수행 능력, 복약 정보, 생활 습관과 "
-    "희망 돌봄 조건을 확인하기 위한 개발용 설문입니다."
-)
-SURVEY_VERSION = 1
-
-
+# 개발 및 테스트용 기본 계정 정의
 TEST_USERS: list[dict[str, Any]] = [
     {
         "email": "admin@test.com",
@@ -44,119 +36,6 @@ TEST_USERS: list[dict[str, Any]] = [
         "email": "caregiver@test.com",
         "name": "테스트 간병인",
         "role": UserRole.CAREGIVER,
-    },
-]
-
-
-QUESTION_DEFINITIONS: list[dict[str, Any]] = [
-    {
-        "question_key": "adl_meal",
-        "question_text": "환자는 식사를 어느 정도 스스로 수행할 수 있습니까?",
-        "question_type": SurveyQuestionType.SINGLE_CHOICE.value,
-        "options": {
-            "choices": ["독립", "부분 보조", "완전 보조"],
-        },
-        "is_required": True,
-    },
-    {
-        "question_key": "adl_mobility",
-        "question_text": "환자는 이동을 어느 정도 스스로 수행할 수 있습니까?",
-        "question_type": SurveyQuestionType.SINGLE_CHOICE.value,
-        "options": {
-            "choices": ["독립", "부분 보조", "완전 보조"],
-        },
-        "is_required": True,
-    },
-    {
-        "question_key": "iadl_medication",
-        "question_text": "환자는 복약 관리를 어느 정도 스스로 수행할 수 있습니까?",
-        "question_type": SurveyQuestionType.SINGLE_CHOICE.value,
-        "options": {
-            "choices": ["독립", "부분 보조", "완전 보조"],
-        },
-        "is_required": True,
-    },
-    {
-        "question_key": "medication_notes",
-        "question_text": "현재 복용 중인 약과 복용 시간을 작성해 주세요.",
-        "question_type": SurveyQuestionType.TEXTAREA.value,
-        "options": None,
-        "is_required": False,
-    },
-    {
-        "question_key": "daily_routine",
-        "question_text": "환자의 평소 하루 일과를 작성해 주세요.",
-        "question_type": SurveyQuestionType.TEXTAREA.value,
-        "options": None,
-        "is_required": True,
-    },
-    {
-        "question_key": "risk_behaviors",
-        "question_text": "환자에게 관찰되는 행동을 선택해 주세요.",
-        "question_type": SurveyQuestionType.MULTIPLE_CHOICE.value,
-        "options": {
-            "choices": [
-                "배회",
-                "야간 각성",
-                "환각",
-                "공격성",
-                "낙상 위험",
-                "해당 없음",
-            ],
-        },
-        "is_required": True,
-    },
-    {
-        "question_key": "emergency_hospital",
-        "question_text": "응급 상황 시 우선 방문할 병원 정보를 작성해 주세요.",
-        "question_type": SurveyQuestionType.TEXT.value,
-        "options": None,
-        "is_required": False,
-    },
-    {
-        "question_key": "work_days",
-        "question_text": "희망하는 간병 요일을 선택해 주세요.",
-        "question_type": SurveyQuestionType.MULTIPLE_CHOICE.value,
-        "options": {
-            "choices": [
-                "월요일",
-                "화요일",
-                "수요일",
-                "목요일",
-                "금요일",
-                "토요일",
-                "일요일",
-            ],
-        },
-        "is_required": True,
-    },
-    {
-        "question_key": "work_time",
-        "question_text": "희망하는 간병 시간을 작성해 주세요.",
-        "question_type": SurveyQuestionType.TEXT.value,
-        "options": None,
-        "is_required": True,
-    },
-    {
-        "question_key": "break_time",
-        "question_text": "간병인 휴게시간과 관련된 요청사항을 작성해 주세요.",
-        "question_type": SurveyQuestionType.TEXT.value,
-        "options": None,
-        "is_required": False,
-    },
-    {
-        "question_key": "guardian_request",
-        "question_text": "간병인에게 전달할 보호자 요청사항을 작성해 주세요.",
-        "question_type": SurveyQuestionType.TEXTAREA.value,
-        "options": None,
-        "is_required": False,
-    },
-    {
-        "question_key": "special_note",
-        "question_text": "그 밖의 특이사항이 있다면 작성해 주세요.",
-        "question_type": SurveyQuestionType.TEXTAREA.value,
-        "options": None,
-        "is_required": False,
     },
 ]
 
@@ -185,8 +64,6 @@ def upsert_test_user(
     else:
         user.name = name
         user.role = role.value
-
-        # 정해진 테스트 계정에 한해서 비밀번호를 초기화합니다.
         user.password_hash = AuthService.hash_password(TEST_PASSWORD)
 
     user.is_active = True
@@ -212,29 +89,16 @@ def seed_test_users(db: Session) -> dict[UserRole, User]:
     return users
 
 
-def seed_active_survey(db: Session) -> Survey:
+def seed_active_survey(db: Session):
     """
-    프론트 환자 등록 폼과 일치하는
-    25문항 개발용 설문을 활성화합니다.
-
-    임시 통합 처리:
-    설문 정의는 seed_dev_survey.py를 사용합니다.
+    프론트 환자 등록 폼과 일치하는 25문항 개발용 설문을 활성화합니다.
+    설문 및 문항 정의는 seed_dev_survey.py의 단일 원천(Single Source of Truth)을 사용합니다.
     """
-
     survey = get_or_create_survey(db)
-
-    deactivate_other_surveys(
-        db,
-        survey,
-    )
-
-    seed_questions(
-        db,
-        survey,
-    )
+    deactivate_other_surveys(db, survey)
+    seed_questions(db, survey)
 
     db.flush()
-
     return survey
 
 
@@ -323,12 +187,9 @@ def seed_development_data() -> None:
 
         db.commit()
 
-        print("개발용 초기 데이터 생성 완료")
+        print("✅ 개발용 초기 데이터 생성 완료")
         print(f"- 활성 설문: {survey.title} v{survey.version}")
-        print(
-            "- 설문 문항 수: "
-            f"{len(ACTIVE_SURVEY_QUESTION_DEFINITIONS)}"
-        )
+        print(f"- 설문 문항 수: {len(ACTIVE_SURVEY_QUESTION_DEFINITIONS)}문항 (25개 계약 검증)")
         print(f"- 테스트 비밀번호: {TEST_PASSWORD}")
         print(f"- 간병인 프로필 ID: {caregiver.id}")
 

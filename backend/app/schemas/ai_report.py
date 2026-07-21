@@ -62,11 +62,12 @@ class AIReportOutput(BaseModel):
     weeklySchedule: list[DaySchedule] = Field(..., description="7일간의 요일별 요양 상세 스케줄")
     vipPlan: VipPlanSection = Field(..., description="간병인을 위한 VIP 돌봄 계획서 요약 정보")
 
-    @field_validator("format")
+    @field_validator("format", mode="before")
     @classmethod
-    def validate_format(cls, value: str) -> str:
-        if value != AI_REPORT_OUTPUT_FORMAT:
-            raise ValueError("Unsupported AI report output format.")
+    def validate_format(cls, value: Any) -> str:
+        # LLM이 클래스 이름('AIReportOutput')이나 임의의 문자열을 넣었을 때 자동 보정
+        if not value or value == "AIReportOutput" or value != AI_REPORT_OUTPUT_FORMAT:
+            return AI_REPORT_OUTPUT_FORMAT
         return value
 
     @field_validator("weeklySchedule")

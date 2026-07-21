@@ -151,6 +151,7 @@ class AIReportService:
             generation_status=AIReportGenerationStatus.PENDING.value,
         )
         db.add(report)
+        db.flush()
         return report
 
     @staticmethod

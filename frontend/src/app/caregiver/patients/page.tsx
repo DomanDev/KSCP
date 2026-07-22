@@ -10,10 +10,15 @@ import {
   getAgeText,
   getGenderText,
   getProfileText,
+  getTodayScheduleTasks,
   loadAssignedPatientsWithSchedules,
   type AssignedPatientWithSchedule,
 } from "../_lib/caregiverApi";
-import { caregiverPatients, type CaregiverPatient } from "../_data/caregiverDashboard";
+
+const statusLabel: Record<string, string> = {
+  ACCEPTED: "수락됨",
+  ACTIVE: "진행중",
+};
 
 const statusClassName: Record<string, string> = {
   수락됨: "border-green-200 bg-green-50 text-green-700",
@@ -75,7 +80,6 @@ export default function CaregiverPatientsPage() {
       isMounted = false;
     };
   }, []);
-  
 
   return (
     <>
@@ -87,39 +91,74 @@ export default function CaregiverPatientsPage() {
               <h1 className="text-2xl font-bold text-slate-900">환자 관리</h1>
             </div>
             <p className="mt-2 text-sm text-slate-500">
-              현재 담당 중인 환자 {caregiverPatients.length}명 · 간병인은 등록/수정 권한 없이 조회와 공유 메모 작성만 가능합니다.
+              현재 담당 중인 환자 {rows.length}명 · 간병인은 등록/수정 권한 없이 조회와 공유 메모 작성만 가능합니다.
             </p>
           </div>
         </div>
       </header>
 
-      <section className="grid gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-        {caregiverPatients.map((patient) => (
-          <PatientCard
-            key={patient.id}
-            patient={patient}
-            onOpen={() => router.push(`/caregiver/patients/${patient.id}`)}
-            onWriteRecord={() => router.push(`/caregiver/care-records?patientId=${patient.id}`)}
-          />
-        ))}
-      </section>
+      {errorMessage && (
+        <section className="mb-5 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-700">
+          {errorMessage}
+        </section>
+      )}
+
+      {isLoading ? (
+        <section className="rounded-3xl border border-dashed border-[#ead7c8] bg-white px-5 py-16 text-center text-sm text-slate-400 shadow-sm">
+          담당 환자 정보를 불러오는 중입니다.
+        </section>
+      ) : rows.length === 0 ? (
+        <section className="rounded-3xl border border-dashed border-[#ead7c8] bg-white px-5 py-16 text-center text-sm text-slate-400 shadow-sm">
+          현재 배정된 환자가 없습니다.
+        </section>
+      ) : (
+        <section className="grid gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          {rows.map((row) => (
+            <PatientCard
+              key={row.patient.patient_id}
+              row={row}
+              onOpen={() => router.push(`/caregiver/patients/${row.patient.patient_id}`)}
+              onWriteRecord={() => router.push(`/caregiver/care-records?patientId=${row.patient.patient_id}`)}
+            />
+          ))}
+        </section>
+      )}
     </>
   );
 }
 
 function PatientCard({
-  patient,
+  row,
   onOpen,
   onWriteRecord,
 }: {
-  patient: CaregiverPatient;
+  row: AssignedPatientWithSchedule;
   onOpen: () => void;
   onWriteRecord: () => void;
 }) {
-  const progress = patient.totalScheduleCount > 0
-    ? Math.round((patient.completedScheduleCount / patient.totalScheduleCount) * 100)
+  const patient = row.patient;
+  const todayTasks = getTodayScheduleTasks(row.schedule);
+  const totalScheduleCount = todayTasks.length;
+  const completedScheduleCount = 0;
+  const progress = totalScheduleCount > 0
+    ? Math.round((completedScheduleCount / totalScheduleCount) * 100)
     : 0;
-  const borderTone = patient.status === "수락됨" ? "border-t-green-400" : "border-t-blue-500";
+  const statusText = statusLabel[patient.assignment_status] ?? patient.assignment_status;
+  const borderTone = patient.assignment_status === "ACCEPTED" ? "border-t-green-400" : "border-t-blue-500";
+  const buildingInfo = getProfileText(
+    patient.profile,
+    "buildingInfo",
+    getProfileText(patient.profile, "building_info", "-")
+  );
+  const diagnosisText = patient.diagnosis?.trim() || "진단 정보 없음";
+  const cognitiveText = patient.cognitive_status?.trim() || null;
+  const mobilityText = patient.mobility_status?.trim() || null;
+  const tagItems = [diagnosisText, cognitiveText, mobilityText].filter(Boolean) as string[];
+  const nextVisitText = row.schedule
+    ? todayTasks.length > 0
+      ? `${todayTasks[0].time ?? "시간 미정"} · ${todayTasks[0].title ?? "오늘 케어"}`
+      : "오늘 예정된 케어 항목 없음"
+    : "승인된 AI 스케줄 없음";
 
   return (
     <article
@@ -136,27 +175,27 @@ function PatientCard({
     >
       <div className="flex items-start gap-4">
         <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-blue-50 text-xl font-bold text-blue-500">
-          {patient.name[0]}
+          {patient.patient_name[0]}
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-bold text-slate-900">{patient.name}</h2>
+            <h2 className="font-bold text-slate-900">{patient.patient_name}</h2>
             <span
               className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${
-                statusClassName[patient.status] ?? "border-slate-200 bg-slate-50 text-slate-600"
+                statusClassName[statusText] ?? "border-slate-200 bg-slate-50 text-slate-600"
               }`}
             >
-              {patient.status}
+              {statusText}
             </span>
           </div>
           <p className="mt-1 text-sm text-slate-500">
-            {patient.age} · {patient.gender} · {patient.condition}
+            {getAgeText(patient.birth_date)} · {getGenderText(patient.gender)} · {diagnosisText}
           </p>
         </div>
       </div>
 
       <div className="mt-4 flex flex-wrap gap-2">
-        {patient.tags.map((tag) => (
+        {tagItems.map((tag) => (
           <span
             key={tag}
             className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-600"
@@ -167,23 +206,22 @@ function PatientCard({
       </div>
 
       <div className="mt-5 space-y-3 text-sm text-slate-600">
-        <InfoLine icon="♡" label="ADL" value={buildAdlSummary(patient)} />
-        <InfoLine icon="▣" label="거주" value={patient.buildingInfo} />
-        <InfoLine icon="⌖" label="주소" value={patient.address} />
-        <InfoLine icon="⌁" label="보호자" value={`${patient.guardian.name} ${patient.guardian.phone}`} strong />
+        <InfoLine icon="▣" label="거주" value={buildingInfo} />
+        <InfoLine icon="⌖" label="주소" value={patient.address?.trim() || "주소 정보 없음"} />
+        <InfoLine icon="⌁" label="보호자" value={`${patient.guardian_name ?? "-"} ${patient.guardian_phone ?? ""}`.trim()} strong />
       </div>
 
       <div className="mt-5 border-t border-[#f0e2d6] pt-4">
         <div className="mb-2 flex items-center justify-between text-sm">
           <span className="text-slate-500">오늘 돌봄 스케줄</span>
           <span className="font-bold text-blue-500">
-            {patient.completedScheduleCount}/{patient.totalScheduleCount} 항목
+            {completedScheduleCount}/{totalScheduleCount} 항목
           </span>
         </div>
         <div className="h-2 rounded-full bg-slate-100">
           <div className="h-2 rounded-full bg-blue-500" style={{ width: `${progress}%` }} />
         </div>
-        <p className="mt-3 text-xs text-slate-400">{patient.nextVisitTime}</p>
+        <p className="mt-3 text-xs text-slate-400">{nextVisitText}</p>
       </div>
 
       <div className="mt-5 flex items-center justify-between gap-3">
@@ -223,8 +261,4 @@ function InfoLine({
       <span className={`min-w-0 truncate ${strong ? "font-bold text-slate-800" : "text-slate-600"}`}>{value}</span>
     </div>
   );
-}
-
-function buildAdlSummary(patient: CaregiverPatient) {
-  return `${patient.adl.meal} · ${patient.adl.bathing}`;
 }

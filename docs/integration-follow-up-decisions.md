@@ -62,10 +62,125 @@
 
 현재 통합 전용 DB는 code head까지 적용해 검증하며, 기존 개발 DB를 자동으로 덮어쓰지 않습니다.
 
+## 5. AI report `format` 검증 정책
+
+최신 통합 branch의 `AIReportOutput`은 LLM이 잘못된 `format`을 반환해도 `structured_care_report_v1`로 자동 보정합니다. 반면 기존 contract test는 임의의 잘못된 `format`을 `ValidationError`로 거부해야 한다고 정의합니다.
+
+현재 전체 backend test 결과는 아래 1건만 실패합니다.
+
+```text
+257 passed, 1 skipped, 1 failed
+test_ai_report_output_contract_rejects_wrong_format
+```
+
+### 선택지
+
+1. 모든 잘못된 값을 자동 보정
+   - 장점: 사소한 LLM 형식 실수로 전체 생성이 실패하는 경우가 줄어듭니다.
+   - 단점: provider가 다른 계약의 응답을 반환해도 정상 결과처럼 저장할 수 있습니다.
+
+2. 모든 잘못된 값을 거부
+   - 장점: 저장되는 AI 결과의 계약이 명확하고 provider 오류를 조기에 발견할 수 있습니다.
+   - 단점: 내용은 정상인데 `format`만 잘못된 경우에도 생성이 실패합니다.
+
+3. 확인된 별칭만 제한적으로 보정
+   - 예: `AIReportOutput`은 `structured_care_report_v1`로 보정하지만, `provider_specific_format` 같은 임의 값은 거부합니다.
+   - 형식 안정성과 복구 가능성을 함께 확보할 수 있습니다.
+
+### 추천안
+
+3번을 우선 추천합니다. 단, AI 담당자가 실제 provider 응답에서 어떤 잘못된 값이 발생했는지 확인한 후 허용할 별칭을 명시해야 합니다. 임의 문자열을 전부 정상값으로 바꾸는 방식은 피합니다.
+
+### 팀 결정 질문
+
+- `format`은 엄격한 version contract입니까, 표시용 metadata입니까?
+- 자동 보정이 필요했던 실제 OpenAI 응답 사례가 있습니까?
+- 허용할 별칭을 `AIReportOutput` 하나로 제한해도 됩니까?
+
+## 6. Frontend dependency 보안 업데이트
+
+최신 `package-lock.json`으로 `npm ci`와 `npm audit`을 실행한 결과, production dependency에서 다음 항목이 보고됐습니다.
+
+```text
+1 moderate, 2 high
+```
+
+주요 대상은 `next`가 포함하는 `postcss`, `sharp`입니다. `npm audit fix --force`는 breaking change가 발생할 수 있는 버전 변경을 제안하므로 자동 적용하지 않았습니다.
+
+### 권장 처리
+
+1. frontend 담당자가 사용할 Next.js 목표 버전을 정합니다.
+2. 별도 branch에서 dependency를 명시적으로 업데이트합니다.
+3. `npm ci`, `npm run build`, `npm run lint`를 실행합니다.
+4. 로그인과 역할별 화면, 이미지가 있는 화면, Vercel build를 회귀 검증합니다.
+5. 검증 후 `package.json`과 `package-lock.json`을 함께 반영합니다.
+
+### 팀 결정 질문
+
+- 현재 prototype에서 즉시 upgrade할지, 배포 안정화 직전에 처리할지 결정이 필요합니다.
+- Vercel production 배포 전에 반드시 해소할 취약점 범위를 정해야 합니다.
+
+## 7. React hook 및 lint warning 정리 범위
+
+Frontend build와 lint는 성공했지만 lint warning 22건이 남아 있습니다. 단순 미사용 import·변수는 기능 변화 없이 정리할 수 있지만, `useEffect` dependency warning은 실행 시점과 상태 갱신 횟수를 바꿀 수 있습니다.
+
+### 권장 처리
+
+- 미사용 import, 변수, 불필요한 `eslint-disable`은 담당 파일과 충돌하지 않을 때 정리합니다.
+- `react-hooks/exhaustive-deps` warning은 무조건 dependency를 추가하지 않습니다.
+- 해당 화면 담당자가 effect의 의도와 API 재호출 가능성을 확인한 후 수정합니다.
+
+현재 확인된 hook 관련 화면은 다음과 같습니다.
+
+- `guardian/health-test/go-no-go`
+- `guardian/patients/[patientId]`
+
+### 팀 결정 질문
+
+- 위 화면을 현재 수정 중인 frontend 담당자가 있는지 확인해야 합니다.
+- warning 정리를 별도 품질 PR로 분리할지 결정해야 합니다.
+
+## 8. 공유 Supabase migration 적용 절차
+
+로컬 통합 DB는 `120b2067b2fb (head)`까지 정상 적용됐습니다. 이 revision은 `caregiver_assignments.start_date`, `end_date`를 필수로 만들고 날짜 범위 check constraint를 추가합니다.
+
+기존 row 중 날짜가 비어 있거나 `end_date < start_date`인 데이터가 있으면 migration이 의도적으로 중단됩니다. 로컬 DB의 위반 row는 0건이었지만 공유 Supabase 상태는 별도로 확인해야 합니다.
+
+### 적용 전 확인
+
+```sql
+SELECT COUNT(*)
+FROM caregiver_assignments
+WHERE start_date IS NULL
+   OR end_date IS NULL
+   OR end_date < start_date;
+```
+
+조회 결과에 실제 개인정보나 환자 정보는 포함하지 않고 count만 공유합니다.
+
+### 권장 처리
+
+1. Supabase의 현재 Alembic revision을 확인합니다.
+2. 위반 row count를 확인합니다.
+3. 위반 row가 있으면 임의 날짜로 채우지 말고 데이터 정리 정책을 결정합니다.
+4. DB backup 또는 복구 지점을 확인합니다.
+5. 담당자 한 명이 `alembic upgrade head`를 실행합니다.
+6. Render backend 기동과 배정 생성·수정 flow를 확인합니다.
+
+### 팀 결정 질문
+
+- migration 실행 담당자와 실행 시간을 정해야 합니다.
+- 기존 날짜 누락 row를 수정·삭제·보존 중 어떤 방식으로 처리할지 결정해야 합니다.
+- Render 배포 과정에서 migration을 수동 실행할지 별도 release command로 관리할지 결정해야 합니다.
+
 ## 다음 결정 순서
 
-1. `CaregiverAssignment`를 canonical model로 사용할지 결정
-2. `USER` 계정의 유지 또는 `GUARDIAN` 이관 정책 결정
-3. 환자 등록 + 최초 설문 저장 통합 API 계약 작성
-4. 결정된 항목별 migration과 테스트 범위를 별도 PR로 분리
+1. AI report `format`의 허용·보정 정책 결정
+2. 공유 Supabase의 revision과 assignment 날짜 위반 row count 확인
+3. Frontend dependency update 시점과 담당자 결정
+4. `CaregiverAssignment`를 canonical model로 사용할지 결정
+5. `USER` 계정의 유지 또는 `GUARDIAN` 이관 정책 결정
+6. 환자 등록 + 최초 설문 저장 통합 API 계약 작성
+7. React hook warning 담당 화면 확인
+8. 결정된 항목별 migration과 테스트 범위를 별도 PR로 분리
 

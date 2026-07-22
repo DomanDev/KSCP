@@ -2,10 +2,9 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 from typing import Any
 
-from pydantic import ValidationError, field_validator
+from pydantic import ValidationError
 
 from app.schemas.ai_report import AI_REPORT_OUTPUT_FORMAT, AIReportOutput
 from app.services.ai_provider import AIProviderResponse
@@ -56,14 +55,14 @@ class OpenAIProvider:
         try:
             response = self._get_client().beta.chat.completions.parse(**payload)
             result = self._extract_structured_result(response)
-        except OpenAIProviderError as provider_exc:
-            logger.error(f"[OpenAIProviderError] 생성을 실패했습니다: {provider_exc}")
+        except OpenAIProviderError:
+            logger.error("AI provider returned invalid structured output.")
             raise
         except Exception as exc:
-            logger.exception(f"[OpenAI Unhandled Exception] 상세 원인 에러: {exc}")
-            raise OpenAIProviderError(
-                f"AI provider request failed with error: {self._safe_provider_error(exc)} (Original: {exc})"
-            ) from exc
+            safe_message = self._safe_provider_error(exc)
+            # Provider 원본 예외에는 응답 본문이나 secret이 포함될 수 있습니다.
+            logger.error("OpenAI request failed: %s", safe_message)
+            raise OpenAIProviderError(safe_message) from None
 
         token_usage = self._extract_token_usage(response)
         return AIProviderResponse(result=result, token_usage=token_usage)
@@ -128,24 +127,24 @@ class OpenAIProvider:
     def _extract_structured_result(response: Any) -> AIReportOutput:
         try:
             parsed = response.choices[0].message.parsed
-        except Exception as exc:
-            logger.error(f"[OpenAI Parse Error] choices/message.parsed 접근 실패: {exc}")
+        except Exception:
+            logger.error("AI provider returned invalid structured output.")
             raise OpenAIProviderError(
-                f"AI provider returned invalid structured output (Access Error: {exc})"
+                "AI provider returned invalid structured output."
             ) from None
 
         if parsed is None:
-            logger.error("[OpenAI Parse Error] parsed 결과가 None입니다.")
+            logger.error("AI provider returned invalid structured output.")
             raise OpenAIProviderError(
-                "AI provider returned invalid structured output (Parsed is None)."
+                "AI provider returned invalid structured output."
             )
 
         try:
             return AIReportOutput.model_validate(parsed)
-        except ValidationError as val_exc:
-            logger.error(f"[Pydantic Validation Error] 스키마 검증 실패: {val_exc}")
+        except ValidationError:
+            logger.error("AI provider returned invalid structured output.")
             raise OpenAIProviderError(
-                f"AI provider returned invalid structured output (Validation Error: {val_exc})"
+                "AI provider returned invalid structured output."
             ) from None
 
     @staticmethod
@@ -211,8 +210,4 @@ class OpenAIProvider:
         if isinstance(status_code, int) and status_code >= 400:
             return "AI provider request failed."
 
-        message = " ".join(str(exc or "").split())
-        redacted = re.sub(r"sk-[A-Za-z0-9_-]+", "[redacted-api-key]", message)
-        if "invalid structured output" in redacted.lower():
-            return f"AI provider returned invalid structured output. Details: {redacted}"
-        return f"AI provider request failed. Details: {redacted}"
+        return "AI provider request failed."

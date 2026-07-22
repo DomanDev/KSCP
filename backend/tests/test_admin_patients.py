@@ -93,6 +93,8 @@ def admin_patient_context():
             patient_id=patient.id,
             guardian_id=guardian.id,
             caregiver_id=caregiver.id,
+            start_date=date(2026, 7, 1),
+            end_date=date(2026, 7, 31),
             status="REQUESTED",
             requested_by=guardian.id,
         )

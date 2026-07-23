@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import {
+  useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
+  type MouseEvent as ReactMouseEvent,
 } from "react";
 
 import {
@@ -14,77 +17,58 @@ import {
   type ScheduleTask,
 } from "../_lib/caregiverApi";
 
-type ScheduleView =
-  | "month"
-  | "week"
-  | "day";
+type ScheduleView = "month" | "week" | "day";
 
 type ScheduleEvent = {
   id: string;
   date: string;
-
-  startTime: string | null;
+  startTime: string;
   endTime: string | null;
-  timeLabel: string;
-
-  assignmentId: string;
   patientId: string;
   patientName: string;
-
   title: string;
   detail: string | null;
+  reason: string | null;
   category: string | null;
   priority: string | null;
 };
 
-const viewLabels: Record<
-  ScheduleView,
-  string
-> = {
+type DateRange = {
+  start: Date;
+  end: Date;
+};
+
+type SelectEventHandler = (event: ScheduleEvent) => void;
+
+const VIEW_LABELS: Record<ScheduleView, string> = {
   month: "month",
   week: "week",
   day: "day",
 };
 
-const weekDays = [
-  "일",
-  "월",
-  "화",
-  "수",
-  "목",
-  "금",
-  "토",
+const WEEKDAY_SHORT_BY_JS_DAY = ["일", "월", "화", "수", "목", "금", "토"];
+const WEEKDAY_SHORT_MONDAY_FIRST = ["월", "화", "수", "목", "금", "토", "일"];
+
+const DEFAULT_START_HOUR = 6;
+const DEFAULT_END_HOUR = 21;
+const MONTH_CELL_EVENT_LIMIT = 5;
+
+const DAY_OFF_KEYWORDS = [
+  "휴무",
+  "휴일",
+  "근무없음",
+  "일정없음",
+  "dayoff",
+  "offday",
 ];
 
 export default function CaregiverSchedulePage() {
-  const [
-    rows,
-    setRows,
-  ] = useState<
-    AssignedPatientWithSchedule[]
-  >([]);
-
-  const [
-    view,
-    setView,
-  ] = useState<ScheduleView>("week");
-
-  const [
-    selectedDate,
-    setSelectedDate,
-  ] = useState(
-    () => new Date()
-  );
-
-  const [
-    isLoading,
-    setIsLoading,
-  ] = useState(true);
-
-  const [
-    errorMessage,
-    setErrorMessage,
-  ] = useState("");
+  const [rows, setRows] = useState<AssignedPatientWithSchedule[]>([]);
+  const [view, setView] = useState<ScheduleView>("week");
+  const [selectedDate, setSelectedDate] = useState(() => cloneDate(new Date()));
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [selectedEvent, setSelectedEvent] = useState<ScheduleEvent | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -94,8 +78,7 @@ export default function CaregiverSchedulePage() {
         setIsLoading(true);
         setErrorMessage("");
 
-        const result =
-          await loadAssignedPatientsWithSchedules();
+        const result = await loadAssignedPatientsWithSchedules();
 
         if (isMounted) {
           setRows(result);
@@ -105,9 +88,7 @@ export default function CaregiverSchedulePage() {
 
         if (isMounted) {
           setRows([]);
-          setErrorMessage(
-            "담당 환자와 케어 스케줄을 불러오지 못했습니다."
-          );
+          setErrorMessage("담당 환자와 케어 스케줄을 불러오지 못했습니다.");
         }
       } finally {
         if (isMounted) {
@@ -123,134 +104,82 @@ export default function CaregiverSchedulePage() {
     };
   }, []);
 
-  const currentTitle =
-    useMemo(() => {
-      if (view === "month") {
-        return `${selectedDate.getFullYear()}년 ${
-          selectedDate.getMonth() + 1
-        }월`;
-      }
+  const currentTitle = useMemo(
+    () => formatCalendarTitle(view, selectedDate),
+    [selectedDate, view]
+  );
 
-      if (view === "day") {
-        return `${selectedDate.getFullYear()}년 ${
-          selectedDate.getMonth() + 1
-        }월 ${selectedDate.getDate()}일`;
-      }
+  const visibleRange = useMemo(
+    () => getVisibleDateRange(view, selectedDate),
+    [selectedDate, view]
+  );
 
-      const week =
-        getWeekDates(selectedDate);
+  const visibleEvents = useMemo(
+    () => buildScheduleEvents(rows, visibleRange.start, visibleRange.end),
+    [rows, visibleRange]
+  );
 
-      const start = week[0];
-      const end = week[6];
+  const calendarHours = useMemo(
+    () => buildCalendarHours(visibleEvents),
+    [visibleEvents]
+  );
 
-      return [
-        `${start.getFullYear()}년`,
-        `${start.getMonth() + 1}월`,
-        `${start.getDate()}일`,
-        "-",
-        start.getFullYear() !==
-        end.getFullYear()
-          ? `${end.getFullYear()}년`
-          : "",
-        `${end.getMonth() + 1}월`,
-        `${end.getDate()}일`,
-      ]
-        .filter(Boolean)
-        .join(" ");
-    }, [
-      selectedDate,
-      view,
-    ]);
+  const missingScheduleCount = useMemo(
+    () => rows.filter((row) => row.schedule === null).length,
+    [rows]
+  );
 
-  const visibleRange =
-    useMemo(
-      () =>
-        getVisibleDateRange(
-          view,
-          selectedDate
-        ),
-      [
-        selectedDate,
-        view,
-      ]
-    );
+  const closeSelectedEvent = useCallback(() => {
+    setSelectedEvent(null);
+  }, []);
 
-  const visibleEvents =
-    useMemo(
-      () =>
-        buildScheduleEvents(
-          rows,
-          visibleRange.start,
-          visibleRange.end
-        ),
-      [
-        rows,
-        visibleRange,
-      ]
-    );
+  const handleSelectEvent = useCallback((event: ScheduleEvent) => {
+    setSelectedEvent(event);
+  }, []);
 
-  const calendarHours =
-    useMemo(
-      () =>
-        buildCalendarHours(
-          visibleEvents
-        ),
-      [visibleEvents]
-    );
+  const handleViewChange = useCallback((nextView: ScheduleView) => {
+    setView(nextView);
+    setSelectedEvent(null);
+  }, []);
 
-  const missingScheduleCount =
-    useMemo(
-      () =>
-        rows.filter(
-          (row) =>
-            row.schedule === null
-        ).length,
-      [rows]
-    );
+  const handleOpenDate = useCallback((date: Date) => {
+    setSelectedDate(cloneDate(date));
+    setView("day");
+    setSelectedEvent(null);
+  }, []);
 
-  function moveDate(
-    direction: -1 | 1
-  ) {
-    setSelectedDate(
-      (current) => {
-        const next =
-          cloneDate(current);
+  const moveDate = useCallback(
+    (direction: -1 | 1) => {
+      setSelectedDate((current) => {
+        const next = cloneDate(current);
 
         if (view === "month") {
-          next.setMonth(
-            next.getMonth() +
-              direction
-          );
-        } else if (
-          view === "week"
-        ) {
-          next.setDate(
-            next.getDate() +
-              direction * 7
-          );
+          next.setMonth(next.getMonth() + direction);
+        } else if (view === "week") {
+          next.setDate(next.getDate() + direction * 7);
         } else {
-          next.setDate(
-            next.getDate() +
-              direction
-          );
+          next.setDate(next.getDate() + direction);
         }
 
         return next;
-      }
-    );
-  }
+      });
+
+      setSelectedEvent(null);
+    },
+    [view]
+  );
+
+  const moveToToday = useCallback(() => {
+    setSelectedDate(cloneDate(new Date()));
+    setSelectedEvent(null);
+  }, []);
 
   return (
     <>
       <header className="mb-5">
-        <h1 className="text-2xl font-bold text-slate-900">
-          내 스케줄
-        </h1>
-
+        <h1 className="text-2xl font-bold text-slate-900">내 스케줄</h1>
         <p className="mt-2 text-sm text-slate-500">
-          담당 환자의 최종 승인
-          케어 계획을 월·주·일
-          단위로 확인합니다.
+          담당 환자의 최종 승인 케어 계획을 월·주·일 단위로 확인합니다.
         </p>
       </header>
 
@@ -260,28 +189,19 @@ export default function CaregiverSchedulePage() {
         </section>
       )}
 
-      {!isLoading &&
-        !errorMessage &&
-        missingScheduleCount > 0 && (
-          <section className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm font-semibold text-amber-700">
-            담당 환자{" "}
-            {missingScheduleCount}명의
-            승인 스케줄이 없거나
-            스케줄을 불러오지
-            못했습니다. 조회된
-            스케줄은 계속
-            표시됩니다.
-          </section>
-        )}
+      {!isLoading && !errorMessage && missingScheduleCount > 0 && (
+        <section className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm font-semibold text-amber-700">
+          담당 환자 {missingScheduleCount}명의 승인 스케줄이 없거나 스케줄을
+          불러오지 못했습니다. 조회된 스케줄은 계속 표시됩니다.
+        </section>
+      )}
 
       <section className="rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm">
         <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() =>
-                moveDate(-1)
-              }
+              onClick={() => moveDate(-1)}
               className="flex h-11 w-11 items-center justify-center rounded-lg bg-slate-800 text-xl font-bold text-white transition hover:bg-slate-700"
               aria-label="이전 기간"
             >
@@ -290,9 +210,7 @@ export default function CaregiverSchedulePage() {
 
             <button
               type="button"
-              onClick={() =>
-                moveDate(1)
-              }
+              onClick={() => moveDate(1)}
               className="flex h-11 w-11 items-center justify-center rounded-lg bg-slate-800 text-xl font-bold text-white transition hover:bg-slate-700"
               aria-label="다음 기간"
             >
@@ -301,11 +219,7 @@ export default function CaregiverSchedulePage() {
 
             <button
               type="button"
-              onClick={() =>
-                setSelectedDate(
-                  new Date()
-                )
-              }
+              onClick={moveToToday}
               className="rounded-lg bg-slate-800 px-4 py-3 text-sm font-bold text-white transition hover:bg-slate-700"
             >
               today
@@ -317,28 +231,18 @@ export default function CaregiverSchedulePage() {
           </h2>
 
           <div className="flex overflow-hidden rounded-lg border border-slate-800 bg-slate-800">
-            {(
-              Object.keys(
-                viewLabels
-              ) as ScheduleView[]
-            ).map((item) => (
+            {(Object.keys(VIEW_LABELS) as ScheduleView[]).map((item) => (
               <button
                 key={item}
                 type="button"
-                onClick={() =>
-                  setView(item)
-                }
+                onClick={() => handleViewChange(item)}
                 className={`px-4 py-3 text-sm font-bold transition ${
                   view === item
                     ? "bg-slate-900 text-white"
                     : "bg-slate-800 text-slate-200 hover:bg-slate-700"
                 }`}
               >
-                {
-                  viewLabels[
-                    item
-                  ]
-                }
+                {VIEW_LABELS[item]}
               </button>
             ))}
           </div>
@@ -348,70 +252,49 @@ export default function CaregiverSchedulePage() {
           <CalendarStateMessage text="담당 환자와 승인 스케줄을 불러오는 중입니다." />
         ) : errorMessage ? (
           <CalendarStateMessage text="스케줄 정보를 불러올 수 없습니다." />
-        ) : rows.length ===
-          0 ? (
+        ) : rows.length === 0 ? (
           <CalendarStateMessage text="현재 배정된 환자가 없습니다." />
         ) : (
           <>
-            {visibleEvents.length ===
-              0 && (
+            {visibleEvents.length === 0 && (
               <div className="mb-4 rounded-2xl border border-dashed border-[#ead7c8] bg-[#fffaf6] px-4 py-4 text-center text-sm text-slate-400">
-                선택한 기간에
-                표시할 승인 케어
-                일정이 없습니다.
+                선택한 기간에 표시할 승인 케어 일정이 없습니다.
               </div>
             )}
 
-            {view ===
-              "week" && (
+            {view === "week" && (
               <WeekCalendar
-                date={
-                  selectedDate
-                }
-                events={
-                  visibleEvents
-                }
-                hours={
-                  calendarHours
-                }
+                date={selectedDate}
+                events={visibleEvents}
+                hours={calendarHours}
+                onSelectEvent={handleSelectEvent}
               />
             )}
 
-            {view ===
-              "day" && (
+            {view === "day" && (
               <DayCalendar
-                date={
-                  selectedDate
-                }
-                events={
-                  visibleEvents
-                }
-                hours={
-                  calendarHours
-                }
+                date={selectedDate}
+                events={visibleEvents}
+                hours={calendarHours}
+                onSelectEvent={handleSelectEvent}
               />
             )}
 
-            {view ===
-              "month" && (
+            {view === "month" && (
               <MonthCalendar
-                date={
-                  selectedDate
-                }
-                events={
-                  visibleEvents
-                }
-                onSelectDate={
-                  setSelectedDate
-                }
-                onSelectView={
-                  setView
-                }
+                date={selectedDate}
+                events={visibleEvents}
+                onOpenDate={handleOpenDate}
+                onSelectEvent={handleSelectEvent}
               />
             )}
           </>
         )}
       </section>
+
+      {selectedEvent && (
+        <ScheduleDetailModal event={selectedEvent} onClose={closeSelectedEvent} />
+      )}
     </>
   );
 }
@@ -420,13 +303,14 @@ function WeekCalendar({
   date,
   events,
   hours,
+  onSelectEvent,
 }: {
   date: Date;
   events: ScheduleEvent[];
   hours: number[];
+  onSelectEvent: SelectEventHandler;
 }) {
-  const week =
-    getWeekDates(date);
+  const week = getWeekDates(date);
 
   return (
     <div className="overflow-x-auto">
@@ -436,63 +320,12 @@ function WeekCalendar({
 
           {week.map((day) => (
             <div
-              key={
-                day.toISOString()
-              }
+              key={toDateKey(day)}
               className="border-r border-slate-200 py-2 text-center font-bold text-slate-800 last:border-r-0"
             >
-              {formatMonthDay(
-                day
-              )}
-              . (
-              {
-                weekDays[
-                  day.getDay()
-                ]
-              }
-              )
+              {formatMonthDay(day)}. ({getWeekdayShort(day)})
             </div>
           ))}
-        </div>
-
-        <div className="grid grid-cols-[80px_repeat(7,1fr)] border-b border-slate-200">
-          <div className="border-r border-slate-200 py-4 text-center text-sm text-slate-500">
-            시간 미정
-          </div>
-
-          {week.map((day) => {
-            const undatedEvents =
-              eventsForDate(
-                events,
-                day
-              ).filter(
-                (event) =>
-                  !event.startTime
-              );
-
-            return (
-              <div
-                key={
-                  day.toISOString()
-                }
-                className="min-h-12 space-y-1 border-r border-slate-200 p-1 last:border-r-0"
-              >
-                {undatedEvents.map(
-                  (event) => (
-                    <ScheduleBlock
-                      key={
-                        event.id
-                      }
-                      event={
-                        event
-                      }
-                      compact
-                    />
-                  )
-                )}
-              </div>
-            );
-          })}
         </div>
 
         {hours.map((hour) => (
@@ -505,31 +338,21 @@ function WeekCalendar({
             </div>
 
             {week.map((day) => {
-              const hourEvents =
-                eventsForDateHour(
-                  events,
-                  day,
-                  hour
-                );
+              const hourEvents = eventsForDateHour(events, day, hour);
 
               return (
                 <div
-                  key={`${day.toISOString()}-${hour}`}
+                  key={`${toDateKey(day)}-${hour}`}
                   className="min-h-16 space-y-1 border-r border-slate-200 bg-[linear-gradient(to_bottom,transparent_49%,#edf0f2_50%,transparent_51%)] p-1 last:border-r-0"
                 >
-                  {hourEvents.map(
-                    (event) => (
-                      <ScheduleBlock
-                        key={
-                          event.id
-                        }
-                        event={
-                          event
-                        }
-                        compact
-                      />
-                    )
-                  )}
+                  {hourEvents.map((event) => (
+                    <ScheduleBlock
+                      key={event.id}
+                      event={event}
+                      compact
+                      onSelect={onSelectEvent}
+                    />
+                  ))}
                 </div>
               );
             })}
@@ -544,71 +367,22 @@ function DayCalendar({
   date,
   events,
   hours,
+  onSelectEvent,
 }: {
   date: Date;
   events: ScheduleEvent[];
   hours: number[];
+  onSelectEvent: SelectEventHandler;
 }) {
-  const dateEvents =
-    eventsForDate(
-      events,
-      date
-    );
-
-  const undatedEvents =
-    dateEvents.filter(
-      (event) =>
-        !event.startTime
-    );
-
   return (
     <div className="overflow-x-auto">
       <div className="min-w-[900px] border border-slate-200">
         <div className="border-b border-slate-200 py-2 text-center font-bold text-slate-800">
-          {
-            weekDays[
-              date.getDay()
-            ]
-          }
-          요일
-        </div>
-
-        <div className="grid grid-cols-[100px_1fr] border-b border-slate-200">
-          <div className="border-r border-slate-200 py-4 text-center text-sm text-slate-500">
-            시간 미정
-          </div>
-
-          <div className="space-y-2 p-2">
-            {undatedEvents.length ===
-            0 ? (
-              <p className="py-3 text-center text-xs text-slate-300">
-                시간 미정 일정
-                없음
-              </p>
-            ) : (
-              undatedEvents.map(
-                (event) => (
-                  <ScheduleBlock
-                    key={
-                      event.id
-                    }
-                    event={
-                      event
-                    }
-                  />
-                )
-              )
-            )}
-          </div>
+          {getWeekdayShort(date)}요일
         </div>
 
         {hours.map((hour) => {
-          const hourEvents =
-            eventsForDateHour(
-              events,
-              date,
-              hour
-            );
+          const hourEvents = eventsForDateHour(events, date, hour);
 
           return (
             <div
@@ -616,24 +390,17 @@ function DayCalendar({
               className="grid min-h-16 grid-cols-[100px_1fr] border-b border-slate-200 last:border-b-0"
             >
               <div className="border-r border-slate-200 px-2 py-2 text-right text-sm text-slate-500">
-                {formatHour(
-                  hour
-                )}
+                {formatHour(hour)}
               </div>
 
               <div className="min-h-16 space-y-2 bg-[linear-gradient(to_bottom,transparent_49%,#edf0f2_50%,transparent_51%)] p-2">
-                {hourEvents.map(
-                  (event) => (
-                    <ScheduleBlock
-                      key={
-                        event.id
-                      }
-                      event={
-                        event
-                      }
-                    />
-                  )
-                )}
+                {hourEvents.map((event) => (
+                  <ScheduleBlock
+                    key={event.id}
+                    event={event}
+                    onSelect={onSelectEvent}
+                  />
+                ))}
               </div>
             </div>
           );
@@ -646,26 +413,21 @@ function DayCalendar({
 function MonthCalendar({
   date,
   events,
-  onSelectDate,
-  onSelectView,
+  onOpenDate,
+  onSelectEvent,
 }: {
   date: Date;
   events: ScheduleEvent[];
-  onSelectDate: (
-    date: Date
-  ) => void;
-  onSelectView: (
-    view: ScheduleView
-  ) => void;
+  onOpenDate: (date: Date) => void;
+  onSelectEvent: SelectEventHandler;
 }) {
-  const monthDays =
-    getMonthGrid(date);
+  const monthDays = getMonthGrid(date);
 
   return (
     <div className="overflow-x-auto">
       <div className="min-w-[1050px] border border-slate-200">
         <div className="grid grid-cols-7 border-b border-slate-200">
-          {weekDays.map((day) => (
+          {WEEKDAY_SHORT_MONDAY_FIRST.map((day) => (
             <div
               key={day}
               className="border-r border-slate-200 py-2 text-center font-bold text-slate-800 last:border-r-0"
@@ -676,167 +438,210 @@ function MonthCalendar({
         </div>
 
         <div className="grid grid-cols-7">
-          {monthDays.map(
-            (day) => {
-              const isCurrentMonth =
-                day.getMonth() ===
-                date.getMonth();
+          {monthDays.map((day) => {
+            const isCurrentMonth = day.getMonth() === date.getMonth();
+            const dayEvents = eventsForDate(events, day);
 
-              const dayEvents =
-                eventsForDate(
-                  events,
-                  day
-                );
-
-              return (
+            return (
+              <div
+                key={toDateKey(day)}
+                className="min-h-36 border-b border-r border-slate-200 p-2 text-left last:border-r-0"
+              >
                 <button
-                  key={
-                    day.toISOString()
-                  }
                   type="button"
-                  onClick={() => {
-                    onSelectDate(
-                      cloneDate(
-                        day
-                      )
-                    );
-                    onSelectView(
-                      "day"
-                    );
-                  }}
-                  className="min-h-36 border-b border-r border-slate-200 p-2 text-left transition hover:bg-[#fffaf6] last:border-r-0"
+                  onClick={() => onOpenDate(day)}
+                  className={`block w-full text-right font-semibold transition hover:text-[#b85c3d] ${
+                    isCurrentMonth ? "text-slate-700" : "text-slate-300"
+                  }`}
+                  aria-label={`${formatEventDate(toDateKey(day))} 일간 일정 열기`}
                 >
-                  <p
-                    className={`text-right font-semibold ${
-                      isCurrentMonth
-                        ? "text-slate-700"
-                        : "text-slate-300"
-                    }`}
-                  >
-                    {day.getDate()}
-                    일
-                  </p>
-
-                  <div className="mt-2 space-y-1">
-                    {dayEvents
-                      .slice(0, 5)
-                      .map(
-                        (
-                          event
-                        ) => (
-                          <p
-                            key={
-                              event.id
-                            }
-                            className="truncate text-xs font-semibold text-slate-700"
-                          >
-                            <span className="mr-1 inline-block h-2 w-2 rounded-full bg-blue-500" />
-
-                            {formatCompactEventTime(
-                              event
-                            )}{" "}
-                            {event.patientName}
-                          </p>
-                        )
-                      )}
-
-                    {dayEvents.length >
-                      5 && (
-                      <p className="text-xs text-slate-400">
-                        +
-                        {dayEvents.length -
-                          5}
-                        건
-                      </p>
-                    )}
-                  </div>
+                  {day.getDate()}일
                 </button>
-              );
-            }
-          )}
+
+                <div className="mt-2 space-y-1">
+                  {dayEvents.slice(0, MONTH_CELL_EVENT_LIMIT).map((event) => (
+                    <button
+                      key={event.id}
+                      type="button"
+                      onClick={() => onSelectEvent(event)}
+                      className="block w-full truncate rounded px-1 py-1 text-left text-xs font-semibold text-slate-700 transition hover:bg-blue-50 hover:text-blue-600"
+                      title={`${event.patientName} ${event.title}`}
+                    >
+                      <span className="mr-1 inline-block h-2 w-2 rounded-full bg-blue-500" />
+                      {formatCompactEventTime(event)} {event.patientName}
+                    </button>
+                  ))}
+
+                  {dayEvents.length > MONTH_CELL_EVENT_LIMIT && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenDate(day)}
+                      className="text-xs text-slate-400 transition hover:text-[#b85c3d]"
+                    >
+                      +{dayEvents.length - MONTH_CELL_EVENT_LIMIT}건
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>
   );
 }
 
-function formatCompactEventTime(
-  event: ScheduleEvent
-) {
-  if (event.startTime) {
-    return toKoreanTime(
-      event.startTime
-    );
-  }
-
-  return (
-    event.timeLabel ||
-    "시간 미정"
-  );
-}
-
 function ScheduleBlock({
   event,
   compact = false,
+  onSelect,
 }: {
   event: ScheduleEvent;
   compact?: boolean;
+  onSelect: SelectEventHandler;
 }) {
   return (
-    <Link
-      href={`/caregiver/patients/${event.patientId}?tab=today-care`}
-      className={`block rounded-md bg-blue-500 px-2 py-1 text-left text-xs font-bold text-white shadow-sm transition hover:bg-blue-600 ${
-        compact
-          ? "min-h-12"
-          : "min-h-14"
+    <button
+      type="button"
+      onClick={() => onSelect(event)}
+      title={`${event.patientName} 일정 상세 보기`}
+      aria-label={`${formatEventTime(event)}, ${event.patientName}, ${event.title}`}
+      className={`block w-full overflow-hidden rounded-md bg-blue-500 px-2 py-2 text-left text-xs font-bold text-white shadow-sm transition hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-300 ${
+        compact ? "h-14" : "h-16"
       }`}
     >
-      <p className="truncate">
-        {formatEventTime(event)}
-      </p>
-
-      <p className="mt-1 truncate">
-        {event.patientName}
-      </p>
-
-      <p className="mt-1 truncate font-medium text-blue-50">
-        {event.title}
-      </p>
-    </Link>
+      <p className="truncate">{formatEventTime(event)}</p>
+      <p className="mt-1 truncate text-blue-50">{event.patientName}</p>
+    </button>
   );
 }
 
-function formatEventTime(
-  event: ScheduleEvent
-) {
-  if (
-    event.startTime &&
-    event.endTime
-  ) {
-    return `${toKoreanTime(
-      event.startTime
-    )} - ${toKoreanTime(
-      event.endTime
-    )}`;
-  }
+function ScheduleDetailModal({
+  event,
+  onClose,
+}: {
+  event: ScheduleEvent;
+  onClose: () => void;
+}) {
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
 
-  if (event.startTime) {
-    return toKoreanTime(
-      event.startTime
-    );
-  }
+  useEffect(() => {
+    const previouslyFocusedElement = document.activeElement as HTMLElement | null;
+    const originalBodyOverflow = document.body.style.overflow;
+
+    document.body.style.overflow = "hidden";
+    closeButtonRef.current?.focus();
+
+    function handleKeyDown(keyboardEvent: KeyboardEvent) {
+      if (keyboardEvent.key === "Escape") {
+        onClose();
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = originalBodyOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+      previouslyFocusedElement?.focus();
+    };
+  }, [onClose]);
 
   return (
-    event.timeLabel ||
-    "시간 미정"
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      onMouseDown={onClose}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="schedule-detail-title"
+        onMouseDown={(mouseEvent: ReactMouseEvent<HTMLElement>) =>
+          mouseEvent.stopPropagation()
+        }
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl"
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-[#ead7c8] pb-4">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-[#b85c3d]">케어 일정</p>
+            <h2
+              id="schedule-detail-title"
+              className="mt-2 break-words text-2xl font-bold text-slate-900"
+            >
+              {event.title}
+            </h2>
+          </div>
+
+          <button
+            ref={closeButtonRef}
+            type="button"
+            onClick={onClose}
+            aria-label="일정 상세 닫기"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-lg font-bold text-slate-500 transition hover:bg-slate-200"
+          >
+            ×
+          </button>
+        </div>
+
+        <dl className="mt-5 space-y-3 rounded-2xl border border-[#ead7c8] bg-[#fffaf6] p-5 text-sm">
+          <ModalInfoRow label="환자" value={event.patientName} />
+          <ModalInfoRow label="날짜" value={formatEventDate(event.date)} />
+          <ModalInfoRow label="시간" value={formatEventTime(event)} />
+          <ModalInfoRow label="분류" value={event.category || "-"} />
+          <ModalInfoRow label="중요도" value={event.priority || "-"} />
+        </dl>
+
+        {event.detail && (
+          <section className="mt-5 rounded-2xl border border-[#ead7c8] p-5">
+            <h3 className="text-sm font-bold text-slate-900">일정 내용</h3>
+            <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">
+              {event.detail}
+            </p>
+          </section>
+        )}
+
+        {event.reason && (
+          <section className="mt-4 rounded-2xl border border-blue-100 bg-blue-50 p-5">
+            <h3 className="text-sm font-bold text-blue-900">수행 참고사항</h3>
+            <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-blue-700">
+              {event.reason}
+            </p>
+          </section>
+        )}
+
+        <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-[#ead7c8] bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
+          >
+            닫기
+          </button>
+
+          <Link
+            href={`/caregiver/patients/${event.patientId}?tab=today-care`}
+            className="rounded-xl bg-[#b85c3d] px-5 py-3 text-center text-sm font-semibold text-white transition hover:bg-[#a64f34]"
+          >
+            환자 케어 계획 보기
+          </Link>
+        </div>
+      </section>
+    </div>
   );
 }
 
-function CalendarStateMessage({
-  text,
-}: {
-  text: string;
-}) {
+function ModalInfoRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <dt className="shrink-0 text-slate-400">{label}</dt>
+      <dd className="break-words text-right font-semibold text-slate-800">
+        {value}
+      </dd>
+    </div>
+  );
+}
+
+function CalendarStateMessage({ text }: { text: string }) {
   return (
     <div className="rounded-2xl border border-dashed border-[#ead7c8] bg-white px-5 py-20 text-center text-sm font-semibold text-slate-400">
       {text}
@@ -849,69 +654,29 @@ function buildScheduleEvents(
   startDate: Date,
   endDate: Date
 ): ScheduleEvent[] {
-  const events: ScheduleEvent[] =
-    [];
-
-  const cursor =
-    cloneDate(startDate);
-
-  const lastDate =
-    cloneDate(endDate);
+  const events: ScheduleEvent[] = [];
+  const cursor = cloneDate(startDate);
+  const lastDate = cloneDate(endDate);
 
   while (cursor <= lastDate) {
-    const dateKey =
-      toDateKey(cursor);
+    const dateKey = toDateKey(cursor);
 
     rows.forEach((row) => {
-      const tasks =
-        getScheduleTasksForDate(
-          row.schedule,
-          cursor
-        );
+      const tasks = getScheduleTasksForDate(row.schedule, cursor);
 
-      tasks.forEach(
-        (
-          task,
-          index
-        ) => {
-          events.push(
-            mapTaskToEvent(
-              row,
-              task,
-              dateKey,
-              index
-            )
-          );
+      tasks.forEach((task, index) => {
+        const event = mapTaskToEvent(row, task, dateKey, index);
+
+        if (event) {
+          events.push(event);
         }
-      );
+      });
     });
 
-    cursor.setDate(
-      cursor.getDate() + 1
-    );
+    cursor.setDate(cursor.getDate() + 1);
   }
 
-  return events.sort(
-    (first, second) => {
-      const firstKey = `${
-        first.date
-      }-${
-        first.startTime ??
-        "99:99"
-      }`;
-
-      const secondKey = `${
-        second.date
-      }-${
-        second.startTime ??
-        "99:99"
-      }`;
-
-      return firstKey.localeCompare(
-        secondKey
-      );
-    }
-  );
+  return events.sort(compareScheduleEvents);
 }
 
 function mapTaskToEvent(
@@ -919,253 +684,95 @@ function mapTaskToEvent(
   task: ScheduleTask,
   date: string,
   index: number
-): ScheduleEvent {
-  const parsedTime =
-    parseTaskTime(
-      task.time
-    );
+): ScheduleEvent | null {
+  if (isDayOffTask(task)) {
+    return null;
+  }
+
+  const parsedTime = parseTaskTime(task.time);
+
+  // 시간 행을 만들 수 없는 일정은 캘린더에서 제외합니다.
+  if (!parsedTime.startTime) {
+    return null;
+  }
 
   return {
     id: [
-      row.patient
-        .assignment_id,
+      row.patient.assignment_id,
       date,
-      parsedTime.startTime ??
-        "unknown-time",
+      parsedTime.startTime,
       index,
     ].join("-"),
-
     date,
-
-    startTime:
-      parsedTime.startTime,
-
-    endTime:
-      parsedTime.endTime,
-
-    timeLabel:
-      parsedTime.label,
-
-    assignmentId:
-      row.patient.assignment_id,
-
-    patientId:
-      row.patient.patient_id,
-
-    patientName:
-      row.patient
-        .patient_name,
-
-    title:
-      task.title?.trim() ||
-      "케어 항목",
-
-    detail:
-      task.detail?.trim() ||
-      null,
-
-    category:
-      task.category?.trim() ||
-      null,
-
-    priority:
-      task.priority?.trim() ||
-      null,
+    startTime: parsedTime.startTime,
+    endTime: parsedTime.endTime,
+    patientId: row.patient.patient_id,
+    patientName: row.patient.patient_name,
+    title: task.title?.trim() || "케어 항목",
+    detail: task.detail?.trim() || null,
+    reason: task.reason?.trim() || null,
+    category: task.category?.trim() || null,
+    priority: task.priority?.trim() || null,
   };
 }
 
-function getVisibleDateRange(
-  view: ScheduleView,
-  date: Date
-) {
-  if (view === "day") {
-    const target =
-      cloneDate(date);
-
-    return {
-      start: target,
-      end: cloneDate(
-        target
-      ),
-    };
-  }
-
-  if (view === "week") {
-    const week =
-      getWeekDates(date);
-
-    return {
-      start: week[0],
-      end: week[6],
-    };
-  }
-
-  const monthGrid =
-    getMonthGrid(date);
-
-  return {
-    start: monthGrid[0],
-    end:
-      monthGrid[
-        monthGrid.length - 1
-      ],
-  };
-}
-
-function eventsForDate(
-  events: ScheduleEvent[],
-  date: Date
-) {
-  const dateKey =
-    toDateKey(date);
-
-  return events.filter(
-    (event) =>
-      event.date === dateKey
+function compareScheduleEvents(first: ScheduleEvent, second: ScheduleEvent) {
+  return (
+    first.date.localeCompare(second.date) ||
+    first.startTime.localeCompare(second.startTime) ||
+    first.patientName.localeCompare(second.patientName, "ko") ||
+    first.title.localeCompare(second.title, "ko")
   );
 }
 
-function eventsForDateHour(
-  events: ScheduleEvent[],
-  date: Date,
-  hour: number
-) {
-  return eventsForDate(
-    events,
-    date
-  ).filter((event) => {
-    if (!event.startTime) {
-      return false;
-    }
+function isDayOffTask(task: ScheduleTask) {
+  const normalizedText = normalizeSearchText([
+    task.time,
+    task.title,
+    task.category,
+    task.detail,
+    task.reason,
+  ]);
 
-    return (
-      Number(
-        event.startTime.split(
-          ":"
-        )[0]
-      ) === hour
-    );
-  });
+  return DAY_OFF_KEYWORDS.some((keyword) => normalizedText.includes(keyword));
 }
 
-function buildCalendarHours(
-  events: ScheduleEvent[]
-) {
-  const eventHours =
-    events.flatMap(
-      (event) => {
-        if (
-          !event.startTime
-        ) {
-          return [];
-        }
-
-        const hour =
-          Number(
-            event.startTime.split(
-              ":"
-            )[0]
-          );
-
-        return Number.isInteger(
-          hour
-        )
-          ? [hour]
-          : [];
-      }
-    );
-
-  const minimumHour =
-    eventHours.length > 0
-      ? Math.min(
-          6,
-          ...eventHours
-        )
-      : 6;
-
-  const maximumHour =
-    eventHours.length > 0
-      ? Math.max(
-          21,
-          ...eventHours
-        )
-      : 21;
-
-  return Array.from(
-    {
-      length:
-        maximumHour -
-        minimumHour +
-        1,
-    },
-    (_, index) =>
-      minimumHour + index
-  );
+function normalizeSearchText(values: Array<string | undefined>) {
+  return values
+    .filter((value): value is string => Boolean(value?.trim()))
+    .join(" ")
+    .toLowerCase()
+    .replace(/\s+/g, "");
 }
 
 type ParsedTaskTime = {
   startTime: string | null;
   endTime: string | null;
-  label: string;
 };
 
-function parseTaskTime(
-  value: string | undefined
-): ParsedTaskTime {
-  const rawValue =
-    value?.trim() ?? "";
+function parseTaskTime(value: string | undefined): ParsedTaskTime {
+  const rawValue = value?.trim() ?? "";
 
   if (!rawValue) {
     return {
       startTime: null,
       endTime: null,
-      label: "시간 미정",
     };
   }
 
-  const timeMatches = [
-    ...rawValue.matchAll(
-      /(\d{1,2}):(\d{2})/g
-    ),
-  ];
-
-  const normalizedTimes =
-    timeMatches
-      .map((match) =>
-        normalizeClockTime(
-          match[1],
-          match[2]
-        )
-      )
-      .filter(
-        (
-          time
-        ): time is string =>
-          time !== null
-      );
+  const normalizedTimes = [...rawValue.matchAll(/(\d{1,2}):(\d{2})/g)]
+    .map((match) => normalizeClockTime(match[1], match[2]))
+    .filter((time): time is string => time !== null);
 
   return {
-    startTime:
-      normalizedTimes[0] ??
-      null,
-
-    endTime:
-      normalizedTimes[1] ??
-      null,
-
-    label: rawValue,
+    startTime: normalizedTimes[0] ?? null,
+    endTime: normalizedTimes[1] ?? null,
   };
 }
 
-function normalizeClockTime(
-  hourValue: string,
-  minuteValue: string
-) {
-  const hour =
-    Number(hourValue);
-
-  const minute =
-    Number(minuteValue);
+function normalizeClockTime(hourValue: string, minuteValue: string) {
+  const hour = Number(hourValue);
+  const minute = Number(minuteValue);
 
   if (
     !Number.isInteger(hour) ||
@@ -1178,155 +785,203 @@ function normalizeClockTime(
     return null;
   }
 
-  return `${String(
-    hour
-  ).padStart(
-    2,
-    "0"
-  )}:${String(
-    minute
-  ).padStart(2, "0")}`;
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
-function getWeekDates(
-  date: Date
-) {
-  const start =
-    cloneDate(date);
+function getVisibleDateRange(view: ScheduleView, date: Date): DateRange {
+  if (view === "day") {
+    const target = cloneDate(date);
 
-  const currentDay =
-    start.getDay();
+    return {
+      start: target,
+      end: cloneDate(target),
+    };
+  }
 
-  const differenceToMonday =
-    currentDay === 0
-      ? -6
-      : 1 - currentDay;
+  if (view === "week") {
+    const week = getWeekDates(date);
 
-  start.setDate(
-    start.getDate() +
-      differenceToMonday
-  );
+    return {
+      start: week[0],
+      end: week[6],
+    };
+  }
 
-  return Array.from(
-    { length: 7 },
-    (_, index) => {
-      const next =
-        cloneDate(start);
+  const monthGrid = getMonthGrid(date);
 
-      next.setDate(
-        start.getDate() +
-          index
-      );
-
-      return next;
-    }
-  );
+  return {
+    start: monthGrid[0],
+    end: monthGrid[monthGrid.length - 1],
+  };
 }
 
-function getMonthGrid(
-  date: Date
-) {
-  const firstDay =
-    new Date(
-      date.getFullYear(),
-      date.getMonth(),
-      1,
-      12
-    );
+function getWeekDates(date: Date) {
+  const start = cloneDate(date);
+  const currentDay = start.getDay();
+  const differenceToMonday = currentDay === 0 ? -6 : 1 - currentDay;
 
-  const start =
-    cloneDate(firstDay);
+  start.setDate(start.getDate() + differenceToMonday);
 
-  start.setDate(
-    firstDay.getDate() -
-      firstDay.getDay()
-  );
-
-  return Array.from(
-    { length: 42 },
-    (_, index) => {
-      const next =
-        cloneDate(start);
-
-      next.setDate(
-        start.getDate() +
-          index
-      );
-
-      return next;
-    }
-  );
+  return Array.from({ length: 7 }, (_, index) => {
+    const next = cloneDate(start);
+    next.setDate(start.getDate() + index);
+    return next;
+  });
 }
 
-function cloneDate(
-  date: Date
-) {
-  return new Date(
-    date.getFullYear(),
-    date.getMonth(),
-    date.getDate(),
-    12
-  );
+function getMonthGrid(date: Date) {
+  const firstDay = new Date(date.getFullYear(), date.getMonth(), 1, 12);
+  const start = cloneDate(firstDay);
+  const differenceToMonday = -((firstDay.getDay() + 6) % 7);
+
+  start.setDate(firstDay.getDate() + differenceToMonday);
+
+  return Array.from({ length: 42 }, (_, index) => {
+    const next = cloneDate(start);
+    next.setDate(start.getDate() + index);
+    return next;
+  });
 }
 
-function formatMonthDay(
-  date: Date
-) {
-  return `${
-    date.getMonth() + 1
-  }. ${date.getDate()}`;
+function eventsForDate(events: ScheduleEvent[], date: Date) {
+  const dateKey = toDateKey(date);
+  return events.filter((event) => event.date === dateKey);
 }
 
-function formatHour(
+function eventsForDateHour(
+  events: ScheduleEvent[],
+  date: Date,
   hour: number
 ) {
-  const label =
-    hour < 12
-      ? "오전"
-      : "오후";
+  return eventsForDate(events, date).filter(
+    (event) => getHourFromClockTime(event.startTime) === hour
+  );
+}
 
-  const displayHour =
-    hour % 12 || 12;
+function buildCalendarHours(events: ScheduleEvent[]) {
+  const eventHours = events.map((event) => getHourFromClockTime(event.startTime));
+
+  const minimumHour =
+    eventHours.length > 0
+      ? Math.min(DEFAULT_START_HOUR, ...eventHours)
+      : DEFAULT_START_HOUR;
+
+  const maximumHour =
+    eventHours.length > 0
+      ? Math.max(DEFAULT_END_HOUR, ...eventHours)
+      : DEFAULT_END_HOUR;
+
+  return Array.from(
+    { length: maximumHour - minimumHour + 1 },
+    (_, index) => minimumHour + index
+  );
+}
+
+function getHourFromClockTime(value: string) {
+  return Number(value.split(":")[0]);
+}
+
+function formatCalendarTitle(view: ScheduleView, selectedDate: Date) {
+  if (view === "month") {
+    return `${selectedDate.getFullYear()}년 ${selectedDate.getMonth() + 1}월`;
+  }
+
+  if (view === "day") {
+    return `${selectedDate.getFullYear()}년 ${selectedDate.getMonth() + 1}월 ${selectedDate.getDate()}일`;
+  }
+
+  const week = getWeekDates(selectedDate);
+  const start = week[0];
+  const end = week[6];
+
+  if (start.getFullYear() === end.getFullYear()) {
+    return `${start.getFullYear()}년 ${start.getMonth() + 1}월 ${start.getDate()}일 - ${end.getMonth() + 1}월 ${end.getDate()}일`;
+  }
+
+  return `${start.getFullYear()}년 ${start.getMonth() + 1}월 ${start.getDate()}일 - ${end.getFullYear()}년 ${end.getMonth() + 1}월 ${end.getDate()}일`;
+}
+
+function formatEventTime(event: ScheduleEvent) {
+  const startLabel = toKoreanTime(event.startTime);
+
+  return event.endTime
+    ? `${startLabel} - ${toKoreanTime(event.endTime)}`
+    : startLabel;
+}
+
+function formatCompactEventTime(event: ScheduleEvent) {
+  return toKoreanTime(event.startTime);
+}
+
+function formatEventDate(value: string) {
+  const date = parseDateKey(value);
+
+  if (!date) {
+    return value;
+  }
+
+  return new Intl.DateTimeFormat("ko-KR", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    weekday: "long",
+  }).format(date);
+}
+
+function parseDateKey(value: string) {
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+
+  if (!match) {
+    return null;
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day, 12);
+
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null;
+  }
+
+  return date;
+}
+
+function cloneDate(date: Date) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12);
+}
+
+function formatMonthDay(date: Date) {
+  return `${date.getMonth() + 1}. ${date.getDate()}`;
+}
+
+function getWeekdayShort(date: Date) {
+  return WEEKDAY_SHORT_BY_JS_DAY[date.getDay()];
+}
+
+function formatHour(hour: number) {
+  const label = hour < 12 ? "오전" : "오후";
+  const displayHour = hour % 12 || 12;
 
   return `${label} ${displayHour}시`;
 }
 
-function toKoreanTime(
-  value: string
-) {
-  const [
-    hour,
-    minute,
-  ] = value
-    .split(":")
-    .map(Number);
+function toKoreanTime(value: string) {
+  const [hour, minute] = value.split(":").map(Number);
+  const label = hour < 12 ? "오전" : "오후";
+  const displayHour = hour % 12 || 12;
 
-  const label =
-    hour < 12
-      ? "오전"
-      : "오후";
-
-  const displayHour =
-    hour % 12 || 12;
-
-  return `${label} ${displayHour}:${String(
-    minute
-  ).padStart(2, "0")}`;
+  return `${label} ${displayHour}:${String(minute).padStart(2, "0")}`;
 }
 
-function toDateKey(
-  date: Date
-) {
-  const year =
-    date.getFullYear();
-
-  const month = String(
-    date.getMonth() + 1
-  ).padStart(2, "0");
-
-  const day = String(
-    date.getDate()
-  ).padStart(2, "0");
+function toDateKey(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
 
   return `${year}-${month}-${day}`;
 }

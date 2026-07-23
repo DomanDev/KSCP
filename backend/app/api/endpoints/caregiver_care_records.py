@@ -191,7 +191,7 @@ def upsert_my_daily_care_record(
         raise HTTPException(
             status_code=(
                 status
-                .HTTP_422_UNPROCESSABLE_ENTITY
+                .HTTP_422_UNPROCESSABLE_CONTENT
             ),
             detail=(
                 "Future care records cannot "

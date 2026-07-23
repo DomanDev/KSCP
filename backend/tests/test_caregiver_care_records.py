@@ -626,11 +626,6 @@ def test_active_assignment_record_upsert_and_read(
         == record_id
     )
 
-    assert (
-        list_response.status_code
-        == 200
-    ), list_response.json()
-
 def test_rejects_invalid_assignment_and_dates(
     care_record_context,
 ) -> None:

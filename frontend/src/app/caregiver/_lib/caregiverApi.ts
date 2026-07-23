@@ -164,6 +164,97 @@ export type AssignedPatientWithSchedule = {
   schedule: AssignmentSchedule | null;
 };
 
+export type CareRecordChecklist =
+  Record<
+    string,
+    {
+      checked: boolean;
+      note: string;
+    }
+  >;
+
+export type CareRecordObservation = {
+  energy: string;
+  appetite: string;
+  mood: string;
+  communication: string;
+  bodyTemperature: string;
+};
+
+export type CareRecordMeals =
+  Record<
+    string,
+    {
+      intake: string;
+      water: string;
+      memo: string;
+    }
+  >;
+
+export type CareRecordBowelSleep = {
+  bowelCount: string;
+  bowelType: string;
+  bowelIssue: boolean;
+  sleepHours: string;
+  nightWake: string;
+  sleepQuality: string;
+};
+
+export type CareRecordHandover = {
+  observationMemo: string;
+  nextCareMemo: string;
+};
+
+export type CareRecordUpsertPayload = {
+  assignment_id: string;
+  care_date: string;
+  checklist: CareRecordChecklist;
+  observation: CareRecordObservation;
+  meals: CareRecordMeals;
+  bowel_sleep: CareRecordBowelSleep;
+  handover: CareRecordHandover;
+};
+
+export type CareRecordResponse =
+  CareRecordUpsertPayload & {
+    id: string;
+    patient_id: string;
+    caregiver_id: string;
+    created_at: string;
+    updated_at: string;
+  };
+
+  export async function getDailyCareRecord(
+  assignmentId: string,
+  careDate: string
+) {
+  const params =
+    new URLSearchParams({
+      assignment_id: assignmentId,
+      care_date: careDate,
+    });
+
+  return apiClient<
+    CareRecordResponse
+  >(
+    `/api/caregivers/care-records/daily?${params.toString()}`
+  );
+}
+
+export async function upsertDailyCareRecord(
+  payload: CareRecordUpsertPayload
+) {
+  return apiClient<
+    CareRecordResponse
+  >(
+    "/api/caregivers/care-records/daily",
+    {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
 export async function getMyCaregiverProfile() {
   return apiClient<
     CaregiverProfileResponse

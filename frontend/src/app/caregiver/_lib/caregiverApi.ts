@@ -214,7 +214,6 @@ export function canViewAssignmentSchedule(
   );
 }
 
-
 export async function getAssignmentSchedule(
   assignmentId: string
 ) {
@@ -446,6 +445,35 @@ function normalizeDay(
     return "";
   }
 
+  const normalized =
+    day
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, "");
+
+  const koreanDays = [
+    "월요일",
+    "화요일",
+    "수요일",
+    "목요일",
+    "금요일",
+    "토요일",
+    "일요일",
+  ];
+
+  for (
+    const koreanDay of
+    koreanDays
+  ) {
+    if (
+      normalized.includes(
+        koreanDay
+      )
+    ) {
+      return koreanDay;
+    }
+  }
+
   const aliases: Record<
     string,
     string
@@ -457,10 +485,31 @@ function normalizeDay(
     금: "금요일",
     토: "토요일",
     일: "일요일",
+
+    mon: "월요일",
+    monday: "월요일",
+
+    tue: "화요일",
+    tuesday: "화요일",
+
+    wed: "수요일",
+    wednesday: "수요일",
+
+    thu: "목요일",
+    thursday: "목요일",
+
+    fri: "금요일",
+    friday: "금요일",
+
+    sat: "토요일",
+    saturday: "토요일",
+
+    sun: "일요일",
+    sunday: "일요일",
   };
 
   return (
-    aliases[day.trim()] ??
-    day.trim()
+    aliases[normalized] ??
+    ""
   );
 }

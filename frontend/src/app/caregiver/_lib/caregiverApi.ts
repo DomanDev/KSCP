@@ -626,3 +626,81 @@ function normalizeDay(
     ""
   );
 }
+
+export function getKoreaDateKey() {
+  const parts =
+    new Intl.DateTimeFormat(
+      "en-CA",
+      {
+        timeZone: "Asia/Seoul",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }
+    ).formatToParts(
+      new Date()
+    );
+
+  const values =
+    Object.fromEntries(
+      parts.map(
+        (part) => [
+          part.type,
+          part.value,
+        ]
+      )
+    );
+
+  return (
+    `${values.year}-` +
+    `${values.month}-` +
+    `${values.day}`
+  );
+}
+
+export function isKoreaTodayWithinPeriod(
+  startDate: string,
+  endDate: string
+) {
+  const today =
+    getKoreaDateKey();
+
+  return (
+    startDate <= today &&
+    today <= endDate
+  );
+}
+
+export function getCaregiverApiErrorMessage(
+  error: unknown,
+  fallback: string
+) {
+  if (
+    !(error instanceof Error)
+  ) {
+    return fallback;
+  }
+
+  try {
+    const parsed =
+      JSON.parse(
+        error.message
+      ) as {
+        detail?: unknown;
+      };
+
+    if (
+      typeof parsed.detail ===
+      "string"
+    ) {
+      return parsed.detail;
+    }
+  } catch {
+    // JSON 응답이 아니면 일반 오류 메시지를 사용합니다.
+  }
+
+  return (
+    error.message.trim() ||
+    fallback
+  );
+}

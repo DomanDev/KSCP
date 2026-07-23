@@ -8,9 +8,13 @@ import {
   getAgeText,
   getAssignedPatient,
   getAssignmentSchedule,
+  getCaregiverApiErrorMessage,
   getGenderText,
+  getKoreaDateKey,
   getProfileText,
   getTodayScheduleTasks,
+  isKoreaTodayWithinPeriod,
+  startAcceptedAssignment,
   type AssignedPatientResponse,
   type AssignmentSchedule,
   type ScheduleTask,
@@ -70,6 +74,21 @@ export default function CaregiverPatientDetailPage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [scheduleMessage, setScheduleMessage] = useState("");
 
+  const [
+    isStartingCare,
+    setIsStartingCare,
+  ] = useState(false);
+
+  const [
+    actionMessage,
+    setActionMessage,
+  ] = useState("");
+
+  const [
+    actionErrorMessage,
+    setActionErrorMessage,
+  ] = useState("");
+
   useEffect(() => {
     let isMounted = true;
 
@@ -123,6 +142,96 @@ export default function CaregiverPatientDetailPage() {
     };
   }, [params.patientId]);
 
+  async function handleStartCare() {
+    if (
+      !patient ||
+      patient.assignment_status !==
+        "ACCEPTED"
+    ) {
+      return;
+    }
+
+    const canStartToday =
+      isKoreaTodayWithinPeriod(
+        patient.assignment_start_date,
+        patient.assignment_end_date
+      );
+
+    if (!canStartToday) {
+      setActionMessage("");
+
+      setActionErrorMessage(
+        "배정 시작일부터 종료일 사이에만 돌봄을 시작할 수 있습니다."
+      );
+
+      return;
+    }
+
+    const confirmed =
+      window.confirm(
+        `${patient.patient_name} 환자의 ` +
+        "돌봄을 시작하시겠습니까?\n\n" +
+        "돌봄을 시작하면 상태가 " +
+        "'돌봄 진행 중'으로 변경되고 " +
+        "돌봄 기록을 작성할 수 있습니다."
+      );
+
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      setIsStartingCare(true);
+      setActionMessage("");
+      setActionErrorMessage("");
+
+      await startAcceptedAssignment(
+        patient.assignment_id
+      );
+
+      setPatient(
+        (current) =>
+          current
+            ? {
+                ...current,
+                assignment_status:
+                  "ACTIVE",
+                care_status:
+                  "ACTIVE",
+              }
+            : current
+      );
+
+      setSchedule(
+        (current) =>
+          current
+            ? {
+                ...current,
+                assignment_status:
+                  "ACTIVE",
+              }
+            : current
+      );
+
+      setActionMessage(
+        `${patient.patient_name} 환자의 돌봄을 시작했습니다.`
+      );
+    } catch (error) {
+      console.error(error);
+
+      setActionMessage("");
+
+      setActionErrorMessage(
+        getCaregiverApiErrorMessage(
+          error,
+          "돌봄을 시작하지 못했습니다. 배정 기간과 현재 상태를 확인해 주세요."
+        )
+      );
+    } finally {
+      setIsStartingCare(false);
+    }
+  }
+
   if (isLoading) {
     return (
       <section className="rounded-3xl border border-dashed border-[#ead7c8] bg-white p-10 text-center text-sm text-slate-400 shadow-sm">
@@ -149,6 +258,7 @@ export default function CaregiverPatientDetailPage() {
   }
 
   const statusText = statusLabel[patient.assignment_status] ?? patient.assignment_status;
+  const canStartCare =isKoreaTodayWithinPeriod(patient.assignment_start_date, patient.assignment_end_date);
   const diagnosisText = patient.diagnosis?.trim() || "진단 정보 없음";
   const mobilityText = patient.mobility_status?.trim() || "이동 정보 없음";
   const patientAddress = patient.address?.trim() ?? "";
@@ -166,6 +276,18 @@ export default function CaregiverPatientDetailPage() {
       >
         ← 환자 목록으로
       </Link>
+
+      {actionMessage && (
+        <section className="mb-5 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-semibold text-emerald-700">
+          {actionMessage}
+        </section>
+      )}
+
+      {actionErrorMessage && (
+        <section className="mb-5 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-700">
+          {actionErrorMessage}
+        </section>
+      )}
 
       {scheduleMessage && (
         <section className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm font-semibold text-amber-700">
@@ -202,12 +324,50 @@ export default function CaregiverPatientDetailPage() {
             </div>
           </div>
 
-          <Link
-            href={`/caregiver/care-records?patientId=${patient.patient_id}`}
-            className="inline-flex w-full justify-center rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34] sm:w-auto"
-          >
-            ✎ 오늘 기록 작성
-          </Link>
+          {patient.assignment_status ===
+            "ACCEPTED" ? (
+            <button
+              type="button"
+              onClick={() => {
+                void handleStartCare();
+              }}
+              disabled={
+                isStartingCare ||
+                !canStartCare
+              }
+              title={
+                canStartCare
+                  ? "돌봄을 시작합니다."
+                  : "배정 시작일부터 종료일 사이에만 돌봄을 시작할 수 있습니다."
+              }
+              className="inline-flex w-full justify-center rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 sm:w-auto"
+            >
+              {isStartingCare
+                ? "처리 중..."
+                : "▶ 돌봄 시작"}
+            </button>
+          ) : (
+            <Link
+              href={
+                (
+                  "/caregiver/" +
+                  "care-records" +
+                  `?assignmentId=${encodeURIComponent(
+                    patient.assignment_id
+                  )}` +
+                  `&patientId=${encodeURIComponent(
+                    patient.patient_id
+                  )}` +
+                  `&careDate=${encodeURIComponent(
+                    getKoreaDateKey()
+                  )}`
+                )
+              }
+              className="inline-flex w-full justify-center rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34] sm:w-auto"
+            >
+              ✎ 돌봄 기록 작성
+            </Link>
+          )}
         </div>
       </header>
 

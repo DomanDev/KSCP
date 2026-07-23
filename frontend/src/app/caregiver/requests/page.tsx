@@ -504,7 +504,7 @@ export default function CaregiverRequestsPage() {
                               {loadingScheduleAssignmentId ===
                               assignment.id
                                 ? "불러오는 중"
-                                : "케어 계획"}
+                                : "케어 스케줄"}
                             </button>
                           )}
 

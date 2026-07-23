@@ -152,6 +152,14 @@ const mobilityStatusCode: Record<string, string> = {
   "침상 생활": "BEDRIDDEN",
 };
 
+const safetyDeviceOptions = [
+  "없음",
+  "화장실 안전바",
+  "미끄럼 방지 매트",
+  "야간 조명",
+  "복도 손잡이",
+] as const;
+
 function normalizeCognitiveStatus(value: string) {
   return cognitiveStatusCode[value] ?? null;
 }
@@ -398,6 +406,51 @@ export default function GuardianPatientNewPage() {
     });
   };
 
+  const handleSafetyDeviceToggle = (
+    value: string
+  ) => {
+    setForm((previous) => {
+      const current =
+        previous.safetyDevices;
+
+      // '없음'을 선택하면 기존 항목을 모두 해제하고
+      // '없음'만 선택합니다.
+      if (value === "없음") {
+        return {
+          ...previous,
+          safetyDevices:
+            current.includes("없음")
+              ? []
+              : ["없음"],
+        };
+      }
+
+      // '없음'이 선택된 동안에는
+      // 다른 안전장치를 선택할 수 없습니다.
+      if (
+        current.includes("없음")
+      ) {
+        return previous;
+      }
+
+      // 일반 안전장치 선택·해제
+      return {
+        ...previous,
+        safetyDevices:
+          current.includes(value)
+            ? current.filter(
+                (item) =>
+                  item !== value
+              )
+            : [
+                ...current,
+                value,
+              ],
+      };
+    });
+  };
+
+  
   const handleAssistanceChange = (
     group: "adl" | "iadl",
     item: string,
@@ -511,13 +564,24 @@ export default function GuardianPatientNewPage() {
     setShowErrors(true);
 
     if (!isCurrentStepValid) {
+      scrollToFirstInvalidField();
       return;
     }
 
-    if (currentStep < steps.length - 1) {
-      setCurrentStep((prev) => prev + 1);
+    if (
+      currentStep <
+      steps.length - 1
+    ) {
+      const nextStep =
+        currentStep + 1;
+
+      setCurrentStep(
+        nextStep
+      );
+
       setShowErrors(false);
       scrollModalToTop();
+
       return;
     }
 
@@ -611,6 +675,7 @@ export default function GuardianPatientNewPage() {
                   form={form}
                   onChange={handleChange}
                   onToggleArray={handleToggleArray}
+                  onSafetyDeviceToggle={handleSafetyDeviceToggle}
                   showErrors={showErrors}
                 />
               )}
@@ -645,6 +710,7 @@ export default function GuardianPatientNewPage() {
                   form={form}
                   onChange={handleChange}
                   onToggleArray={handleToggleArray}
+                  showErrors={showErrors}
                 />
               )}
 
@@ -842,11 +908,26 @@ function BasicStep({
       />
       
       <TextAreaInput
+        required={Boolean(form.diagnosis.trim())}
         label="질환별 주의사항 (절대 금지 행동)"
         value={form.diseasePrecaution}
-        onChange={(value) => onChange("diseasePrecaution", value)}
-        placeholder="예: 당뇨 환자라 간식 절대 금지, 치매 환자라 혼자 외출 금지"
+        onChange={(value) =>
+          onChange("diseasePrecaution",value)}
+        placeholder={
+          form.diagnosis.trim()
+            ? "입력한 질환과 관련된 절대 금지 행동 또는 주의사항을 작성해 주세요."
+            : "주 진단명 또는 기타 병력을 입력하면 필수 항목으로 변경됩니다."
+        }
         maxLength={1000}
+        error={
+          showErrors &&
+          Boolean(
+            form.diagnosis.trim()
+          ) &&
+          !form.diseasePrecaution.trim()
+            ? "주 진단명 또는 기타 병력을 입력한 경우 질환별 주의사항을 작성해야 합니다."
+            : ""
+        }
       />
 
       <TextInput
@@ -1016,11 +1097,21 @@ function HomeStep({
   form,
   onChange,
   onToggleArray,
+  onSafetyDeviceToggle,
   showErrors,
 }: {
   form: FormState;
-  onChange: (key: keyof FormState, value: string) => void;
-  onToggleArray: (key: keyof FormState, value: string) => void;
+  onChange: (
+    key: keyof FormState,
+    value: string
+  ) => void;
+  onToggleArray: (
+    key: keyof FormState,
+    value: string
+  ) => void;
+  onSafetyDeviceToggle: (
+    value: string
+  ) => void;
   showErrors: boolean;
 }) {
   return (
@@ -1070,10 +1161,22 @@ function HomeStep({
       </div>
 
       <CheckboxGroup
+        required
         label="안전장치 (복수 선택)"
         selected={form.safetyDevices}
-        options={["화장실 안전바", "미끄럼 방지 매트", "야간 조명", "복도 손잡이"]}
-        onToggle={(value) => onToggleArray("safetyDevices", value)}
+        options={safetyDeviceOptions}
+        disabledOptions={
+          form.safetyDevices
+            .includes("없음")
+            ? safetyDeviceOptions
+                .filter(
+                  (option) =>
+                    option !== "없음"
+                )
+            : []
+        }
+        onToggle={onSafetyDeviceToggle}
+        error={showErrors &&form.safetyDevices.length ===0? "안전장치가 없다면 '없음'을 선택해 주세요.": ""}
       />
 
       <div className="grid gap-5 md:grid-cols-2">
@@ -1183,11 +1286,18 @@ function HealthStep({
         />
 
         <TextAreaInput
+        required
         label="선호/비선호 음식 및 식사 형태"
         value={form.foodPreference}
         onChange={(value) => onChange("foodPreference", value)}
-        placeholder="식이 유형 외에 환자가 삼키기 힘들어하는 음식(연하곤란 여부)이나 싫어하는 음식, 좋아하는 간식 루틴을 세분화하여 입력해주세요."
+        placeholder={"식연하곤란 여부, 삼키기 어려운 음식, 선호·비선호 음식과 \n간식 정보를 작성해 주세요.\n해당 사항이 없으면 '없음'이라고 입력해 주세요."}
         maxLength={1000}
+        error={
+          showErrors &&
+          !form.foodPreference.trim()
+            ? "선호·비선호 음식 및 식사 형태를 입력해 주세요.\n해당 사항이 없으면 '없음'이라고 입력해 주세요."
+            : ""
+        }
         />
       </div>
 
@@ -1446,10 +1556,18 @@ function CognitiveStep({
   form,
   onChange,
   onToggleArray,
+  showErrors,
 }: {
   form: FormState;
-  onChange: (key: keyof FormState, value: string) => void;
-  onToggleArray: (key: keyof FormState, value: string) => void;
+  onChange: (
+    key: keyof FormState,
+    value: string
+  ) => void;
+  onToggleArray: (
+    key: keyof FormState,
+    value: string
+  ) => void;
+  showErrors: boolean;
 }) {
   return (
     <div className="space-y-7">
@@ -1504,49 +1622,91 @@ function CognitiveStep({
         onToggle={(value) => onToggleArray("riskBehaviors", value)}
       />
       <TextAreaInput
+        required
         label="돌발 상황 대응 매뉴얼"
         value={form.unexpectedManual}
         onChange={(value) => onChange("unexpectedManual", value)}
         placeholder="환자가 갑자기 화를 내거나 배회할 때 진정시키는 방법을 보호자가 미리 적어주세요."
         maxLength={1000}
+        error={
+          showErrors &&
+          !form.unexpectedManual.trim()
+            ? "돌발 상황 대응 매뉴얼을 입력해 주세요. 해당 사항이 없으면 '없음'이라고 입력해 주세요."
+            : ""
+        }
       />
 
       <SectionTitle title="비상 상황 대응" />
 
       <div className="grid gap-5 md:grid-cols-2">
         <TextInput
+          required
           label="응급 이송 병원"
           value={form.emergencyHospital}
           onChange={(value) => onChange("emergencyHospital", value)}
           placeholder="예: OO병원 응급실"
+          error={
+            showErrors &&
+            !form.emergencyHospital.trim()
+              ? "응급 이송 병원을 입력해 주세요."
+              : ""
+          }
         />
 
         <RadioGroup
+          required
           label="119 호출 권한"
           value={form.emergencyDecision}
           options={["간병인 판단", "가족 승인"]}
           onChange={(value) => onChange("emergencyDecision", value)}
+          error={
+            showErrors &&
+            !form.emergencyDecision
+              ? "119 호출 권한을 선택해 주세요."
+              : ""
+          }
         />
 
         <TextInput
+          required
           label="예비 열쇠 · 도어락"
           value={form.doorPassword}
           onChange={(value) => onChange("doorPassword", value)}
           placeholder="예: 현관 비밀번호 1234"
+          error={
+            showErrors &&
+            !form.doorPassword.trim()
+              ? "비상시 출입 방법을 입력해 주세요."
+              : ""
+          }
         />
 
         <RadioGroup
+          required
           label="CPR 교육 여부"
           value={form.cprTraining}
           options={["수료", "미수료"]}
           onChange={(value) => onChange("cprTraining", value)}
+          error={
+            showErrors &&
+            !form.cprTraining
+              ? "CPR 교육 여부를 선택해 주세요."
+              : ""
+          }
         />
 
         <RadioGroup
+          required
           label="DNR(연명의료 거부) 의사"
           value={form.dnr}
           options={["있음", "없음", "미결정"]}
           onChange={(value) => onChange("dnr", value)}
+          error={
+            showErrors &&
+            !form.dnr
+              ? "DNR 의사 여부를 선택해 주세요."
+              : ""
+          }
         />
       </div>
     </div>
@@ -1710,24 +1870,45 @@ function TextInput({
 }: {
   label: string;
   value: string;
-  onChange: (value: string) => void;
+  onChange: (
+    value: string
+  ) => void;
   placeholder?: string;
   required?: boolean;
   error?: string;
   maxLength?: number;
 }) {
   return (
-    <label className="block">
+    <label
+      className="block"
+      data-invalid={
+        error
+          ? "true"
+          : undefined
+      }
+    >
       <span className="text-sm font-medium text-slate-700">
-        {required && <span className="text-red-500">* </span>}
+        {required && (
+          <span className="text-red-500">
+            *{" "}
+          </span>
+        )}
+
         {label}
       </span>
 
       <input
         value={value}
         maxLength={maxLength}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) =>
+          onChange(
+            event.target.value
+          )
+        }
         placeholder={placeholder}
+        aria-invalid={
+          Boolean(error)
+        }
         className={`mt-2 w-full rounded-2xl border px-3 py-2.5 text-sm outline-none transition focus:ring-2 ${
           error
             ? "border-red-400 focus:border-red-400 focus:ring-red-200"
@@ -1735,7 +1916,11 @@ function TextInput({
         }`}
       />
 
-      {error && <p className="mt-1 text-xs text-red-500">{error}</p>}
+      {error && (
+        <p className="mt-1 text-xs text-red-500">
+          {error}
+        </p>
+      )}
     </label>
   );
 }
@@ -1746,24 +1931,54 @@ function TextAreaInput({
   onChange,
   placeholder,
   maxLength,
+  required = false,
+  error = "",
 }: {
   label: string;
   value: string;
-  onChange: (value: string) => void;
+  onChange: (
+    value: string
+  ) => void;
   placeholder?: string;
   maxLength?: number;
+  required?: boolean;
+  error?: string;
 }) {
   return (
-    <label className="block">
-      <span className="text-sm font-medium text-slate-700">{label}</span>
+    <label className="block" data-invalid={error? "true": undefined}>
+      <span className="text-sm font-medium text-slate-700">
+        {required && (
+          <span className="text-red-500">
+            *{" "}
+          </span>
+        )}
+
+        {label}
+      </span>
 
       <textarea
         value={value}
         maxLength={maxLength}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        className="mt-2 min-h-28 w-full rounded-2xl border border-[#ddcdbd] px-3 py-2.5 text-sm outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/20"
+        onChange={(event) =>
+          onChange(
+            event.target.value
+          )
+        }
+        placeholder={
+          placeholder
+        }
+        className={`mt-2 min-h-28 w-full rounded-2xl border px-3 py-2.5 text-sm outline-none transition focus:ring-2 ${
+          error
+            ? "border-red-400 focus:border-red-400 focus:ring-red-200"
+            : "border-[#ddcdbd] focus:border-[#b85c3d] focus:ring-[#b85c3d]/20"
+        }`}
       />
+
+      {error && (
+        <p className="whitespace-pre-line mt-1 text-xs text-red-500">
+          {error}
+        </p>
+      )}
     </label>
   );
 }
@@ -1784,7 +1999,7 @@ function SelectInput({
   error?: string;
 }) {
   return (
-    <label className="block">
+    <label className="block" data-invalid={error? "true": undefined}>
       <span className="text-sm font-medium text-slate-700">
         {required && <span className="text-red-500">* </span>}
         {label}
@@ -1793,6 +2008,7 @@ function SelectInput({
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
+        aria-invalid={Boolean(error)}
         className={`mt-2 w-full rounded-2xl border px-3 py-2.5 text-sm outline-none transition focus:ring-2 ${
           error
             ? "border-red-400 focus:border-red-400 focus:ring-red-200"
@@ -1807,7 +2023,7 @@ function SelectInput({
         ))}
       </select>
 
-      {error && <p className="mt-1 text-xs text-red-500">{error}</p>}
+      {error && <p className="whitespace-pre-line mt-1 text-xs text-red-500">{error}</p>}
     </label>
   );
 }
@@ -1818,33 +2034,64 @@ function RadioGroup({
   options,
   onChange,
   required = false,
+  error = "",
 }: {
   label: string;
   value: string;
   options: string[];
-  onChange: (value: string) => void;
+  onChange: (
+    value: string
+  ) => void;
   required?: boolean;
+  error?: string;
 }) {
   return (
-    <div>
+    <div data-invalid={error? "true": undefined}>
       <p className="text-sm font-medium text-slate-700">
-        {required && <span className="text-red-500">* </span>}
+        {required && (
+          <span className="text-red-500">
+            *{" "}
+          </span>
+        )}
+
         {label}
       </p>
 
-      <div className="mt-3 flex flex-wrap gap-4">
-        {options.map((option) => (
-          <label key={option} className="flex items-center gap-2 text-sm">
-            <input
-              type="radio"
-              checked={value === option}
-              onChange={() => onChange(option)}
-              className="h-4 w-4 accent-[#1f3b2d]"
-            />
-            {option}
-          </label>
-        ))}
+      <div
+        className={`mt-3 flex flex-wrap gap-4 rounded-xl ${
+          error
+            ? "border border-red-300 bg-red-50/40 p-3"
+            : ""
+        }`}
+      >
+        {options.map(
+          (option) => (
+            <label
+              key={option}
+              className="flex items-center gap-2 text-sm"
+            >
+              <input
+                type="radio"
+                checked={
+                  value === option
+                }
+                onChange={() =>
+                  onChange(option)
+                }
+                className="h-4 w-4 accent-[#1f3b2d]"
+              />
+
+              {option}
+            </label>
+          )
+        )}
       </div>
+
+      {error && (
+        <p className="whitespace-pre-line mt-1 text-xs text-red-500">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -1854,29 +2101,105 @@ function CheckboxGroup({
   selected,
   options,
   onToggle,
+  required = false,
+  error = "",
+  disabledOptions = [],
 }: {
   label: string;
   selected: string[];
-  options: string[];
-  onToggle: (value: string) => void;
+  options: readonly string[];
+  onToggle: (
+    value: string
+  ) => void;
+  required?: boolean;
+  error?: string;
+  disabledOptions?: string[];
 }) {
   return (
-    <div>
-      {label && <p className="text-sm font-medium text-slate-700">{label}</p>}
+    <div data-invalid={error? "true": undefined}>
+      {label && (
+        <p className="text-sm font-medium text-slate-700">
+          {required && (
+            <span className="text-red-500">
+              *{" "}
+            </span>
+          )}
 
-      <div className="mt-3 flex flex-wrap gap-4">
-        {options.map((option) => (
-          <label key={option} className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={selected.includes(option)}
-              onChange={() => onToggle(option)}
-              className="h-4 w-4 accent-[#1f3b2d]"
-            />
-            {option}
-          </label>
-        ))}
+          {label}
+        </p>
+      )}
+
+      <div
+        className={`mt-3 flex flex-wrap gap-4 rounded-xl ${
+          error
+            ? "border border-red-300 bg-red-50/40 p-3"
+            : ""
+        }`}
+      >
+        {options.map(
+          (option) => {
+            const isDisabled =
+              disabledOptions.includes(
+                option
+              );
+
+            return (
+              <label
+                key={option}
+                title={
+                  isDisabled
+                    ? "'없음'을 해제한 뒤 선택할 수 있습니다."
+                    : undefined
+                }
+                className={`flex items-center gap-2 text-sm ${
+                  isDisabled
+                    ? "cursor-not-allowed text-slate-300"
+                    : "cursor-pointer text-slate-700"
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={
+                    selected.includes(
+                      option
+                    )
+                  }
+                  disabled={
+                    isDisabled
+                  }
+                  onChange={() => {
+                    if (
+                      !isDisabled
+                    ) {
+                      onToggle(
+                        option
+                      );
+                    }
+                  }}
+                  className="h-4 w-4 accent-[#1f3b2d] disabled:cursor-not-allowed"
+                />
+
+                {option}
+              </label>
+            );
+          }
+        )}
       </div>
+
+      {selected.includes(
+        "없음"
+      ) && (
+        <p className="mt-2 text-xs text-slate-400">
+          다른 안전장치를 선택하려면
+          먼저 ‘없음’을 해제해 주세요.
+        </p>
+      )}
+
+      {error && (
+        <p className="mt-1 text-xs text-red-500">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -1927,40 +2250,187 @@ function AssistanceGrid({
   );
 }
 
-function validateStep(step: StepId, form: FormState) {
-  const errors: string[] = [];
+function validateStep(
+  step: StepId,
+  form: FormState
+) {
+  const errors: string[] =
+    [];
 
   if (step === "basic") {
-    if (!form.name.trim()) errors.push("성함을 입력해야 합니다.");
-    if (!isValidDate(form.birthDate)) {
-      errors.push("생년월일은 MM/DD/YYYY 형식으로 입력해야 합니다.");
+    if (!form.name.trim()) {
+      errors.push(
+        "성함을 입력해야 합니다."
+      );
     }
-    if (!form.gender) errors.push("성별을 선택해야 합니다.");
-    if (!form.relation) errors.push("환자와 보호자의 관계를 선택해야 합니다.");
+
+    if (
+      !isValidDate(
+        form.birthDate
+      )
+    ) {
+      errors.push(
+        "생년월일은 MM/DD/YYYY 형식으로 입력해야 합니다."
+      );
+    }
+
+    if (!form.gender) {
+      errors.push(
+        "성별을 선택해야 합니다."
+      );
+    }
+
+    if (!form.relation) {
+      errors.push(
+        "환자와 보호자의 관계를 선택해야 합니다."
+      );
+    }
+
+    if (
+      form.diagnosis.trim() &&
+      !form.diseasePrecaution
+        .trim()
+    ) {
+      errors.push(
+        "주 진단명 또는 기타 병력을 입력한 경우 질환별 주의사항을 작성해야 합니다."
+      );
+    }
   }
 
   if (step === "contact") {
-    if (!form.primaryGuardianName.trim()) {
-      errors.push("주 보호자 성함을 입력해야 합니다.");
+    if (
+      !form.primaryGuardianName
+        .trim()
+    ) {
+      errors.push(
+        "주 보호자 성함을 입력해야 합니다."
+      );
     }
-    if (!isValidPhone(form.primaryGuardianPhone)) {
-      errors.push("주 보호자 연락처는 010-0000-0000 형식이어야 합니다.");
+
+    if (
+      !isValidPhone(
+        form.primaryGuardianPhone
+      )
+    ) {
+      errors.push(
+        "주 보호자 연락처는 010-0000-0000 형식이어야 합니다."
+      );
     }
   }
 
   if (step === "home") {
-    if (!form.address.trim()) errors.push("주소를 입력해야 합니다.");
+    if (!form.address.trim()) {
+      errors.push(
+        "주소를 입력해야 합니다."
+      );
+    }
+
+    if (
+      form.safetyDevices
+        .length === 0
+    ) {
+      errors.push(
+        "안전장치가 없다면 '없음'을 선택해야 합니다."
+      );
+    }
   }
 
   if (step === "health") {
-    if (!form.cognitiveStatus) errors.push("인지 상태를 선택해야 합니다.");
-    if (!form.consciousness) errors.push("의식 수준을 선택해야 합니다.");
-    if (!form.mobilityType) errors.push("이동 유형을 선택해야 합니다.");
-    if (!form.mealType) errors.push("식이 유형을 선택해야 합니다.");
+    if (
+      !form.cognitiveStatus
+    ) {
+      errors.push(
+        "인지 상태를 선택해야 합니다."
+      );
+    }
+
+    if (
+      !form.consciousness
+    ) {
+      errors.push(
+        "의식 수준을 선택해야 합니다."
+      );
+    }
+
+    if (!form.mobilityType) {
+      errors.push(
+        "이동 유형을 선택해야 합니다."
+      );
+    }
+
+    if (!form.mealType) {
+      errors.push(
+        "식이 유형을 선택해야 합니다."
+      );
+    }
+
+    if (
+      !form.foodPreference
+        .trim()
+    ) {
+      errors.push(
+        "선호·비선호 음식 및 식사 형태를 입력해야 합니다."
+      );
+    }
+  }
+
+  if (
+    step === "cognitive"
+  ) {
+    if (
+      !form.unexpectedManual
+        .trim()
+    ) {
+      errors.push(
+        "돌발 상황 대응 매뉴얼을 입력해야 합니다."
+      );
+    }
+
+    if (
+      !form.emergencyHospital
+        .trim()
+    ) {
+      errors.push(
+        "응급 이송 병원을 입력해야 합니다."
+      );
+    }
+
+    if (
+      !form.emergencyDecision
+    ) {
+      errors.push(
+        "119 호출 권한을 선택해야 합니다."
+      );
+    }
+
+    if (
+      !form.doorPassword
+        .trim()
+    ) {
+      errors.push(
+        "비상시 출입 방법을 입력해야 합니다."
+      );
+    }
+
+    if (!form.cprTraining) {
+      errors.push(
+        "CPR 교육 여부를 선택해야 합니다."
+      );
+    }
+
+    if (!form.dnr) {
+      errors.push(
+        "DNR 의사 여부를 선택해야 합니다."
+      );
+    }
   }
 
   if (step === "work") {
-    if (!form.workType) errors.push("근무 형태를 선택해야 합니다.");
+    if (!form.workType) {
+      errors.push(
+        "근무 형태를 선택해야 합니다."
+      );
+    }
   }
 
   return errors;
@@ -2022,6 +2492,48 @@ function scrollModalToTop() {
     if (scrollTarget) {
       scrollTarget.scrollTo({ top: 0, behavior: "smooth" });
     }
+  });
+}
+
+function scrollToFirstInvalidField() {
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      const firstInvalidField =
+        document.querySelector<HTMLElement>(
+          '[data-invalid="true"]'
+        );
+
+      if (!firstInvalidField) {
+        return;
+      }
+
+      firstInvalidField.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+        inline: "nearest",
+      });
+
+      const focusableElement =
+        firstInvalidField.querySelector<
+          HTMLInputElement
+          | HTMLTextAreaElement
+          | HTMLSelectElement
+          | HTMLButtonElement
+        >(
+          [
+            "input:not(:disabled)",
+            "textarea:not(:disabled)",
+            "select:not(:disabled)",
+            "button:not(:disabled)",
+          ].join(", ")
+        );
+
+      window.setTimeout(() => {
+        focusableElement?.focus({
+          preventScroll: true,
+        });
+      }, 350);
+    });
   });
 }
 

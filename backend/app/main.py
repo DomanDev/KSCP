@@ -27,6 +27,7 @@ from app.api.endpoints import (
     survey_responses,
     surveys,
     users,
+    caregiver_care_records,
 )
 from app.core.rate_limit import limiter
 
@@ -54,6 +55,12 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+)
+
+app.include_router(
+    caregiver_care_records.router,
+    prefix="/api/caregivers/care-records",
+    tags=["Caregiver Care Records"],
 )
 
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])

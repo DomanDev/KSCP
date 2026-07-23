@@ -27,6 +27,7 @@ from app.models.caregiver_match_request import (
     CaregiverMatchRequest,
     CaregiverMatchRequestStatus,
 )
+from app.models.care_record import CareRecord
 
 __all__ = [
     "AuditActorRole",
@@ -59,4 +60,5 @@ __all__ = [
     "CaregiverMatchRequestStatus",
     "AIRequest",
     "AIRequestStatus",
+    "CareRecord",
 ]

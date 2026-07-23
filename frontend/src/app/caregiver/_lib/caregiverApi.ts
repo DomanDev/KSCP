@@ -41,6 +41,16 @@ export type CaregiverProfileResponse = {
   updated_at: string;
 };
 
+export type CaregiverProfileUpdatePayload = {
+  introduction?: string | null;
+  services?: string[];
+  service_regions?: string[];
+  languages?: string[];
+  certifications?: string[];
+  availability?: Record<string, unknown>;
+  base_hourly_rate?: number | null;
+};
+
 export type CaregiverAssignment = {
   id: string;
   patient_id: string;
@@ -161,16 +171,15 @@ export async function getMyCaregiverProfile() {
 }
 
 export async function updateMyCaregiverProfile(
-  payload: Partial<
-    CaregiverProfileResponse
-  >
+  payload: CaregiverProfileUpdatePayload
 ) {
-  return apiClient<
-    CaregiverProfileResponse
-  >("/api/caregivers/me", {
-    method: "PATCH",
-    body: JSON.stringify(payload),
-  });
+  return apiClient<CaregiverProfileResponse>(
+    "/api/caregivers/me",
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
 }
 
 export async function getReceivedAssignments() {

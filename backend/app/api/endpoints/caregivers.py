@@ -507,6 +507,83 @@ def accept_received_assignment(
     return result
 
 @router.patch(
+    "/assignments/{assignment_id}/start",
+    response_model=(
+        CaregiverAssignmentRead
+    ),
+)
+def start_accepted_assignment(
+    assignment_id: UUID,
+    db: Session = Depends(get_db),
+    current_caregiver: User = Depends(
+        require_caregiver
+    ),
+) -> CaregiverAssignmentRead:
+    caregiver = (
+        get_current_caregiver_or_404(
+            db,
+            current_caregiver,
+        )
+    )
+
+    assignment = (
+        CaregiverService
+        .get_received_assignment(
+            db,
+            assignment_id=assignment_id,
+            caregiver_id=caregiver.id,
+        )
+    )
+
+    if assignment is None:
+        raise HTTPException(
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+            ),
+            detail=(
+                "Assignment request "
+                "not found."
+            ),
+        )
+
+    try:
+        started_assignment = (
+            CaregiverService
+            .start_accepted_assignment(
+                db,
+                assignment=assignment,
+            )
+        )
+
+    except ValueError as exc:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=(
+                status.HTTP_409_CONFLICT
+            ),
+            detail=str(exc),
+        ) from exc
+
+    result = (
+        CaregiverService
+        .get_assignment_read(
+            db,
+            started_assignment.id,
+        )
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+            ),
+            detail="Assignment not found.",
+        )
+
+    return result
+
+@router.patch(
     "/assignments/{assignment_id}/reject",
     response_model=CaregiverAssignmentRead,
 )

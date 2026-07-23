@@ -17,7 +17,7 @@ from app.models.report_revision import (
 from app.models.survey import SurveyResponse
 from app.models.user import User
 from app.schemas.caregiver import CaregiverAssignmentRead
-
+from app.core.service_time import (get_service_today,)
 
 class CaregiverService:
     CAREGIVER_PATIENT_VISIBLE_ASSIGNMENT_STATUSES = {
@@ -671,6 +671,96 @@ class CaregiverService:
         return assignment
 
     @staticmethod
+    def start_accepted_assignment(
+        db: Session,
+        *,
+        assignment: CaregiverAssignment,
+    ) -> CaregiverAssignment:
+        if (
+            assignment.status
+            != CaregiverAssignmentStatus
+            .ACCEPTED.value
+        ):
+            raise ValueError(
+                "Only accepted assignments "
+                "can be started."
+            )
+
+        if (
+            assignment.start_date is None
+            or assignment.end_date is None
+        ):
+            raise ValueError(
+                "Assignment period is required."
+            )
+
+        today = get_service_today()
+
+        if not (
+            assignment.start_date
+            <= today
+            <= assignment.end_date
+        ):
+            raise ValueError(
+                "Care can only be started "
+                "within the assignment period."
+            )
+
+        existing_active_assignment = (
+            db.query(
+                CaregiverAssignment
+            )
+            .filter(
+                CaregiverAssignment.patient_id
+                == assignment.patient_id,
+                CaregiverAssignment.id
+                != assignment.id,
+                CaregiverAssignment.status
+                == CaregiverAssignmentStatus
+                .ACTIVE.value,
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if (
+            existing_active_assignment
+            is not None
+        ):
+            raise ValueError(
+                "The patient already has "
+                "another active caregiver "
+                "assignment."
+            )
+
+        patient = (
+            db.query(Patient)
+            .filter(
+                Patient.id
+                == assignment.patient_id
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if patient is None:
+            raise ValueError(
+                "Patient not found."
+            )
+
+        assignment.status = (
+            CaregiverAssignmentStatus
+            .ACTIVE.value
+        )
+
+        patient.care_status = "ACTIVE"
+
+        db.commit()
+        db.refresh(assignment)
+
+        return assignment
+
+    @staticmethod
     def reject_received_assignment(
         db: Session,
         *,
@@ -1282,7 +1372,7 @@ class CaregiverService:
                 "for active or completed assignments."
             )
 
-        effective_date = reference_date or date.today()
+        effective_date = reference_date or get_service_today()
 
         if (
             assignment_status

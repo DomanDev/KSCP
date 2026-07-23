@@ -13,6 +13,7 @@ import {
   getAssignmentSchedule,
   getReceivedAssignments,
   rejectReceivedAssignment,
+  startAcceptedAssignment,
   type AssignmentSchedule,
   type AssignmentStatus,
   type CaregiverAssignment,
@@ -184,6 +185,78 @@ export default function CaregiverRequestsPage() {
     }
   }
 
+  async function handleStartCare(
+    assignment: CaregiverAssignment
+  ) {
+    if (
+      assignment.status !==
+      "ACCEPTED"
+    ) {
+      return;
+    }
+
+    const patientName =
+      assignment.patient_name ??
+      "해당 환자";
+
+    const confirmed =
+      window.confirm(
+        `${patientName} 환자의 ` +
+        "돌봄을 시작하시겠습니까?\n\n" +
+        "돌봄을 시작하면 상태가 " +
+        "'돌봄 진행 중'으로 변경되고 " +
+        "돌봄 기록을 작성할 수 있습니다."
+      );
+
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      setWorkingAssignmentId(
+        assignment.id
+      );
+
+      setMessage("");
+      setErrorMessage("");
+
+      const updatedAssignment =
+        await startAcceptedAssignment(
+          assignment.id
+        );
+
+      setAssignments(
+        (current) =>
+          current.map(
+            (item) =>
+              item.id ===
+              updatedAssignment.id
+                ? updatedAssignment
+                : item
+          )
+      );
+
+      setMessage(
+        `${updatedAssignment.patient_name ?? "환자"}의 돌봄을 시작했습니다.`
+      );
+
+    } catch (error) {
+      console.error(error);
+
+      setErrorMessage(
+        getRequestErrorMessage(
+          error,
+          "돌봄을 시작하지 못했습니다. 배정 기간과 현재 상태를 확인해 주세요."
+        )
+      );
+
+    } finally {
+      setWorkingAssignmentId(
+        null
+      );
+    }
+  }
+
   async function handleOpenSchedule(
     assignment: CaregiverAssignment
   ) {
@@ -231,8 +304,10 @@ export default function CaregiverRequestsPage() {
             </h1>
 
             <p className="mt-2 text-sm leading-6 text-slate-500">
-              보호자가 보낸 돌봄 요청을 확인하고
-              수락하거나 거절할 수 있습니다.
+              보호자가 보낸 돌봄 요청을
+              확인하고 수락한 뒤, 배정
+              기간에 맞춰 돌봄을 시작할 수
+              있습니다.
             </p>
           </div>
 
@@ -434,12 +509,13 @@ export default function CaregiverRequestsPage() {
                           )}
 
                           {assignment.status ===
-                          "REQUESTED" ? (
+                            "REQUESTED" && (
                             <>
                               <button
                                 type="button"
                                 disabled={
-                                  workingAssignmentId !== null ||
+                                  workingAssignmentId !==
+                                    null ||
                                   loadingScheduleAssignmentId !==
                                     null
                                 }
@@ -455,10 +531,12 @@ export default function CaregiverRequestsPage() {
                                   ? "처리 중"
                                   : "수락"}
                               </button>
+
                               <button
                                 type="button"
                                 disabled={
-                                  workingAssignmentId !== null ||
+                                  workingAssignmentId !==
+                                    null ||
                                   loadingScheduleAssignmentId !==
                                     null
                                 }
@@ -474,16 +552,80 @@ export default function CaregiverRequestsPage() {
                                   ? "처리 중"
                                   : "거절"}
                               </button>
-
-                              
                             </>
-                          ) : !canViewAssignmentSchedule(
-                              assignment.status
-                            ) ? (
+                          )}
+
+                          {assignment.status ===
+                            "ACCEPTED" && (
+                            <button
+                              type="button"
+                              disabled={
+                                workingAssignmentId !==
+                                  null ||
+                                loadingScheduleAssignmentId !==
+                                  null ||
+                                !isTodayWithinAssignment(
+                                  assignment
+                                )
+                              }
+                              title={
+                                isTodayWithinAssignment(
+                                  assignment
+                                )
+                                  ? "돌봄을 시작합니다."
+                                  : "배정 시작일부터 종료일 사이에만 돌봄을 시작할 수 있습니다."
+                              }
+                              onClick={() =>
+                                void handleStartCare(
+                                  assignment
+                                )
+                              }
+                              className="whitespace-nowrap rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                            >
+                              {isWorking
+                                ? "처리 중"
+                                : isTodayWithinAssignment(
+                                      assignment
+                                    )
+                                  ? "돌봄 시작"
+                                  : getKoreaDateKey() <
+                                      assignment.start_date
+                                    ? "시작일 전"
+                                    : "기간 종료"}
+                            </button>
+                          )}
+
+                          {assignment.status ===
+                            "ACTIVE" && (
+                            <Link
+                              href={
+                                (
+                                  "/caregiver/" +
+                                  "care-records" +
+                                  `?assignmentId=${encodeURIComponent(
+                                    assignment.id
+                                  )}` +
+                                  `&patientId=${encodeURIComponent(
+                                    assignment.patient_id
+                                  )}` +
+                                  `&careDate=${encodeURIComponent(
+                                    getKoreaDateKey()
+                                  )}`
+                                )
+                              }
+                              className="whitespace-nowrap rounded-xl bg-[#b85c3d] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
+                            >
+                              돌봄 기록 작성
+                            </Link>
+                          )}
+
+                          {!canViewAssignmentSchedule(
+                            assignment.status
+                          ) && (
                             <span className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-400">
                               처리 완료
                             </span>
-                          ) : null}
+                          )}
                         </div>
                       </div>
                     </article>
@@ -939,4 +1081,85 @@ function formatDateTime(
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+function getKoreaDateKey() {
+  const parts =
+    new Intl.DateTimeFormat(
+      "en-CA",
+      {
+        timeZone: "Asia/Seoul",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }
+    ).formatToParts(
+      new Date()
+    );
+
+  const values =
+    Object.fromEntries(
+      parts.map(
+        (part) => [
+          part.type,
+          part.value,
+        ]
+      )
+    );
+
+  return (
+    `${values.year}-` +
+    `${values.month}-` +
+    `${values.day}`
+  );
+}
+
+function isTodayWithinAssignment(
+  assignment: CaregiverAssignment
+) {
+  const today =
+    getKoreaDateKey();
+
+  return (
+    assignment.start_date
+    <= today &&
+    today
+    <= assignment.end_date
+  );
+}
+
+function getRequestErrorMessage(
+  error: unknown,
+  fallback: string
+) {
+  if (
+    !(error instanceof Error)
+  ) {
+    return fallback;
+  }
+
+  try {
+    const parsed =
+      JSON.parse(
+        error.message
+      ) as {
+        detail?: unknown;
+      };
+
+    if (
+      typeof parsed.detail ===
+      "string"
+    ) {
+      return parsed.detail;
+    }
+
+  } catch {
+    // JSON 형식이 아닌 오류는
+    // 일반 오류 메시지를 사용합니다.
+  }
+
+  return (
+    error.message.trim()
+    || fallback
+  );
 }

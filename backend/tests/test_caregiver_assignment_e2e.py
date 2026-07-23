@@ -1,5 +1,5 @@
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timezone, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,6 +17,7 @@ from app.models.caregiver import (
 )
 from app.models.caregiver_assignment import (
     CaregiverAssignment,
+    CaregiverAssignmentStatus,
 )
 from app.models.patient import Patient
 from app.models.report_revision import (
@@ -30,6 +31,9 @@ from app.models.survey import (
 )
 from app.models.user import User, UserRole
 from app.services.auth_service import AuthService
+from app.core.service_time import (
+    get_service_today,
+)
 
 
 client = TestClient(app)
@@ -831,4 +835,353 @@ def test_assignment_request_accept_and_admin_cancel_flow(
     assert (
         forbidden_admin_update.status_code
         == 405
+    )
+
+
+def test_caregiver_can_start_accepted_assignment(
+    caregiver_assignment_e2e_context,
+) -> None:
+    context = (
+        caregiver_assignment_e2e_context
+    )
+
+    today = (
+        get_service_today()
+        .isoformat()
+    )
+
+    create_response = client.post(
+        "/api/caregivers/assignments",
+        headers=context[
+            "guardian_headers"
+        ],
+        json={
+            "patient_id": str(
+                context["patient"].id
+            ),
+            "report_revision_id": str(
+                context[
+                    "approved_revision"
+                ].id
+            ),
+            "caregiver_id": str(
+                context["caregiver"].id
+            ),
+            "hourly_rate": (
+                "23000.00"
+            ),
+            "start_date": today,
+            "end_date": today,
+            "memo": (
+                "돌봄 시작 테스트"
+            ),
+        },
+    )
+
+    assert (
+        create_response.status_code
+        == 201
+    ), create_response.json()
+
+    assignment_id = (
+        create_response.json()["id"]
+    )
+
+    accept_response = client.patch(
+        (
+            "/api/caregivers/"
+            "assignments/"
+            f"{assignment_id}/accept"
+        ),
+        headers=context[
+            "caregiver_headers"
+        ],
+    )
+
+    assert (
+        accept_response.status_code
+        == 200
+    ), accept_response.json()
+
+    assert (
+        accept_response.json()[
+            "status"
+        ]
+        == CaregiverAssignmentStatus
+        .ACCEPTED.value
+    )
+
+    start_response = client.patch(
+        (
+            "/api/caregivers/"
+            "assignments/"
+            f"{assignment_id}/start"
+        ),
+        headers=context[
+            "caregiver_headers"
+        ],
+    )
+
+    assert (
+        start_response.status_code
+        == 200
+    ), start_response.json()
+
+    started = start_response.json()
+
+    assert (
+        started["status"]
+        == CaregiverAssignmentStatus
+        .ACTIVE.value
+    )
+
+    assert (
+        read_patient_care_status(
+            context["patient"].id
+        )
+        == "ACTIVE"
+    )
+
+def test_caregiver_cannot_start_requested_assignment(
+    caregiver_assignment_e2e_context,
+) -> None:
+    context = (
+        caregiver_assignment_e2e_context
+    )
+
+    today = (
+        get_service_today()
+        .isoformat()
+    )
+
+    create_response = client.post(
+        "/api/caregivers/assignments",
+        headers=context[
+            "guardian_headers"
+        ],
+        json={
+            "patient_id": str(
+                context["patient"].id
+            ),
+            "report_revision_id": str(
+                context[
+                    "approved_revision"
+                ].id
+            ),
+            "caregiver_id": str(
+                context["caregiver"].id
+            ),
+            "hourly_rate": (
+                "23000.00"
+            ),
+            "start_date": today,
+            "end_date": today,
+            "memo": None,
+        },
+    )
+
+    assert (
+        create_response.status_code
+        == 201
+    ), create_response.json()
+
+    assignment_id = (
+        create_response.json()["id"]
+    )
+
+    response = client.patch(
+        (
+            "/api/caregivers/"
+            "assignments/"
+            f"{assignment_id}/start"
+        ),
+        headers=context[
+            "caregiver_headers"
+        ],
+    )
+
+    assert (
+        response.status_code
+        == 409
+    ), response.json()
+
+    assert (
+        response.json()["detail"]
+        == (
+            "Only accepted assignments "
+            "can be started."
+        )
+    )
+
+def test_other_caregiver_cannot_start_assignment(
+    caregiver_assignment_e2e_context,
+) -> None:
+    context = (
+        caregiver_assignment_e2e_context
+    )
+
+    today = (
+        get_service_today()
+        .isoformat()
+    )
+
+    create_response = client.post(
+        "/api/caregivers/assignments",
+        headers=context[
+            "guardian_headers"
+        ],
+        json={
+            "patient_id": str(
+                context["patient"].id
+            ),
+            "report_revision_id": str(
+                context[
+                    "approved_revision"
+                ].id
+            ),
+            "caregiver_id": str(
+                context["caregiver"].id
+            ),
+            "hourly_rate": (
+                "23000.00"
+            ),
+            "start_date": today,
+            "end_date": today,
+            "memo": None,
+        },
+    )
+
+    assert (
+        create_response.status_code
+        == 201
+    ), create_response.json()
+
+    assignment_id = (
+        create_response.json()["id"]
+    )
+
+    accept_response = client.patch(
+        (
+            "/api/caregivers/"
+            "assignments/"
+            f"{assignment_id}/accept"
+        ),
+        headers=context[
+            "caregiver_headers"
+        ],
+    )
+
+    assert (
+        accept_response.status_code
+        == 200
+    ), accept_response.json()
+
+    response = client.patch(
+        (
+            "/api/caregivers/"
+            "assignments/"
+            f"{assignment_id}/start"
+        ),
+        headers=context[
+            "other_caregiver_headers"
+        ],
+    )
+
+    assert (
+        response.status_code
+        == 404
+    ), response.json()
+
+def test_caregiver_cannot_start_before_assignment_period(
+    caregiver_assignment_e2e_context,
+) -> None:
+    context = (
+        caregiver_assignment_e2e_context
+    )
+
+    tomorrow = (
+        get_service_today()
+        + timedelta(days=1)
+    )
+
+    create_response = client.post(
+        "/api/caregivers/assignments",
+        headers=context[
+            "guardian_headers"
+        ],
+        json={
+            "patient_id": str(
+                context["patient"].id
+            ),
+            "report_revision_id": str(
+                context[
+                    "approved_revision"
+                ].id
+            ),
+            "caregiver_id": str(
+                context["caregiver"].id
+            ),
+            "hourly_rate": (
+                "23000.00"
+            ),
+            "start_date": (
+                tomorrow.isoformat()
+            ),
+            "end_date": (
+                (
+                    tomorrow
+                    + timedelta(days=3)
+                ).isoformat()
+            ),
+            "memo": None,
+        },
+    )
+
+    assert (
+        create_response.status_code
+        == 201
+    ), create_response.json()
+
+    assignment_id = (
+        create_response.json()["id"]
+    )
+
+    accept_response = client.patch(
+        (
+            "/api/caregivers/"
+            "assignments/"
+            f"{assignment_id}/accept"
+        ),
+        headers=context[
+            "caregiver_headers"
+        ],
+    )
+
+    assert (
+        accept_response.status_code
+        == 200
+    ), accept_response.json()
+
+    response = client.patch(
+        (
+            "/api/caregivers/"
+            "assignments/"
+            f"{assignment_id}/start"
+        ),
+        headers=context[
+            "caregiver_headers"
+        ],
+    )
+
+    assert (
+        response.status_code
+        == 409
+    ), response.json()
+
+    assert (
+        response.json()["detail"]
+        == (
+            "Care can only be started "
+            "within the assignment period."
+        )
     )

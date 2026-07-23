@@ -303,6 +303,19 @@ export async function rejectReceivedAssignment(
   );
 }
 
+export async function startAcceptedAssignment(
+  assignmentId: string
+) {
+  return apiClient<
+    CaregiverAssignment
+  >(
+    `/api/caregivers/assignments/${assignmentId}/start`,
+    {
+      method: "PATCH",
+    }
+  );
+}
+
 export function canViewAssignmentSchedule(
   status: AssignmentStatus
 ) {

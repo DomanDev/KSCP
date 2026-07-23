@@ -1,10 +1,12 @@
 import uuid
 from datetime import date, timedelta
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.core.security import create_access_token
+from app.core.service_time import get_service_today
 from app.db.session import SessionLocal
 from app.main import app
 from app.models.care_record import CareRecord
@@ -31,7 +33,7 @@ def build_record_payload(
     observation_memo: str = (
         "특이사항 없이 안정적인 상태였습니다."
     ),
-) -> dict:
+) -> dict[str, Any]:
     return {
         "assignment_id": str(
             assignment_id
@@ -110,6 +112,16 @@ def care_record_context():
         "care-record-other-"
         f"{suffix}@example.com"
     )
+
+    created_user_emails = [
+        guardian_email,
+        caregiver_email,
+        other_caregiver_email,
+    ]
+
+    caregiver_ids: list[uuid.UUID] = []
+    patient_ids: list[uuid.UUID] = []
+    assignment_ids: list[uuid.UUID] = []
 
     guardian = User(
         email=guardian_email,
@@ -198,6 +210,13 @@ def care_record_context():
         )
         db.flush()
 
+        caregiver_ids.extend(
+            [
+                caregiver.id,
+                other_caregiver.id,
+            ]
+        )
+
         active_patient = Patient(
             guardian_id=guardian.id,
             name="활성 배정 환자",
@@ -228,7 +247,15 @@ def care_record_context():
         )
         db.flush()
 
-        today = date.today()
+        patient_ids.extend(
+            [
+                active_patient.id,
+                accepted_patient.id,
+                other_patient.id,
+            ]
+        )
+
+        today = get_service_today()
 
         active_assignment = (
             CaregiverAssignment(
@@ -238,12 +265,12 @@ def care_record_context():
                 guardian_id=guardian.id,
                 caregiver_id=caregiver.id,
                 start_date=(
-                    today -
-                    timedelta(days=1)
+                    today
+                    - timedelta(days=1)
                 ),
                 end_date=(
-                    today +
-                    timedelta(days=2)
+                    today
+                    + timedelta(days=2)
                 ),
                 status=(
                     CaregiverAssignmentStatus
@@ -261,12 +288,12 @@ def care_record_context():
                 guardian_id=guardian.id,
                 caregiver_id=caregiver.id,
                 start_date=(
-                    today -
-                    timedelta(days=1)
+                    today
+                    - timedelta(days=1)
                 ),
                 end_date=(
-                    today +
-                    timedelta(days=2)
+                    today
+                    + timedelta(days=2)
                 ),
                 status=(
                     CaregiverAssignmentStatus
@@ -286,12 +313,12 @@ def care_record_context():
                     other_caregiver.id
                 ),
                 start_date=(
-                    today -
-                    timedelta(days=1)
+                    today
+                    - timedelta(days=1)
                 ),
                 end_date=(
-                    today +
-                    timedelta(days=2)
+                    today
+                    + timedelta(days=2)
                 ),
                 status=(
                     CaregiverAssignmentStatus
@@ -309,6 +336,14 @@ def care_record_context():
             ]
         )
         db.commit()
+
+        assignment_ids.extend(
+            [
+                active_assignment.id,
+                accepted_assignment.id,
+                other_assignment.id,
+            ]
+        )
 
         db.refresh(guardian)
         db.refresh(caregiver_user)
@@ -370,72 +405,55 @@ def care_record_context():
     finally:
         db.rollback()
 
-        caregiver_ids = [
-            caregiver.id,
-            other_caregiver.id,
-        ]
-
-        assignment_ids = [
-            active_assignment.id,
-            accepted_assignment.id,
-            other_assignment.id,
-        ]
-
-        patient_ids = [
-            active_patient.id,
-            accepted_patient.id,
-            other_patient.id,
-        ]
-
-        db.query(
-            CareRecord
-        ).filter(
-            CareRecord.caregiver_id.in_(
-                caregiver_ids
+        if caregiver_ids:
+            db.query(
+                CareRecord
+            ).filter(
+                CareRecord.caregiver_id.in_(
+                    caregiver_ids
+                )
+            ).delete(
+                synchronize_session=False
             )
-        ).delete(
-            synchronize_session=False
-        )
 
-        db.query(
-            CaregiverAssignment
-        ).filter(
-            CaregiverAssignment.id.in_(
-                assignment_ids
+        if assignment_ids:
+            db.query(
+                CaregiverAssignment
+            ).filter(
+                CaregiverAssignment.id.in_(
+                    assignment_ids
+                )
+            ).delete(
+                synchronize_session=False
             )
-        ).delete(
-            synchronize_session=False
-        )
 
-        db.query(
-            Patient
-        ).filter(
-            Patient.id.in_(
-                patient_ids
+        if patient_ids:
+            db.query(
+                Patient
+            ).filter(
+                Patient.id.in_(
+                    patient_ids
+                )
+            ).delete(
+                synchronize_session=False
             )
-        ).delete(
-            synchronize_session=False
-        )
 
-        db.query(
-            Caregiver
-        ).filter(
-            Caregiver.id.in_(
-                caregiver_ids
+        if caregiver_ids:
+            db.query(
+                Caregiver
+            ).filter(
+                Caregiver.id.in_(
+                    caregiver_ids
+                )
+            ).delete(
+                synchronize_session=False
             )
-        ).delete(
-            synchronize_session=False
-        )
 
         db.query(
             User
         ).filter(
             User.email.in_(
-                [
-                    guardian_email,
-                    caregiver_email,
-                    other_caregiver_email,
-                ]
+                created_user_emails
             )
         ).delete(
             synchronize_session=False
@@ -451,11 +469,50 @@ def test_active_assignment_record_upsert_and_read(
     context = care_record_context
     today = context["today"]
 
+    assignment_id = (
+        context[
+            "active_assignment"
+        ].id
+    )
+
+    daily_params = {
+        "assignment_id": str(
+            assignment_id
+        ),
+        "care_date": (
+            today.isoformat()
+        ),
+    }
+
+    # 아직 기록이 없는 날짜는 404를 반환합니다.
+    missing_daily_response = (
+        client.get(
+            (
+                "/api/caregivers/"
+                "care-records/daily"
+            ),
+            headers=context[
+                "caregiver_headers"
+            ],
+            params=daily_params,
+        )
+    )
+
+    assert (
+        missing_daily_response
+        .status_code
+        == 404
+    ), missing_daily_response.json()
+
+    assert (
+        missing_daily_response
+        .json()["detail"]
+        == "Daily care record not found."
+    )
+
     first_payload = (
         build_record_payload(
-            context[
-                "active_assignment"
-            ].id,
+            assignment_id,
             care_date=today,
         )
     )
@@ -474,23 +531,21 @@ def test_active_assignment_record_upsert_and_read(
     assert (
         first_response.status_code
         == 200
-    )
+    ), first_response.json()
 
     first_record = (
         first_response.json()
     )
+
     record_id = first_record["id"]
 
     assert (
         first_record[
             "assignment_id"
         ]
-        == str(
-            context[
-                "active_assignment"
-            ].id
-        )
+        == str(assignment_id)
     )
+
     assert (
         first_record["patient_id"]
         == str(
@@ -499,26 +554,56 @@ def test_active_assignment_record_upsert_and_read(
             ].id
         )
     )
+
     assert (
         first_record["caregiver_id"]
         == str(
             context["caregiver"].id
         )
     )
+
     assert (
         first_record["care_date"]
         == today.isoformat()
     )
+
     assert (
         first_record["checklist"]
         == first_payload["checklist"]
     )
 
+    # 저장한 일일 기록을 배정·날짜 기준으로 조회합니다.
+    daily_response = client.get(
+        (
+            "/api/caregivers/"
+            "care-records/daily"
+        ),
+        headers=context[
+            "caregiver_headers"
+        ],
+        params=daily_params,
+    )
+
+    assert (
+        daily_response.status_code
+        == 200
+    ), daily_response.json()
+
+    assert (
+        daily_response.json()["id"]
+        == record_id
+    )
+
+    assert (
+        daily_response.json()[
+            "assignment_id"
+        ]
+        == str(assignment_id)
+    )
+
     second_payload = (
         build_record_payload(
-            context[
-                "active_assignment"
-            ].id,
+            assignment_id,
             care_date=today,
             observation_memo=(
                 "수정된 관찰 내용입니다."
@@ -548,18 +633,19 @@ def test_active_assignment_record_upsert_and_read(
     assert (
         second_response.status_code
         == 200
-    )
+    ), second_response.json()
 
     updated_record = (
         second_response.json()
     )
 
-    # 같은 배정·같은 날짜는
-    # 새 레코드가 아니라 기존 레코드를 수정합니다.
+    # 같은 배정·같은 날짜는 새 레코드가 아니라
+    # 기존 레코드를 수정합니다.
     assert (
         updated_record["id"]
         == record_id
     )
+
     assert (
         updated_record[
             "handover"
@@ -568,6 +654,7 @@ def test_active_assignment_record_upsert_and_read(
         ]
         == "수정된 관찰 내용입니다."
     )
+
     assert (
         updated_record[
             "checklist"
@@ -577,6 +664,35 @@ def test_active_assignment_record_upsert_and_read(
             "note"
         ]
         == "수정된 수행 내용입니다."
+    )
+
+    updated_daily_response = (
+        client.get(
+            (
+                "/api/caregivers/"
+                "care-records/daily"
+            ),
+            headers=context[
+                "caregiver_headers"
+            ],
+            params=daily_params,
+        )
+    )
+
+    assert (
+        updated_daily_response
+        .status_code
+        == 200
+    ), updated_daily_response.json()
+
+    assert (
+        updated_daily_response
+        .json()[
+            "handover"
+        ][
+            "observationMemo"
+        ]
+        == "수정된 관찰 내용입니다."
     )
 
     list_response = client.get(
@@ -620,11 +736,13 @@ def test_active_assignment_record_upsert_and_read(
     assert (
         detail_response.status_code
         == 200
-    )
+    ), detail_response.json()
+
     assert (
         detail_response.json()["id"]
         == record_id
     )
+
 
 def test_rejects_invalid_assignment_and_dates(
     care_record_context,
@@ -651,7 +769,8 @@ def test_rejects_invalid_assignment_and_dates(
     assert (
         accepted_response.status_code
         == 409
-    )
+    ), accepted_response.json()
+
     assert (
         accepted_response.json()[
             "detail"
@@ -676,8 +795,8 @@ def test_rejects_invalid_assignment_and_dates(
                     "active_assignment"
                 ].id,
                 care_date=(
-                    today -
-                    timedelta(days=2)
+                    today
+                    - timedelta(days=2)
                 ),
             ),
         )
@@ -687,7 +806,8 @@ def test_rejects_invalid_assignment_and_dates(
         outside_period_response
         .status_code
         == 409
-    )
+    ), outside_period_response.json()
+
     assert (
         outside_period_response
         .json()["detail"]
@@ -710,8 +830,8 @@ def test_rejects_invalid_assignment_and_dates(
                 "active_assignment"
             ].id,
             care_date=(
-                today +
-                timedelta(days=1)
+                today
+                + timedelta(days=1)
             ),
         ),
     )
@@ -719,7 +839,8 @@ def test_rejects_invalid_assignment_and_dates(
     assert (
         future_response.status_code
         == 422
-    )
+    ), future_response.json()
+
     assert (
         future_response.json()[
             "detail"
@@ -752,6 +873,44 @@ def test_rejects_invalid_assignment_and_dates(
         foreign_assignment_response
         .status_code
         == 404
+    ), foreign_assignment_response.json()
+
+    invalid_range_response = (
+        client.get(
+            (
+                "/api/caregivers/"
+                "care-records"
+            ),
+            headers=context[
+                "caregiver_headers"
+            ],
+            params={
+                "date_from": (
+                    today.isoformat()
+                ),
+                "date_to": (
+                    (
+                        today
+                        - timedelta(days=1)
+                    ).isoformat()
+                ),
+            },
+        )
+    )
+
+    assert (
+        invalid_range_response
+        .status_code
+        == 422
+    ), invalid_range_response.json()
+
+    assert (
+        invalid_range_response
+        .json()["detail"]
+        == (
+            "date_to cannot be before "
+            "date_from."
+        )
     )
 
 
@@ -760,6 +919,18 @@ def test_caregivers_can_only_read_own_records(
 ) -> None:
     context = care_record_context
     today = context["today"]
+
+    own_assignment_id = (
+        context[
+            "active_assignment"
+        ].id
+    )
+
+    other_assignment_id = (
+        context[
+            "other_assignment"
+        ].id
+    )
 
     own_response = client.put(
         (
@@ -770,9 +941,7 @@ def test_caregivers_can_only_read_own_records(
             "caregiver_headers"
         ],
         json=build_record_payload(
-            context[
-                "active_assignment"
-            ].id,
+            own_assignment_id,
             care_date=today,
         ),
     )
@@ -780,7 +949,7 @@ def test_caregivers_can_only_read_own_records(
     assert (
         own_response.status_code
         == 200
-    )
+    ), own_response.json()
 
     own_record_id = (
         own_response.json()["id"]
@@ -795,9 +964,7 @@ def test_caregivers_can_only_read_own_records(
             "other_headers"
         ],
         json=build_record_payload(
-            context[
-                "other_assignment"
-            ].id,
+            other_assignment_id,
             care_date=today,
         ),
     )
@@ -805,10 +972,43 @@ def test_caregivers_can_only_read_own_records(
     assert (
         other_response.status_code
         == 200
-    )
+    ), other_response.json()
 
     other_record_id = (
         other_response.json()["id"]
+    )
+
+    # 다른 간병인의 배정으로 일일 기록을 조회할 수 없습니다.
+    hidden_daily_response = (
+        client.get(
+            (
+                "/api/caregivers/"
+                "care-records/daily"
+            ),
+            headers=context[
+                "caregiver_headers"
+            ],
+            params={
+                "assignment_id": str(
+                    other_assignment_id
+                ),
+                "care_date": (
+                    today.isoformat()
+                ),
+            },
+        )
+    )
+
+    assert (
+        hidden_daily_response
+        .status_code
+        == 404
+    ), hidden_daily_response.json()
+
+    assert (
+        hidden_daily_response
+        .json()["detail"]
+        == "Assignment not found."
     )
 
     own_list_response = client.get(
@@ -836,6 +1036,7 @@ def test_caregivers_can_only_read_own_records(
         own_record_id
         in own_record_ids
     )
+
     assert (
         other_record_id
         not in own_record_ids
@@ -858,6 +1059,12 @@ def test_caregivers_can_only_read_own_records(
         hidden_detail_response
         .status_code
         == 404
+    ), hidden_detail_response.json()
+
+    assert (
+        hidden_detail_response
+        .json()["detail"]
+        == "Care record not found."
     )
 
     other_list_response = client.get(
@@ -871,10 +1078,9 @@ def test_caregivers_can_only_read_own_records(
     )
 
     assert (
-        other_list_response
-        .status_code
+        other_list_response.status_code
         == 200
-    )
+    ), other_list_response.json()
 
     other_record_ids = {
         item["id"]
@@ -886,8 +1092,8 @@ def test_caregivers_can_only_read_own_records(
         other_record_id
         in other_record_ids
     )
+
     assert (
         own_record_id
         not in other_record_ids
     )
-    

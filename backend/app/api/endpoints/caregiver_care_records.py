@@ -14,6 +14,9 @@ from app.api.deps import (
     get_db,
     require_caregiver,
 )
+from app.core.service_time import (
+    get_service_today,
+)
 from app.models.caregiver import Caregiver
 from app.models.caregiver_assignment import (
     CaregiverAssignmentStatus,
@@ -120,6 +123,64 @@ def list_my_care_records(
         limit=limit,
     )
 
+@router.get(
+    "/daily",
+    response_model=CareRecordRead,
+)
+def get_my_daily_care_record(
+    assignment_id: UUID = Query(...),
+    care_date: date = Query(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_caregiver
+    ),
+) -> CareRecordRead:
+    caregiver = (
+        get_current_caregiver_or_404(
+            db,
+            current_user,
+        )
+    )
+
+    assignment = (
+        CareRecordService
+        .get_assignment_for_caregiver(
+            db,
+            assignment_id=assignment_id,
+            caregiver_id=caregiver.id,
+        )
+    )
+
+    if assignment is None:
+        raise HTTPException(
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+            ),
+            detail="Assignment not found.",
+        )
+
+    record = (
+        CareRecordService
+        .get_daily_record(
+            db,
+            assignment_id=assignment.id,
+            care_date=care_date,
+            caregiver_id=caregiver.id,
+        )
+    )
+
+    if record is None:
+        raise HTTPException(
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+            ),
+            detail=(
+                "Daily care record not found."
+            ),
+        )
+
+    return record
+
 @router.put(
     "/daily",
     response_model=CareRecordRead,
@@ -187,7 +248,7 @@ def upsert_my_daily_care_record(
             ),
         )
 
-    if record_in.care_date > date.today():
+    if (record_in.care_date > get_service_today()):
         raise HTTPException(
             status_code=(
                 status
@@ -208,7 +269,6 @@ def upsert_my_daily_care_record(
             payload=record_in,
         )
     )
-
 
 @router.get(
     "/{record_id}",

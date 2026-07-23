@@ -238,13 +238,18 @@ export async function loadAssignedPatientsWithSchedules() {
   return rows;
 }
 
-export function getTodayScheduleTasks(
-  schedule:
-    | AssignmentSchedule
-    | null
-) {
-  if (!schedule) {
-    return [] as ScheduleTask[];
+export function getScheduleTasksForDate(
+  schedule: AssignmentSchedule | null,
+  targetDate: Date
+): ScheduleTask[] {
+  if (
+    !schedule ||
+    !isDateWithinSchedulePeriod(
+      schedule,
+      targetDate
+    )
+  ) {
+    return [];
   }
 
   const dayNames = [
@@ -257,18 +262,59 @@ export function getTodayScheduleTasks(
     "토요일",
   ];
 
-  const today =
-    dayNames[new Date().getDay()];
+  const targetDay =
+    dayNames[targetDate.getDay()];
 
   return (
     schedule.result.weeklySchedule
       ?.find(
         (day) =>
           normalizeDay(day.day) ===
-          today
+          targetDay
       )
       ?.tasks ?? []
   );
+}
+
+export function getTodayScheduleTasks(
+  schedule: AssignmentSchedule | null
+): ScheduleTask[] {
+  return getScheduleTasksForDate(
+    schedule,
+    new Date()
+  );
+}
+
+export function isDateWithinSchedulePeriod(
+  schedule: AssignmentSchedule | null,
+  targetDate: Date
+) {
+  if (
+    !schedule ||
+    Number.isNaN(targetDate.getTime())
+  ) {
+    return false;
+  }
+
+  const targetDateKey =
+    toLocalDateKey(targetDate);
+
+  return (
+    schedule.start_date <= targetDateKey &&
+    targetDateKey <= schedule.end_date
+  );
+}
+
+function toLocalDateKey(date: Date) {
+  const year = date.getFullYear();
+  const month = String(
+    date.getMonth() + 1
+  ).padStart(2, "0");
+  const day = String(
+    date.getDate()
+  ).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
 }
 
 export function getAgeText(

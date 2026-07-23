@@ -65,6 +65,10 @@ export type CaregiverAssignment = {
   status: AssignmentStatus;
   memo: string | null;
 
+  requested_by: string | null;
+  approved_by: string | null;
+  cancelled_by: string | null;
+
   requested_at: string;
   approved_at: string | null;
   cancelled_at: string | null;
@@ -176,6 +180,40 @@ export async function getReceivedAssignments() {
     "/api/caregivers/assignments/received?limit=100"
   );
 }
+
+export async function acceptReceivedAssignment(
+  assignmentId: string
+) {
+  return apiClient<CaregiverAssignment>(
+    `/api/caregivers/assignments/${assignmentId}/accept`,
+    {
+      method: "PATCH",
+    }
+  );
+}
+
+export async function rejectReceivedAssignment(
+  assignmentId: string
+) {
+  return apiClient<CaregiverAssignment>(
+    `/api/caregivers/assignments/${assignmentId}/reject`,
+    {
+      method: "PATCH",
+    }
+  );
+}
+
+export function canViewAssignmentSchedule(
+  status: AssignmentStatus
+) {
+  return (
+    status === "REQUESTED" ||
+    status === "ACCEPTED" ||
+    status === "ACTIVE" ||
+    status === "COMPLETED"
+  );
+}
+
 
 export async function getAssignmentSchedule(
   assignmentId: string

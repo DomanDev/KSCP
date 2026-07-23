@@ -7,81 +7,16 @@ import {
   useState,
 } from "react";
 
-import { apiClient } from "@/lib/apiClient";
-
-type AssignmentStatus =
-  | "REQUESTED"
-  | "ACCEPTED"
-  | "REJECTED"
-  | "ACTIVE"
-  | "CANCELLED"
-  | "COMPLETED";
-
-type Assignment = {
-  id: string;
-  patient_id: string;
-  report_revision_id: string | null;
-  guardian_id: string;
-  caregiver_id: string;
-
-  patient_name: string | null;
-  patient_gender: string | null;
-  guardian_name: string | null;
-  caregiver_name: string | null;
-
-  hourly_rate: string | number | null;
-  start_date: string | null;
-  end_date: string | null;
-  status: AssignmentStatus;
-  memo: string | null;
-
-  requested_by: string | null;
-  approved_by: string | null;
-  cancelled_by: string | null;
-
-  requested_at: string;
-  approved_at: string | null;
-  cancelled_at: string | null;
-  created_at: string;
-  updated_at: string;
-};
-
-type ScheduleTask = {
-  time?: string;
-  category?: string;
-  title?: string;
-  detail?: string;
-  reason?: string;
-  priority?: string;
-};
-
-type DaySchedule = {
-  day?: string;
-  tasks?: ScheduleTask[];
-};
-
-type CareScheduleResult = {
-  format?: string;
-  weeklySchedule?: DaySchedule[];
-  vipPlan?: {
-    title?: string;
-    subtitle?: string;
-  };
-};
-
-type AssignmentSchedule = {
-  assignment_id: string;
-  patient_id: string;
-  patient_name: string;
-  report_revision_id: string;
-
-  assignment_status: AssignmentStatus;
-  start_date: string | null;
-  end_date: string | null;
-
-  result: CareScheduleResult;
-  approved_at: string | null;
-};
+import {
+  acceptReceivedAssignment,
+  canViewAssignmentSchedule,
+  getAssignmentSchedule,
+  getReceivedAssignments,
+  rejectReceivedAssignment,
+  type AssignmentSchedule,
+  type AssignmentStatus,
+  type CaregiverAssignment,
+} from "../_lib/caregiverApi";
 
 type StatusFilter =
   | "ALL"
@@ -109,20 +44,9 @@ const WEEKDAY_ORDER = [
   "일요일",
 ] as const;
 
-function canViewAssignmentSchedule(
-  status: AssignmentStatus
-) {
-  return (
-    status === "REQUESTED" ||
-    status === "ACCEPTED" ||
-    status === "ACTIVE" ||
-    status === "COMPLETED"
-  );
-}
-
 export default function CaregiverRequestsPage() {
   const [assignments, setAssignments] =
-    useState<Assignment[]>([]);
+    useState<CaregiverAssignment[]>([]);
 
   const [statusFilter, setStatusFilter] =
     useState<StatusFilter>("ALL");
@@ -189,9 +113,7 @@ export default function CaregiverRequestsPage() {
       setIsLoading(true);
       setErrorMessage("");
 
-      const rows = await apiClient<Assignment[]>(
-        "/api/caregivers/assignments/received?limit=100"
-      );
+      const rows = await getReceivedAssignments();
 
       setAssignments(rows);
     } catch (error) {
@@ -210,7 +132,7 @@ export default function CaregiverRequestsPage() {
   }, []);
 
   async function handleAssignmentResponse(
-    assignment: Assignment,
+    assignment: CaregiverAssignment,
     action: "accept" | "reject"
   ) {
     if (assignment.status !== "REQUESTED") {
@@ -232,12 +154,9 @@ export default function CaregiverRequestsPage() {
       setErrorMessage("");
 
       const updatedAssignment =
-        await apiClient<Assignment>(
-          `/api/caregivers/assignments/${assignment.id}/${action}`,
-          {
-            method: "PATCH",
-          }
-        );
+        await (action === "accept"
+          ? acceptReceivedAssignment(assignment.id)
+          : rejectReceivedAssignment(assignment.id));
 
       setAssignments((current) =>
         current.map((item) =>
@@ -266,7 +185,7 @@ export default function CaregiverRequestsPage() {
   }
 
   async function handleOpenSchedule(
-    assignment: Assignment
+    assignment: CaregiverAssignment
   ) {
     if (
       !canViewAssignmentSchedule(
@@ -284,9 +203,7 @@ export default function CaregiverRequestsPage() {
       setSelectedSchedule(null);
 
       const schedule =
-        await apiClient<AssignmentSchedule>(
-          `/api/caregivers/assignments/${assignment.id}/schedule`
-        );
+        await getAssignmentSchedule(assignment.id);
 
       setSelectedSchedule(schedule);
     } catch (error) {

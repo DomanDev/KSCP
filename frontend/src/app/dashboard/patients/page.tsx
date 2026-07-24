@@ -33,6 +33,33 @@ type AdminPatientSummary = {
   updated_at: string;
 };
 
+type AdminPatientDetail = AdminPatientSummary & {
+  relation: string | null;
+  phone: string | null;
+  diagnosis: string | null;
+  address: string | null;
+  memo: string | null;
+  assignments: {
+    id: string;
+    caregiver_id: string;
+    caregiver_name: string;
+    status: string;
+    start_date: string;
+    end_date: string;
+  }[];
+  workflow: {
+    survey_response_id: string | null;
+    survey_response_status: string | null;
+    survey_submitted_at: string | null;
+    ai_request_id: string | null;
+    ai_request_status: string | null;
+    ai_report_id: string | null;
+    ai_generation_status: string | null;
+    report_revision_id: string | null;
+    review_status: string | null;
+  };
+};
+
 
 type FilterKey =
   | "gender"
@@ -82,6 +109,34 @@ const careStatusLabel: Record<
   ACTIVE: "돌봄 중",
   INACTIVE: "비활성",
   DISCHARGED: "종료",
+};
+
+const assignmentStatusLabel: Record<string, string> = {
+  REQUESTED: "요청됨",
+  ACCEPTED: "수락됨",
+  REJECTED: "거절됨",
+  ACTIVE: "진행 중",
+  CANCELLED: "취소됨",
+  COMPLETED: "완료",
+};
+
+const workflowStatusLabel: Record<string, string> = {
+  SUBMITTED: "제출됨",
+  AI_GENERATING: "AI 생성 중",
+  AI_GENERATED: "AI 생성 완료",
+  AI_FAILED: "AI 생성 실패",
+  UNDER_REVIEW: "검토 중",
+  REVISED: "수정됨",
+  APPROVED: "승인됨",
+  DELIVERED: "전달됨",
+  REQUESTED: "승인 대기",
+  COMPLETED: "완료",
+  REJECTED: "거절됨",
+  PENDING: "대기",
+  GENERATING: "생성 중",
+  GENERATED: "생성 완료",
+  FAILED: "생성 실패",
+  DRAFT: "초안",
 };
 
 
@@ -229,6 +284,15 @@ export default function AdminPatientsPage() {
     setErrorMessage,
   ] = useState("");
 
+  const [selectedPatient, setSelectedPatient] =
+    useState<AdminPatientSummary | null>(null);
+  const [patientDetail, setPatientDetail] =
+    useState<AdminPatientDetail | null>(null);
+  const [isDetailLoading, setIsDetailLoading] =
+    useState(false);
+  const [detailErrorMessage, setDetailErrorMessage] =
+    useState("");
+
 
   const registrationPeriodError =
     registrationStartFilter &&
@@ -362,10 +426,6 @@ export default function AdminPatientsPage() {
 
   useEffect(() => {
     void loadPatients();
-
-    // 최초 한 번 전체 목록을 불러오고
-    // 이후 필터는 프론트에서 즉시 적용합니다.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
 
@@ -395,6 +455,34 @@ export default function AdminPatientsPage() {
 
     setRegistrationStartFilter("");
     setRegistrationEndFilter("");
+  }
+
+  async function openPatientDetail(patient: AdminPatientSummary) {
+    setSelectedPatient(patient);
+    setPatientDetail(null);
+    setDetailErrorMessage("");
+    setIsDetailLoading(true);
+
+    try {
+      const detail = await apiClient<AdminPatientDetail>(
+        `/api/admin/patients/${patient.id}`
+      );
+      setPatientDetail(detail);
+    } catch (error) {
+      console.error(error);
+      setDetailErrorMessage(
+        "환자 상세 정보를 불러오지 못했습니다. 관리자 권한과 서버 상태를 확인해 주세요."
+      );
+    } finally {
+      setIsDetailLoading(false);
+    }
+  }
+
+  function closePatientDetail() {
+    setSelectedPatient(null);
+    setPatientDetail(null);
+    setDetailErrorMessage("");
+    setIsDetailLoading(false);
   }
 
 
@@ -640,6 +728,10 @@ export default function AdminPatientsPage() {
                 <th className="px-4 py-3 font-bold">
                   등록일
                 </th>
+
+                <th className="px-4 py-3 text-center font-bold">
+                  관리
+                </th>
               </tr>
             </thead>
 
@@ -647,7 +739,7 @@ export default function AdminPatientsPage() {
               {isLoading ? (
                 <tr>
                   <td
-                    colSpan={9}
+                    colSpan={10}
                     className="px-4 py-12 text-center text-slate-500"
                   >
                     환자 목록을
@@ -658,7 +750,7 @@ export default function AdminPatientsPage() {
                   .length === 0 ? (
                 <tr>
                   <td
-                    colSpan={9}
+                    colSpan={10}
                     className="px-4 py-12 text-center text-slate-500"
                   >
                     검색 조건에 맞는
@@ -740,6 +832,18 @@ export default function AdminPatientsPage() {
                           patient.created_at
                         )}
                       </td>
+
+                      <td className="px-4 py-4 text-center">
+                        <button
+                          type="button"
+                          onClick={() => void openPatientDetail(patient)}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-[#ddcdbd] bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
+                          title="환자 상세 보기"
+                        >
+                          <span aria-hidden="true">◉</span>
+                          상세
+                        </button>
+                      </td>
                     </tr>
                   )
                 )
@@ -748,7 +852,262 @@ export default function AdminPatientsPage() {
           </table>
         </div>
       </section>
+
+      {selectedPatient && (
+        <PatientDetailModal
+          patientName={selectedPatient.name}
+          detail={patientDetail}
+          isLoading={isDetailLoading}
+          errorMessage={detailErrorMessage}
+          onClose={closePatientDetail}
+        />
+      )}
     </>
+  );
+}
+
+function PatientDetailModal({
+  patientName,
+  detail,
+  isLoading,
+  errorMessage,
+  onClose,
+}: {
+  patientName: string;
+  detail: AdminPatientDetail | null;
+  isLoading: boolean;
+  errorMessage: string;
+  onClose: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="patient-detail-title"
+        className="max-h-[90vh] w-full max-w-5xl overflow-y-auto rounded-lg bg-white shadow-xl"
+      >
+        <header className="sticky top-0 z-10 flex items-center justify-between border-b border-[#ead7c8] bg-white px-6 py-4">
+          <div>
+            <h2 id="patient-detail-title" className="text-lg font-bold text-slate-900">
+              환자 상세
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">{patientName}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex size-9 items-center justify-center rounded-md text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+            aria-label="환자 상세 닫기"
+            title="닫기"
+          >
+            <span className="text-xl leading-none" aria-hidden="true">
+              ×
+            </span>
+          </button>
+        </header>
+
+        <div className="p-6">
+          {isLoading && (
+            <p className="py-16 text-center text-sm text-slate-500">
+              환자 상세 정보를 불러오는 중입니다.
+            </p>
+          )}
+
+          {!isLoading && errorMessage && (
+            <p className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">
+              {errorMessage}
+            </p>
+          )}
+
+          {!isLoading && detail && (
+            <div className="space-y-8">
+              <DetailSection title="기본 정보">
+                <DetailGrid>
+                  <DetailItem label="이름" value={detail.name} />
+                  <DetailItem
+                    label="성별 / 나이"
+                    value={`${getLabel(genderLabel, detail.gender)}${
+                      detail.age !== null ? ` / ${detail.age}세` : ""
+                    }`}
+                  />
+                  <DetailItem label="생년월일" value={formatDate(detail.birth_date)} />
+                  <DetailItem label="연락처" value={detail.phone ?? "-"} />
+                  <DetailItem label="보호자와의 관계" value={detail.relation ?? "-"} />
+                  <DetailItem
+                    label="등록 상태"
+                    value={getLabel(careStatusLabel, detail.care_status)}
+                  />
+                </DetailGrid>
+              </DetailSection>
+
+              <DetailSection title="건강 및 돌봄 정보">
+                <DetailGrid>
+                  <DetailItem
+                    label="인지 상태"
+                    value={getLabel(cognitiveStatusLabel, detail.cognitive_status)}
+                  />
+                  <DetailItem
+                    label="거동 상태"
+                    value={getLabel(mobilityStatusLabel, detail.mobility_status)}
+                  />
+                  <DetailItem label="진단·건강 참고" value={detail.diagnosis ?? "-"} wide />
+                  <DetailItem label="주소" value={detail.address ?? "-"} wide />
+                  <DetailItem label="메모" value={detail.memo ?? "-"} wide />
+                </DetailGrid>
+              </DetailSection>
+
+              <DetailSection title="보호자 정보">
+                <DetailGrid>
+                  <DetailItem label="보호자" value={detail.guardian_name ?? "-"} />
+                  <DetailItem
+                    label="보호자 연락처"
+                    value={detail.guardian_phone ?? "-"}
+                  />
+                  <DetailItem label="보호자 ID" value={shortId(detail.guardian_id)} />
+                </DetailGrid>
+              </DetailSection>
+
+              <DetailSection title={`배정 현황 (${detail.assignments.length}건)`}>
+                {detail.assignments.length === 0 ? (
+                  <p className="text-sm text-slate-500">등록된 배정이 없습니다.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[620px] border-collapse text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-[#ead7c8] bg-[#fbfaf8]">
+                          <th className="px-3 py-2.5 font-bold">케어기버</th>
+                          <th className="px-3 py-2.5 font-bold">상태</th>
+                          <th className="px-3 py-2.5 font-bold">기간</th>
+                          <th className="px-3 py-2.5 font-bold">배정 ID</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {detail.assignments.map((assignment) => (
+                          <tr
+                            key={assignment.id}
+                            className="border-b border-[#f0e2d6] last:border-b-0"
+                          >
+                            <td className="px-3 py-3 font-semibold text-slate-800">
+                              {assignment.caregiver_name}
+                            </td>
+                            <td className="px-3 py-3">
+                              {getLabel(assignmentStatusLabel, assignment.status)}
+                            </td>
+                            <td className="px-3 py-3">
+                              {formatDate(assignment.start_date)} ~{" "}
+                              {formatDate(assignment.end_date)}
+                            </td>
+                            <td className="px-3 py-3 text-slate-500">
+                              {shortId(assignment.id)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </DetailSection>
+
+              <DetailSection title="설문 및 AI 케어 스케줄 상태">
+                <DetailGrid>
+                  <WorkflowItem
+                    label="설문 응답"
+                    id={detail.workflow.survey_response_id}
+                    status={detail.workflow.survey_response_status}
+                  />
+                  <WorkflowItem
+                    label="AI 생성 요청"
+                    id={detail.workflow.ai_request_id}
+                    status={detail.workflow.ai_request_status}
+                  />
+                  <WorkflowItem
+                    label="AI 보고서"
+                    id={detail.workflow.ai_report_id}
+                    status={detail.workflow.ai_generation_status}
+                  />
+                  <WorkflowItem
+                    label="관리자 검토본"
+                    id={detail.workflow.report_revision_id}
+                    status={detail.workflow.review_status}
+                  />
+                </DetailGrid>
+                <p className="mt-3 text-xs text-slate-400">
+                  이 화면은 상태와 식별자만 표시하며 설문 답변 및 AI 결과 본문은 제공하지
+                  않습니다.
+                </p>
+              </DetailSection>
+            </div>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function DetailSection({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section>
+      <h3 className="mb-3 border-b border-[#ead7c8] pb-2 text-base font-bold text-slate-900">
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+function DetailGrid({ children }: { children: ReactNode }) {
+  return <dl className="grid grid-cols-1 gap-x-8 gap-y-4 md:grid-cols-2">{children}</dl>;
+}
+
+function DetailItem({
+  label,
+  value,
+  wide = false,
+}: {
+  label: string;
+  value: string;
+  wide?: boolean;
+}) {
+  return (
+    <div className={wide ? "md:col-span-2" : undefined}>
+      <dt className="text-xs font-semibold text-slate-500">{label}</dt>
+      <dd className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-800">{value}</dd>
+    </div>
+  );
+}
+
+function WorkflowItem({
+  label,
+  id,
+  status,
+}: {
+  label: string;
+  id: string | null;
+  status: string | null;
+}) {
+  return (
+    <div>
+      <dt className="text-xs font-semibold text-slate-500">{label}</dt>
+      <dd className="mt-1 text-sm text-slate-800">
+        {id ? (
+          <>
+            <span className="font-semibold">
+              {getLabel(workflowStatusLabel, status)}
+            </span>
+            <span className="ml-2 text-xs text-slate-400">{shortId(id)}</span>
+          </>
+        ) : (
+          "연결된 데이터 없음"
+        )}
+      </dd>
+    </div>
   );
 }
 
@@ -967,4 +1326,11 @@ function formatDateOnly(
   }
 
   return `${year}.${month}.${day}`;
+}
+
+
+function shortId(value: string) {
+  return value.length > 12
+    ? `${value.slice(0, 8)}...`
+    : value;
 }

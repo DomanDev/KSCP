@@ -7,9 +7,13 @@ from fastapi.testclient import TestClient
 from app.core.security import create_access_token
 from app.db.session import SessionLocal
 from app.main import app
+from app.models.ai_report import AIReport, AIReportGenerationStatus
+from app.models.ai_request import AIRequest, AIRequestStatus
 from app.models.caregiver import Caregiver
 from app.models.caregiver_assignment import CaregiverAssignment
 from app.models.patient import Patient
+from app.models.report_revision import ReportRevision, ReportRevisionStatus
+from app.models.survey import Survey, SurveyResponse, SurveyResponseStatus
 from app.models.user import User, UserRole
 from app.services.auth_service import AuthService
 
@@ -190,3 +194,134 @@ def test_non_admin_cannot_list_admin_patients(admin_patient_context) -> None:
     )
 
     assert response.status_code == 403
+
+
+def test_admin_can_read_patient_detail_without_sensitive_workflow_content(
+    admin_patient_context,
+) -> None:
+    response = client.get(
+        f"/api/admin/patients/{admin_patient_context['patient'].id}",
+        headers=admin_patient_context["admin_headers"],
+    )
+
+    assert response.status_code == 200
+    patient = response.json()
+    assert patient["name"] == admin_patient_context["patient_name"]
+    assert patient["relation"] == "PARENT"
+    assert patient["phone"] == "010-9999-0000"
+    assert patient["diagnosis"] == "Sensitive diagnosis should not be in list response."
+    assert patient["address"] == "Sensitive address should not be in list response."
+    assert patient["memo"] == "Sensitive memo should not be in list response."
+    assert patient["assignments"][0]["caregiver_name"] == admin_patient_context["caregiver"].name
+    assert patient["assignments"][0]["status"] == "REQUESTED"
+    assert patient["workflow"]["survey_response_id"] is None
+    assert "profile" not in patient
+    assert "answers" not in patient
+    assert "original_result" not in patient
+    assert "revised_result" not in patient
+
+
+def test_non_admin_cannot_read_admin_patient_detail(admin_patient_context) -> None:
+    response = client.get(
+        f"/api/admin/patients/{admin_patient_context['patient'].id}",
+        headers=admin_patient_context["guardian_headers"],
+    )
+
+    assert response.status_code == 403
+
+
+def test_admin_patient_detail_returns_workflow_references_without_content(
+    admin_patient_context,
+) -> None:
+    db = SessionLocal()
+    survey = Survey(
+        title=f"Admin patient detail {uuid.uuid4()}",
+        version=1,
+        is_active=False,
+    )
+
+    try:
+        db.add(survey)
+        db.flush()
+        survey_response = SurveyResponse(
+            user_id=admin_patient_context["guardian"].id,
+            patient_id=admin_patient_context["patient"].id,
+            survey_id=survey.id,
+            answers={"sensitive_answer": "must not be returned"},
+            status=SurveyResponseStatus.SUBMITTED.value,
+        )
+        db.add(survey_response)
+        db.flush()
+        ai_report = AIReport(
+            survey_response_id=survey_response.id,
+            user_id=admin_patient_context["guardian"].id,
+            provider="fake",
+            prompt_version="test",
+            original_result={"sensitive": "must not be returned"},
+            generation_status=AIReportGenerationStatus.GENERATED.value,
+        )
+        db.add(ai_report)
+        db.flush()
+        ai_request = AIRequest(
+            user_id=admin_patient_context["guardian"].id,
+            survey_response_id=survey_response.id,
+            ai_report_id=ai_report.id,
+            status=AIRequestStatus.APPROVED.value,
+        )
+        revision = ReportRevision(
+            ai_report_id=ai_report.id,
+            survey_response_id=survey_response.id,
+            user_id=admin_patient_context["guardian"].id,
+            revised_result={"sensitive": "must not be returned"},
+            review_status=ReportRevisionStatus.UNDER_REVIEW.value,
+        )
+        db.add_all([ai_request, revision])
+        db.commit()
+
+        response = client.get(
+            f"/api/admin/patients/{admin_patient_context['patient'].id}",
+            headers=admin_patient_context["admin_headers"],
+        )
+
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["workflow"] == {
+            "survey_response_id": str(survey_response.id),
+            "survey_response_status": SurveyResponseStatus.SUBMITTED.value,
+            "survey_submitted_at": None,
+            "ai_request_id": str(ai_request.id),
+            "ai_request_status": AIRequestStatus.APPROVED.value,
+            "ai_report_id": str(ai_report.id),
+            "ai_generation_status": AIReportGenerationStatus.GENERATED.value,
+            "report_revision_id": str(revision.id),
+            "review_status": ReportRevisionStatus.UNDER_REVIEW.value,
+        }
+        assert "sensitive_answer" not in response.text
+        assert "original_result" not in response.text
+        assert "revised_result" not in response.text
+    finally:
+        db.rollback()
+        db.query(ReportRevision).filter(ReportRevision.ai_report_id == ai_report.id).delete(
+            synchronize_session=False
+        )
+        db.query(AIRequest).filter(AIRequest.ai_report_id == ai_report.id).delete(
+            synchronize_session=False
+        )
+        db.query(AIReport).filter(AIReport.id == ai_report.id).delete(
+            synchronize_session=False
+        )
+        db.query(SurveyResponse).filter(SurveyResponse.survey_id == survey.id).delete(
+            synchronize_session=False
+        )
+        db.query(Survey).filter(Survey.id == survey.id).delete(synchronize_session=False)
+        db.commit()
+        db.close()
+
+
+def test_missing_admin_patient_detail_returns_404(admin_patient_context) -> None:
+    response = client.get(
+        f"/api/admin/patients/{uuid.uuid4()}",
+        headers=admin_patient_context["admin_headers"],
+    )
+
+    assert response.status_code == 404

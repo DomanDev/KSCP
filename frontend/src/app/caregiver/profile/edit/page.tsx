@@ -691,12 +691,6 @@ export default function CaregiverProfileEditPage() {
 
               <div className="p-5">
                 <div className="overflow-hidden rounded-2xl border border-[#ddcdbd]">
-                  <AccountRow label="이메일">
-                    <span className="break-all font-medium text-slate-700">
-                      {accountInfo?.email || "-"}
-                    </span>
-                  </AccountRow>
-
                   <AccountRow label="역할">
                     <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-600">
                       {getRoleLabel(
@@ -704,6 +698,14 @@ export default function CaregiverProfileEditPage() {
                       )}
                     </span>
                   </AccountRow>
+                  
+                  <AccountRow label="이메일">
+                    <span className="break-all font-medium text-slate-700">
+                      {accountInfo?.email || "-"}
+                    </span>
+                  </AccountRow>
+
+                  
 
                   <AccountRow label="가입일">
                     <span className="text-slate-700">

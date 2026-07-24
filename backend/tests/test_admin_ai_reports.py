@@ -892,3 +892,211 @@ def test_failed_generation_does_not_create_revision(
         .count()
         == 0
     )
+
+
+def test_admin_can_delete_failed_ai_request_without_sensitive_audit_metadata(
+    admin_ai_report_context,
+) -> None:
+    db = admin_ai_report_context["db"]
+    survey_response = admin_ai_report_context["survey_response"]
+    admin = admin_ai_report_context["admin"]
+
+    report = AIReport(
+        survey_response_id=survey_response.id,
+        user_id=survey_response.user_id,
+        provider="admin-fake-provider",
+        prompt_version="care_report_v1",
+        generation_status=AIReportGenerationStatus.FAILED.value,
+        error_message="Provider failed with secret sk-test-sensitive.",
+    )
+    db.add(report)
+    db.flush()
+    ai_request = AIRequest(
+        user_id=survey_response.user_id,
+        survey_response_id=survey_response.id,
+        ai_report_id=report.id,
+        status=AIRequestStatus.APPROVED.value,
+        approved_by=admin.id,
+        approved_at=datetime.now(timezone.utc),
+    )
+    db.add(ai_request)
+    db.commit()
+    ai_request_id = ai_request.id
+    ai_report_id = report.id
+
+    delete_response = client.delete(
+        f"/api/admin/ai-approvals/{ai_request_id}",
+        headers=admin_ai_report_context["admin_headers"],
+    )
+
+    assert delete_response.status_code == 204
+
+    db.expire_all()
+    assert db.get(AIRequest, ai_request_id) is None
+    assert db.get(AIReport, ai_report_id) is None
+
+    audit_log = (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.action
+            == AuditLogAction.ADMIN_DELETED_AI_REQUEST.value,
+            AuditLog.target_id == ai_report_id,
+        )
+        .one()
+    )
+    assert audit_log.actor_user_id == admin.id
+    assert audit_log.target_type == AuditTargetType.AI_REPORT.value
+    assert audit_log.event_metadata == {
+        "endpoint": "delete_failed_or_rejected_ai_request",
+        "success": True,
+        "status_before": AIReportGenerationStatus.FAILED.value,
+        "status_after": "DELETED",
+        "safe_failure_category": "generation_failed",
+        "ai_request_id": str(ai_request_id),
+        "ai_report_id": str(ai_report_id),
+        "survey_response_id": str(survey_response.id),
+    }
+    assert "error_message" not in audit_log.event_metadata
+    assert "original_result" not in audit_log.event_metadata
+
+
+def test_ai_request_delete_requires_admin_and_failed_or_rejected_state(
+    admin_ai_report_context,
+) -> None:
+    db = admin_ai_report_context["db"]
+    survey_response = admin_ai_report_context["survey_response"]
+
+    report = AIReport(
+        survey_response_id=survey_response.id,
+        user_id=survey_response.user_id,
+        provider="placeholder",
+        prompt_version="care_report_v1",
+        generation_status=AIReportGenerationStatus.PENDING.value,
+    )
+    db.add(report)
+    db.flush()
+    ai_request = AIRequest(
+        user_id=survey_response.user_id,
+        survey_response_id=survey_response.id,
+        ai_report_id=report.id,
+        status=AIRequestStatus.REQUESTED.value,
+    )
+    db.add(ai_request)
+    db.commit()
+    ai_request_id = ai_request.id
+
+    forbidden_response = client.delete(
+        f"/api/admin/ai-approvals/{ai_request_id}",
+        headers=admin_ai_report_context["user_headers"],
+    )
+    assert forbidden_response.status_code == 403
+
+    conflict_response = client.delete(
+        f"/api/admin/ai-approvals/{ai_request_id}",
+        headers=admin_ai_report_context["admin_headers"],
+    )
+    assert conflict_response.status_code == 409
+    assert conflict_response.json()["detail"] == (
+        "Only failed or rejected AI requests can be deleted."
+    )
+
+    missing_response = client.delete(
+        f"/api/admin/ai-approvals/{uuid.uuid4()}",
+        headers=admin_ai_report_context["admin_headers"],
+    )
+    assert missing_response.status_code == 404
+
+
+def test_admin_can_delete_rejected_request_but_not_approved_result(
+    admin_ai_report_context,
+) -> None:
+    db = admin_ai_report_context["db"]
+    survey_response = admin_ai_report_context["survey_response"]
+    admin = admin_ai_report_context["admin"]
+
+    rejected_report = AIReport(
+        survey_response_id=survey_response.id,
+        user_id=survey_response.user_id,
+        provider="admin-fake-provider",
+        prompt_version="care_report_v1",
+        generation_status=AIReportGenerationStatus.GENERATED.value,
+        original_result={"summary": "Internal draft."},
+        generated_at=datetime.now(timezone.utc),
+    )
+    db.add(rejected_report)
+    db.flush()
+    rejected_request = AIRequest(
+        user_id=survey_response.user_id,
+        survey_response_id=survey_response.id,
+        ai_report_id=rejected_report.id,
+        status=AIRequestStatus.APPROVED.value,
+        approved_by=admin.id,
+        approved_at=datetime.now(timezone.utc),
+    )
+    rejected_revision = ReportRevision(
+        ai_report_id=rejected_report.id,
+        survey_response_id=survey_response.id,
+        user_id=survey_response.user_id,
+        revised_result={"summary": "Rejected internal draft."},
+        review_status=ReportRevisionStatus.REJECTED.value,
+        reviewed_by=admin.id,
+        reviewed_at=datetime.now(timezone.utc),
+    )
+    db.add_all([rejected_request, rejected_revision])
+    db.commit()
+    rejected_request_id = rejected_request.id
+    rejected_report_id = rejected_report.id
+    rejected_revision_id = rejected_revision.id
+
+    rejected_response = client.delete(
+        f"/api/admin/ai-approvals/{rejected_request_id}",
+        headers=admin_ai_report_context["admin_headers"],
+    )
+    assert rejected_response.status_code == 204
+    db.expire_all()
+    assert db.get(AIReport, rejected_report_id) is None
+    assert db.get(ReportRevision, rejected_revision_id) is None
+
+    approved_report = AIReport(
+        survey_response_id=survey_response.id,
+        user_id=survey_response.user_id,
+        provider="admin-fake-provider",
+        prompt_version="care_report_v1",
+        generation_status=AIReportGenerationStatus.GENERATED.value,
+        original_result={"summary": "Internal approved draft."},
+        generated_at=datetime.now(timezone.utc),
+    )
+    db.add(approved_report)
+    db.flush()
+    approved_request = AIRequest(
+        user_id=survey_response.user_id,
+        survey_response_id=survey_response.id,
+        ai_report_id=approved_report.id,
+        status=AIRequestStatus.COMPLETED.value,
+        approved_by=admin.id,
+        approved_at=datetime.now(timezone.utc),
+    )
+    approved_revision = ReportRevision(
+        ai_report_id=approved_report.id,
+        survey_response_id=survey_response.id,
+        user_id=survey_response.user_id,
+        revised_result={"summary": "Approved result."},
+        review_status=ReportRevisionStatus.APPROVED.value,
+        reviewed_by=admin.id,
+        reviewed_at=datetime.now(timezone.utc),
+        approved_by=admin.id,
+        approved_at=datetime.now(timezone.utc),
+    )
+    db.add_all([approved_request, approved_revision])
+    db.commit()
+
+    approved_response = client.delete(
+        f"/api/admin/ai-approvals/{approved_request.id}",
+        headers=admin_ai_report_context["admin_headers"],
+    )
+    assert approved_response.status_code == 409
+    assert approved_response.json()["detail"] == (
+        "Approved AI requests cannot be deleted."
+    )
+    assert db.get(AIReport, approved_report.id) is not None
+    assert db.get(ReportRevision, approved_revision.id) is not None

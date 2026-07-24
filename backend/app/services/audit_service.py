@@ -21,6 +21,7 @@ class AuditService:
         "status_before",
         "status_after",
         "safe_failure_category",
+        "ai_request_id",
         "ai_report_id",
         "survey_response_id",
         "report_revision_id",

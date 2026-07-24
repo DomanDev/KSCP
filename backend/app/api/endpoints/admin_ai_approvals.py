@@ -7,6 +7,7 @@ from fastapi import (
     HTTPException,
     Query,
     Request,
+    Response,
     status,
 )
 from sqlalchemy.orm import Session
@@ -25,7 +26,11 @@ from app.schemas.ai_request import (
     AIApproveAndGenerateRead,
     AIRequestRead,
 )
-from app.services.ai_approval_service import AIApprovalService
+from app.services.ai_approval_service import (
+    AIApprovalDeleteConflictError,
+    AIApprovalNotFoundError,
+    AIApprovalService,
+)
 from app.services.ai_provider import AIProvider
 from app.services.ai_provider_factory import (
     AIProviderConfigurationError,
@@ -63,6 +68,60 @@ def list_ai_approval_items(
         user_id=user_id,
         survey_response_id=survey_response_id,
     )
+
+
+@router.delete(
+    "/{request_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_failed_or_rejected_ai_request(
+    request_id: UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+) -> Response:
+    try:
+        deleted = AIApprovalService.delete_failed_or_rejected_request(
+            db,
+            request_id,
+        )
+    except AIApprovalNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="AI request not found.",
+        )
+    except AIApprovalDeleteConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        )
+
+    # 삭제된 내용 대신 식별자와 상태만 남겨 민감한 AI 결과가 audit에 유입되지 않게 한다.
+    AuditService.create_audit_log(
+        db,
+        actor_user_id=current_admin.id,
+        actor_role=AuditActorRole.ADMIN,
+        action=AuditLogAction.ADMIN_DELETED_AI_REQUEST,
+        target_type=AuditTargetType.AI_REPORT,
+        target_id=deleted.ai_report_id,
+        target_user_id=deleted.target_user_id,
+        metadata={
+            "endpoint": "delete_failed_or_rejected_ai_request",
+            "success": True,
+            "status_before": deleted.status_before,
+            "status_after": "DELETED",
+            "safe_failure_category": (
+                deleted.safe_failure_category
+            ),
+            "ai_request_id": deleted.ai_request_id,
+            "ai_report_id": deleted.ai_report_id,
+            "survey_response_id": deleted.survey_response_id,
+        },
+        request=request,
+    )
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
 
 def get_ai_provider() -> AIProvider:
     try:

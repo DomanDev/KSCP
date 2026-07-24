@@ -457,6 +457,41 @@ export default function AdminAIApprovalsPage() {
     );
   }
 
+  async function deleteAIRequest(
+    item: AIApprovalSummary
+  ) {
+    if (
+      item.ai_request_id === null ||
+      !isRejectedOrFailed(item)
+    ) {
+      setActionMessage(
+        "생성 실패 또는 반려된 AI 요청만 삭제할 수 있습니다."
+      );
+      return;
+    }
+
+    const patientLabel =
+      item.patient_name ?? "이 환자";
+    const confirmed = window.confirm(
+      `${patientLabel}의 실패·반려 AI 요청을 삭제하시겠습니까?\n삭제된 요청은 복구할 수 없습니다.`
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    await runAction(
+      "실패·반려 AI 요청을 삭제했습니다.",
+      () =>
+        apiClient(
+          `/api/admin/ai-approvals/${item.ai_request_id}`,
+          {
+            method: "DELETE",
+          }
+        )
+    );
+  }
+
   async function createRevision(
     item: AIApprovalSummary,
     refreshDetail = false
@@ -750,6 +785,7 @@ export default function AdminAIApprovalsPage() {
                           onCreateRevision={createRevision}
                           onCompleteReview={completeReview}
                           onRequestApproval={requestApproval}
+                          onDelete={deleteAIRequest}
                         />
                       </div>
                     </td>
@@ -847,6 +883,7 @@ function RowActionButtons({
   onCreateRevision,
   onCompleteReview,
   onRequestApproval,
+  onDelete,
 }: {
   item: AIApprovalSummary;
   isWorking: boolean;
@@ -863,7 +900,26 @@ function RowActionButtons({
     revisionId: string,
     patientName: string | null
   ) => void;
+  onDelete: (
+    item: AIApprovalSummary
+  ) => Promise<void>;
 }) {
+  if (isRejectedOrFailed(item)) {
+    if (item.ai_request_id === null) {
+      return null;
+    }
+
+    return (
+      <ActionButton
+        disabled={isWorking}
+        onClick={() => void onDelete(item)}
+        tone="danger"
+      >
+        삭제
+      </ActionButton>
+    );
+  }
+
   if (
     item.generation_status === "PENDING"
   ) {
@@ -954,17 +1010,24 @@ function ActionButton({
   children,
   disabled,
   onClick,
+  tone = "primary",
 }: {
   children: ReactNode;
   disabled: boolean;
   onClick: () => void;
+  tone?: "primary" | "danger";
 }) {
+  const toneClass =
+    tone === "danger"
+      ? "bg-rose-600 hover:bg-rose-700"
+      : "bg-[#b85c3d] hover:bg-[#a64f34]";
+
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="whitespace-nowrap rounded-md bg-[#b85c3d] px-3 py-1.5 font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:opacity-50"
+      className={`whitespace-nowrap rounded-md px-3 py-1.5 font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50 ${toneClass}`}
     >
       {children}
     </button>

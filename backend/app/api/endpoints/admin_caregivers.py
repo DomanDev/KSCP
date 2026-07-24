@@ -9,6 +9,7 @@ from app.schemas.caregiver import (
     AdminCaregiverRead,
     AdminCaregiverUpdate,
     CaregiverAssignmentRead,
+    CaregiverAssignmentScheduleRead,
 )
 from app.services.caregiver_service import CaregiverService
 from app.models.caregiver_assignment import (
@@ -119,6 +120,62 @@ def get_admin_caregiver_assignment(
         )
 
     return result
+
+
+@router.get(
+    "/caregiver-assignments/{assignment_id}/schedule",
+    response_model=CaregiverAssignmentScheduleRead,
+)
+def get_admin_caregiver_assignment_schedule(
+    assignment_id: UUID,
+    db: Session = Depends(get_db),
+    _current_admin: User = Depends(require_admin),
+) -> CaregiverAssignmentScheduleRead:
+    assignment = CaregiverService.get_assignment(
+        db,
+        assignment_id,
+    )
+
+    if assignment is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Assignment not found.",
+        )
+
+    # 관리자 화면에도 원본 AI 결과가 아닌 최종 승인된 검토본만 제공한다.
+    schedule_row = (
+        CaregiverService.get_approved_schedule_for_assignment(
+            db,
+            assignment=assignment,
+        )
+    )
+
+    if schedule_row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Approved care schedule not found.",
+        )
+
+    revision, patient = schedule_row
+
+    if not isinstance(revision.revised_result, dict):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Approved care schedule result is unavailable.",
+        )
+
+    return CaregiverAssignmentScheduleRead(
+        assignment_id=assignment.id,
+        patient_id=patient.id,
+        patient_name=patient.name,
+        report_revision_id=revision.id,
+        assignment_status=assignment.status,
+        start_date=assignment.start_date,
+        end_date=assignment.end_date,
+        result=revision.revised_result,
+        approved_at=revision.approved_at,
+    )
+
 
 @router.patch(
     "/caregiver-assignments/"

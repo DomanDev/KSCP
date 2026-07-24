@@ -55,8 +55,9 @@ class SanitizedSurveyInputBuilder:
         answers: dict[str, Any],
         questions_by_key: dict[str, Any],
         patient_name: str | None = None,
-    ) -> tuple[dict[str, Any], list[str]]:
-        normalized_answers: dict[str, Any] = {}
+    ) -> tuple[dict[str, Any], dict[str, Any], list[str]]:
+        structured_facts: dict[str, Any] = {}
+        user_narrative_notes: dict[str, Any] = {}
         excluded_fields: list[str] = []
 
         for key, value in answers.items():
@@ -69,6 +70,7 @@ class SanitizedSurveyInputBuilder:
                 continue
 
             # 1. 서술형 문항 타입이거나, 명시된 APPROVED_NARRATIVE_KEYS인 경우 긴 텍스트 비식별화 처리
+            # user_narrative_notes (주관식 필드 전용) 영역으로 분리
             if (
                 question_type in SanitizedSurveyInputBuilder.FREE_TEXT_TYPES
                 or question_key in SanitizedSurveyInputBuilder.APPROVED_NARRATIVE_KEYS
@@ -78,18 +80,23 @@ class SanitizedSurveyInputBuilder:
                     patient_name=patient_name
                 )
                 if narrative is not None:
-                    normalized_answers[question_key] = narrative
+                    user_narrative_notes[question_key] = narrative
                 else:
                     excluded_fields.append(question_key)
             
             # 2. 그 외 정형화된 안전한 데이터 타입 처리
+            # structured_facts (정형 데이터 전용) 영역으로 분류
             elif SanitizedSurveyInputBuilder._is_safe_structured_value(value):
-                normalized_answers[question_key] = value
+                structured_facts[question_key] = value
             else:
                 excluded_fields.append(question_key)
 
-        return dict(sorted(normalized_answers.items())), sorted(excluded_fields)
-
+        return (
+            dict(sorted(structured_facts.items())), 
+            dict(sorted(user_narrative_notes.items())), 
+            sorted(excluded_fields)
+        )
+    
     @staticmethod
     def _is_safe_structured_value(value: Any) -> bool:
         if isinstance(value, bool):

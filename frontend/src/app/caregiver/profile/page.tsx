@@ -1,25 +1,35 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 
-import { caregiverProfile } from "../_data/caregiverDashboard";
+import {
+  getMyCaregiverProfile,
+  updateMyCaregiverProfile,
+  type CaregiverProfileResponse,
+} from "../_lib/caregiverApi";
 
-type AvailabilityGrid = Record<string, number[]>;
+const weekDays = [
+  "월",
+  "화",
+  "수",
+  "목",
+  "금",
+  "토",
+  "일",
+] as const;
 
-type ProfilePayload = {
-  introduction: string;
-  services: string[];
-  serviceAreas: string[];
-  languages: string[];
-  baseHourlyRate: number;
-  certifications: string[];
-  availability: AvailabilityGrid;
-};
+const hours = [
+  6, 7, 8, 9, 10, 11,
+  12, 13, 14, 15, 16, 17,
+  18, 19, 20, 21, 22, 23,
+] as const;
 
-const PROFILE_STORAGE_KEY = "careadvisor:caregiver:profile:v1";
-
-const weekDays = ["월", "화", "수", "목", "금", "토", "일"];
-const hours = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+type WeekDay = (typeof weekDays)[number];
+type AvailabilityGrid = Record<WeekDay, number[]>;
 
 const serviceOptions = [
   "신체 돌봄",
@@ -51,39 +61,375 @@ const serviceIconMap: Record<string, string> = {
   "산책 동행": "🌿",
 };
 
-const initialIntroduction = "13년 경력의 전문 요양보호사입니다. 비의료 돌봄 서비스를 정성껏 제공합니다.";
-const initialServices = ["운동 보조", "복약 알림", "이동 지원", "인지 활동"];
-const initialAreas = ["마포구", "동대문구"];
-const initialLanguages = ["한국어", "영어"];
-const initialCertifications = ["요양보호사", "치매전문교육"];
+type CaregiverProfileForm = {
+  name: string;
+  introduction: string;
+  services: string[];
+  serviceAreas: string[];
+  languages: string[];
+  baseHourlyRate: string;
+  certifications: string[];
+  availability: AvailabilityGrid;
+};
+
+function mapCaregiverProfileToForm(
+  profile: CaregiverProfileResponse
+): CaregiverProfileForm {
+  return {
+    name:
+      profile.name?.trim() ||
+      "간병인",
+
+    introduction:
+      profile.introduction?.trim() ||
+      "",
+
+    services:
+      toStringArray(
+        profile.services
+      ),
+
+    serviceAreas:
+      toStringArray(
+        profile.service_regions
+      ),
+
+    languages:
+      toStringArray(
+        profile.languages
+      ),
+
+    baseHourlyRate:
+      toHourlyRateInput(
+        profile.base_hourly_rate
+      ),
+
+    certifications:
+      toStringArray(
+        profile.certifications
+      ),
+
+    availability:
+      toAvailabilityGrid(
+        profile.availability
+      ),
+  };
+}
+
+function toStringArray(
+  values: unknown
+) {
+  if (!Array.isArray(values)) {
+    return [];
+  }
+
+  return Array.from(
+    new Set(
+      values
+        .filter(
+          (
+            value
+          ): value is string =>
+            typeof value ===
+              "string" &&
+            value.trim().length >
+              0
+        )
+        .map((value) =>
+          value.trim()
+        )
+    )
+  );
+}
+
+function toHourlyRateInput(
+  value: string | number | null
+) {
+  if (
+    value === null ||
+    value === ""
+  ) {
+    return "";
+  }
+
+  const parsedValue =
+    Number(value);
+
+  if (
+    !Number.isFinite(
+      parsedValue
+    ) ||
+    parsedValue < 0
+  ) {
+    return "";
+  }
+
+  return String(
+    Math.trunc(parsedValue)
+  );
+}
+
+function toAvailabilityGrid(
+  value: unknown
+): AvailabilityGrid {
+  const source =
+    value &&
+    typeof value === "object" &&
+    !Array.isArray(value)
+      ? (value as Record<
+          string,
+          unknown
+        >)
+      : {};
+
+  const normalizedSource =
+    Object.entries(source).reduce<
+      Record<string, unknown>
+    >(
+      (result, [key, entryValue]) => {
+        result[
+          key.trim().toLowerCase()
+        ] = entryValue;
+
+        return result;
+      },
+      {}
+    );
+
+  const aliases: Record<
+    WeekDay,
+    string[]
+  > = {
+    월: ["월", "월요일", "mon", "monday"],
+    화: ["화", "화요일", "tue", "tuesday"],
+    수: ["수", "수요일", "wed", "wednesday"],
+    목: ["목", "목요일", "thu", "thursday"],
+    금: ["금", "금요일", "fri", "friday"],
+    토: ["토", "토요일", "sat", "saturday"],
+    일: ["일", "일요일", "sun", "sunday"],
+  };
+
+  return weekDays.reduce(
+    (result, day) => {
+      const rawHours = aliases[day]
+        .map(
+          (alias) =>
+            normalizedSource[
+              alias.toLowerCase()
+            ]
+        )
+        .find(Array.isArray);
+
+      result[day] =
+        Array.isArray(rawHours)
+          ? Array.from(
+              new Set(
+                rawHours
+                  .map(Number)
+                  .filter(
+                    (hour) =>
+                      Number.isInteger(
+                        hour
+                      ) &&
+                      hours.includes(
+                        hour as (
+                          typeof hours
+                        )[number]
+                      )
+                  )
+              )
+            ).sort(
+              (first, second) =>
+                first - second
+            )
+          : [];
+
+      return result;
+    },
+    {} as AvailabilityGrid
+  );
+}
 
 export default function CaregiverProfilePage() {
-  const [introduction, setIntroduction] = useState(initialIntroduction);
-  const [selectedServices, setSelectedServices] = useState<string[]>(initialServices);
-  const [serviceInput, setServiceInput] = useState("");
-  const [isServiceOpen, setIsServiceOpen] = useState(false);
-  const [serviceAreas, setServiceAreas] = useState<string[]>(initialAreas);
-  const [areaInput, setAreaInput] = useState("");
-  const [languages, setLanguages] = useState<string[]>(initialLanguages);
-  const [languageInput, setLanguageInput] = useState("");
-  const [baseHourlyRate, setBaseHourlyRate] = useState(String(caregiverProfile.baseHourlyRate));
-  const [certifications, setCertifications] = useState<string[]>(initialCertifications);
-  const [certificationInput, setCertificationInput] = useState("");
-  const [availability, setAvailability] = useState<AvailabilityGrid>(() => createAvailability([9, 10, 11, 12, 13, 14, 15, 16]));
-  const [saveMessage, setSaveMessage] = useState("");
+  const [
+    profileName,
+    setProfileName,
+  ] = useState("간병인");
 
-  const profilePayload = useMemo<ProfilePayload>(
-    () => ({
-      introduction,
-      services: selectedServices,
-      serviceAreas,
-      languages,
-      baseHourlyRate: Number(baseHourlyRate.replace(/,/g, "")) || 0,
-      certifications,
-      availability,
-    }),
-    [availability, baseHourlyRate, certifications, introduction, languages, selectedServices, serviceAreas]
+  const [
+    introduction,
+    setIntroduction,
+  ] = useState("");
+
+  const [
+    selectedServices,
+    setSelectedServices,
+  ] = useState<string[]>([]);
+
+  const [
+    serviceInput,
+    setServiceInput,
+  ] = useState("");
+
+  const [
+    isServiceOpen,
+    setIsServiceOpen,
+  ] = useState(false);
+
+  const [
+    serviceAreas,
+    setServiceAreas,
+  ] = useState<string[]>([]);
+
+  const [
+    areaInput,
+    setAreaInput,
+  ] = useState("");
+
+  const [
+    languages,
+    setLanguages,
+  ] = useState<string[]>([]);
+
+  const [
+    languageInput,
+    setLanguageInput,
+  ] = useState("");
+
+  const [
+    baseHourlyRate,
+    setBaseHourlyRate,
+  ] = useState("");
+
+  const [
+    certifications,
+    setCertifications,
+  ] = useState<string[]>([]);
+
+  const [
+    certificationInput,
+    setCertificationInput,
+  ] = useState("");
+
+  const [
+    availability,
+    setAvailability,
+  ] = useState<AvailabilityGrid>(
+    emptyAvailability
   );
+
+  const [
+    isLoading,
+    setIsLoading,
+  ] = useState(true);
+
+  const [
+    isSaving,
+    setIsSaving,
+  ] = useState(false);
+
+  const [
+    isProfileLoaded,
+    setIsProfileLoaded,
+  ] = useState(false);
+
+  const [
+    errorMessage,
+    setErrorMessage,
+  ] = useState("");
+
+  const [
+    saveMessage,
+    setSaveMessage,
+  ] = useState("");
+
+  const applyProfileResponse =
+    useCallback(
+      (
+        profile:
+          CaregiverProfileResponse
+      ) => {
+        const form =
+          mapCaregiverProfileToForm(
+            profile
+          );
+
+        setProfileName(
+          form.name
+        );
+
+        setIntroduction(
+          form.introduction
+        );
+
+        setSelectedServices(
+          form.services
+        );
+
+        setServiceAreas(
+          form.serviceAreas
+        );
+
+        setLanguages(
+          form.languages
+        );
+
+        setBaseHourlyRate(
+          form.baseHourlyRate
+        );
+
+        setCertifications(
+          form.certifications
+        );
+
+        setAvailability(
+          form.availability
+        );
+      },
+      []
+    );
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadProfile() {
+      try {
+        setIsLoading(true);
+        setIsProfileLoaded(false);
+        setErrorMessage("");
+        setSaveMessage("");
+
+        const profile =
+          await getMyCaregiverProfile();
+
+        if (isMounted) {
+          applyProfileResponse(
+            profile
+          );
+          setIsProfileLoaded(true);
+        }
+      } catch (error) {
+        console.error(error);
+
+        if (isMounted) {
+          setIsProfileLoaded(false);
+          setErrorMessage(
+            "간병인 프로필을 불러오지 못했습니다. 로그인 상태와 백엔드 서버를 확인해 주세요."
+          );
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    void loadProfile();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [applyProfileResponse]);
 
   function toggleService(service: string) {
     setSelectedServices((current) =>
@@ -105,11 +451,99 @@ export default function CaregiverProfilePage() {
     setSelectedServices((current) => current.filter((item) => item !== service));
   }
 
-  function saveProfile() {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profilePayload));
+  async function saveProfile() {
+    if (
+      isSaving ||
+      !isProfileLoaded
+    ) {
+      return;
     }
-    setSaveMessage("케어기버 프로필이 임시 저장되었습니다. 추후 FastAPI 프로필 API로 교체하면 됩니다.");
+
+    const rateText =
+      baseHourlyRate.trim();
+
+    const normalizedRate =
+      rateText
+        ? Number(rateText)
+        : null;
+
+    if (
+      normalizedRate !== null &&
+      (
+        !Number.isFinite(
+          normalizedRate
+        ) ||
+        normalizedRate < 0
+      )
+    ) {
+      setErrorMessage(
+        "기본 시급은 0 이상의 숫자로 입력해 주세요."
+      );
+      setSaveMessage("");
+      return;
+    }
+
+    try {
+      setIsSaving(true);
+      setErrorMessage("");
+      setSaveMessage("");
+
+      const updatedProfile =
+        await updateMyCaregiverProfile(
+          {
+            introduction:
+              introduction.trim() ||
+              null,
+
+            services:
+              selectedServices,
+
+            service_regions:
+              serviceAreas,
+
+            languages,
+
+            certifications,
+
+            availability,
+
+            base_hourly_rate:
+              normalizedRate,
+          }
+        );
+
+      applyProfileResponse(
+        updatedProfile
+      );
+
+      setSaveMessage(
+        "간병인 프로필이 저장되었습니다."
+      );
+
+      window.dispatchEvent(
+        new Event(
+          "user-profile-updated"
+        )
+      );
+    } catch (error) {
+      console.error(error);
+
+      setErrorMessage(
+        "간병인 프로필을 저장하지 못했습니다. 로그인 상태와 백엔드 서버를 확인해 주세요."
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  if (isLoading) {
+    return (
+      <section className="rounded-3xl border border-[#ead7c8] bg-white p-10 text-center shadow-sm">
+        <p className="font-semibold text-slate-600">
+          간병인 프로필을 불러오는 중입니다.
+        </p>
+      </section>
+    );
   }
 
   return (
@@ -125,11 +559,18 @@ export default function CaregiverProfilePage() {
           </div>
           <div className="flex items-center gap-3 rounded-2xl border border-[#ead7c8] bg-[#fffaf6] px-4 py-3">
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#a67c3d] text-xl font-bold text-white">
-              권
+              {profileName.trim()[0] ??
+                "간"}
             </div>
+
             <div>
-              <p className="font-bold text-slate-900">{caregiverProfile.name} {caregiverProfile.role}님</p>
-              <p className="mt-1 text-xs text-slate-500">프로필 편집 모드</p>
+              <p className="font-bold text-slate-900">
+                {profileName} 간병인님
+              </p>
+
+              <p className="mt-1 text-xs text-slate-500">
+                프로필 편집 모드
+              </p>
             </div>
           </div>
         </div>
@@ -178,23 +619,47 @@ export default function CaregiverProfilePage() {
                 />
                 <button
                   type="button"
-                  onClick={() => setIsServiceOpen((current) => !current)}
+                  aria-label={
+                    isServiceOpen
+                      ? "서비스 목록 닫기"
+                      : "서비스 목록 열기"
+                  }
+                  aria-expanded={
+                    isServiceOpen
+                  }
+                  aria-controls="caregiver-service-options"
+                  onClick={() =>
+                    setIsServiceOpen(
+                      (current) =>
+                        !current
+                    )
+                  }
                   className="ml-auto rounded-md px-2 py-1 text-sm text-slate-400 hover:text-[#1f3b2d]"
                 >
-                 ⌄
+                  ⌄
                 </button>
               </div>
             </div>
 
             {isServiceOpen && (
-              <div className="absolute left-0 right-0 z-20 mt-2 max-h-72 overflow-y-auto rounded-2xl border border-[#ead7c8] bg-white p-2 shadow-xl">
+              <div
+                id="caregiver-service-options"
+                className="absolute left-0 right-0 z-20 mt-2 max-h-72 overflow-y-auto rounded-2xl border border-[#ead7c8] bg-white p-2 shadow-xl"
+              >
                 {serviceOptions.map((service) => {
                   const isSelected = selectedServices.includes(service);
                   return (
                     <button
                       key={service}
                       type="button"
-                      onClick={() => toggleService(service)}
+                      aria-pressed={
+                        isSelected
+                      }
+                      onClick={() =>
+                        toggleService(
+                          service
+                        )
+                      }
                       className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm transition ${
                         isSelected ? "bg-slate-700 text-white" : "text-slate-700 hover:bg-[#fffaf6]"
                       }`}
@@ -224,44 +689,117 @@ export default function CaregiverProfilePage() {
               <PresetButton label="평일 09-17시" onClick={() => setAvailability(createAvailability([9, 10, 11, 12, 13, 14, 15, 16]))} />
               <PresetButton label="평일 오전 (06-11)" onClick={() => setAvailability(createAvailability([6, 7, 8, 9, 10], ["월", "화", "수", "목", "금"]))} />
               <PresetButton label="평일 야간 (18-23)" onClick={() => setAvailability(createAvailability([18, 19, 20, 21, 22], ["월", "화", "수", "목", "금"]))} />
-              <PresetButton label="전 요일 24시간" onClick={() => setAvailability(createAvailability(hours, weekDays))} />
+              <PresetButton label="전 요일 06-24시" onClick={() => setAvailability(createAvailability(hours, weekDays))} />
               <PresetButton label="전체 지우기" onClick={() => setAvailability(emptyAvailability())} />
             </div>
           </div>
 
           <div className="overflow-x-auto rounded-2xl border border-[#ead7c8]">
-            <table className="w-full min-w-[980px] border-collapse text-xs">
+            <table className="w-full min-w-[900px] table-fixed border-separate border-spacing-0 text-xs">
               <thead>
                 <tr className="bg-slate-50 text-slate-500">
-                  <th className="w-28 border-b border-r border-[#ead7c8] px-3 py-2 text-left font-semibold">요일 / 시간</th>
-                  {hours.map((hour) => (
-                    <th key={hour} className="border-b border-r border-[#ead7c8] px-3 py-2 text-center font-semibold">
-                      {hour}
-                    </th>
-                  ))}
+                  <th className="w-[84px] min-w-[84px] border-b border-r border-[#ead7c8] px-2 py-2 text-center font-semibold">
+                    요일 / 시간
+                  </th>
+
+                  {hours.map(
+                    (
+                      hour,
+                      hourIndex
+                    ) => (
+                      <th
+                        key={hour}
+                        className={`border-b border-[#ead7c8] px-1 py-2 text-center font-semibold ${
+                          hourIndex <
+                          hours.length - 1
+                            ? "border-r"
+                            : ""
+                        }`}
+                      >
+                        {hour}
+                      </th>
+                    )
+                  )}
                 </tr>
               </thead>
+
               <tbody>
-                {weekDays.map((day) => (
-                  <tr key={day}>
-                    <th className="border-r border-[#ead7c8] bg-white px-3 py-3 text-left font-bold text-slate-700">{day}</th>
-                    {hours.map((hour) => {
-                      const selected = availability[day]?.includes(hour) ?? false;
-                      return (
-                        <td key={`${day}-${hour}`} className="border-r border-t border-[#f0e2d6] p-0">
-                          <button
-                            type="button"
-                            onClick={() => setAvailability((current) => toggleAvailability(current, day, hour))}
-                            className={`h-8 w-full transition ${
-                              selected ? "bg-blue-500 hover:bg-blue-600" : "bg-white hover:bg-blue-50"
-                            }`}
-                            aria-label={`${day} ${hour}시 ${selected ? "해제" : "선택"}`}
-                          />
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
+                {weekDays.map(
+                  (day, dayIndex) => {
+                    const isLastRow =
+                      dayIndex ===
+                      weekDays.length - 1;
+
+                    return (
+                      <tr key={day}>
+                        <th
+                          className={`w-[84px] min-w-[84px] border-r border-[#ead7c8] bg-white px-2 py-2 text-center font-bold text-slate-700 ${
+                            isLastRow
+                              ? ""
+                              : "border-b"
+                          }`}
+                        >
+                          {day}요일
+                        </th>
+
+                        {hours.map(
+                          (
+                            hour,
+                            hourIndex
+                          ) => {
+                            const selected =
+                              availability[
+                                day
+                              ]?.includes(
+                                hour
+                              ) ?? false;
+
+                            return (
+                              <td
+                                key={`${day}-${hour}`}
+                                className={`border-[#ead7c8] p-0 ${
+                                  !isLastRow
+                                    ? "border-b"
+                                    : ""
+                                } ${
+                                  hourIndex <
+                                  hours.length -
+                                    1
+                                    ? "border-r"
+                                    : ""
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAvailability(
+                                      (current) =>
+                                        toggleAvailability(
+                                          current,
+                                          day,
+                                          hour
+                                        )
+                                    );
+                                  }}
+                                  className={`h-9 w-full transition ${
+                                    selected
+                                      ? "bg-blue-500 hover:bg-blue-600"
+                                      : "bg-white hover:bg-blue-50"
+                                  }`}
+                                  aria-label={`${day} ${hour}시 ${
+                                    selected
+                                      ? "해제"
+                                      : "선택"
+                                  }`}
+                                />
+                              </td>
+                            );
+                          }
+                        )}
+                      </tr>
+                    );
+                  }
+                )}
               </tbody>
             </table>
           </div>
@@ -325,6 +863,12 @@ export default function CaregiverProfilePage() {
           onRemove={(value) => setCertifications((current) => current.filter((item) => item !== value))}
         />
 
+        {errorMessage && (
+          <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
+            {errorMessage}
+          </p>
+        )}
+
         {saveMessage && (
           <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">
             {saveMessage}
@@ -333,14 +877,23 @@ export default function CaregiverProfilePage() {
 
         <div className="flex flex-col gap-3 border-t border-[#f0e2d6] pt-5 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-slate-400">
-            저장 데이터는 localStorage에 임시 보관됩니다. 백엔드 연결 시 이 payload를 PATCH /caregivers/me/profile 형태로 전송하면 됩니다.
+            입력한 전문 프로필은 서버에 저장되며
+            간병인 정보와 배정 과정에 활용됩니다.
           </p>
           <button
             type="button"
-            onClick={saveProfile}
-            className="rounded-xl bg-[#b85c3d] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
+            onClick={() =>
+              void saveProfile()
+            }
+            disabled={
+              isSaving ||
+              !isProfileLoaded
+            }
+            className="rounded-xl bg-[#b85c3d] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            저장
+            {isSaving
+              ? "저장 중..."
+              : "저장"}
           </button>
         </div>
       </div>
@@ -352,7 +905,12 @@ function Tag({ value, onRemove }: { value: string; onRemove: () => void }) {
   return (
     <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">
       {value}
-      <button type="button" onClick={onRemove} className="text-slate-400 hover:text-red-500">
+      <button
+        type="button"
+        onClick={onRemove}
+        aria-label={`${value} 삭제`}
+        className="text-slate-400 hover:text-red-500"
+      >
         ×
       </button>
     </span>
@@ -421,25 +979,76 @@ function TagInputSection({
   );
 }
 
-function createAvailability(targetHours: number[], targetDays = ["월", "화", "수", "목", "금"]): AvailabilityGrid {
-  return weekDays.reduce<AvailabilityGrid>((acc, day) => {
-    acc[day] = targetDays.includes(day) ? [...targetHours] : [];
-    return acc;
-  }, {});
+function createAvailability(
+  targetHours:
+    readonly number[],
+  targetDays:
+    readonly WeekDay[] = [
+      "월",
+      "화",
+      "수",
+      "목",
+      "금",
+    ]
+): AvailabilityGrid {
+  return weekDays.reduce(
+    (
+      result,
+      day
+    ) => {
+      result[day] =
+        targetDays.includes(
+          day
+        )
+          ? [...targetHours]
+          : [];
+
+      return result;
+    },
+    {} as AvailabilityGrid
+  );
 }
 
-function emptyAvailability(): AvailabilityGrid {
-  return weekDays.reduce<AvailabilityGrid>((acc, day) => {
-    acc[day] = [];
-    return acc;
-  }, {});
+function emptyAvailability():
+  AvailabilityGrid {
+  return weekDays.reduce(
+    (
+      result,
+      day
+    ) => {
+      result[day] = [];
+      return result;
+    },
+    {} as AvailabilityGrid
+  );
 }
 
-function toggleAvailability(current: AvailabilityGrid, day: string, hour: number): AvailabilityGrid {
-  const currentHours = current[day] ?? [];
-  const nextHours = currentHours.includes(hour)
-    ? currentHours.filter((item) => item !== hour)
-    : [...currentHours, hour].sort((a, b) => a - b);
+function toggleAvailability(
+  current: AvailabilityGrid,
+  day: WeekDay,
+  hour: number
+): AvailabilityGrid {
+  const currentHours =
+    current[day];
+
+  const nextHours =
+    currentHours.includes(
+      hour
+    )
+      ? currentHours.filter(
+          (item) =>
+            item !== hour
+        )
+      : [
+          ...currentHours,
+          hour,
+        ].sort(
+          (
+            first,
+            second
+          ) =>
+            first - second
+        );
 
   return {
     ...current,

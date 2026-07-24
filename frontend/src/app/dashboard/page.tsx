@@ -1,5 +1,14 @@
 import Link from "next/link";
 
+const operationMetrics = [
+  ["AI 스케줄 승인 대기", "10", "bg-violet-50", ""],
+  ["완료된 방문", "1370", "bg-emerald-50", ""],
+  ["방문 결근", "44", "bg-yellow-50", ""],
+  ["감사 로그", "20", "bg-blue-50", ""],
+  ["지원 메시지", "180", "bg-pink-50", ""],
+  ["매출 현황", "매출 보기 ›", "bg-slate-50", "/dashboard/revenue"],
+];
+
 export default function DashboardPage() {
   return (
     <>
@@ -64,21 +73,34 @@ export default function DashboardPage() {
           <h2 className="text-xl font-bold">운영 지표</h2>
 
           <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {[
-              ["AI 스케줄 승인 대기", "10", "bg-violet-50"],
-              ["완료된 방문", "1370", "bg-emerald-50"],
-              ["방문 결근", "44", "bg-yellow-50"],
-              ["감사 로그", "20", "bg-blue-50"],
-              ["지원 메시지", "180", "bg-pink-50"],
-              ["매출 현황", "매출 보기 ›", "bg-slate-50"],
-            ].map(([title, value, bg]) => (
-              <div key={title} className={`rounded-2xl ${bg} p-5`}>
-                <p className="text-sm text-slate-500">{title}</p>
-                <p className="mt-3 text-2xl font-bold text-[#b85c3d]">
-                  {value}
-                </p>
-              </div>
-            ))}
+            {operationMetrics.map(([title, value, bg, href]) => {
+              const content = (
+                <>
+                  <p className="text-sm text-slate-500">{title}</p>
+                  <p className="mt-3 text-2xl font-bold text-[#b85c3d]">
+                    {value}
+                  </p>
+                </>
+              );
+
+              if (href) {
+                return (
+                  <Link
+                    key={title}
+                    href={href}
+                    className={`block rounded-2xl ${bg} p-5 transition hover:-translate-y-0.5 hover:shadow-sm`}
+                  >
+                    {content}
+                  </Link>
+                );
+              }
+
+              return (
+                <div key={title} className={`rounded-2xl ${bg} p-5`}>
+                  {content}
+                </div>
+              );
+            })}
           </div>
         </div>
 

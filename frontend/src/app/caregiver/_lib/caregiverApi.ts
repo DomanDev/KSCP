@@ -41,6 +41,16 @@ export type CaregiverProfileResponse = {
   updated_at: string;
 };
 
+export type CaregiverProfileUpdatePayload = {
+  introduction?: string | null;
+  services?: string[];
+  service_regions?: string[];
+  languages?: string[];
+  certifications?: string[];
+  availability?: Record<string, unknown>;
+  base_hourly_rate?: number | null;
+};
+
 export type CaregiverAssignment = {
   id: string;
   patient_id: string;
@@ -154,6 +164,97 @@ export type AssignedPatientWithSchedule = {
   schedule: AssignmentSchedule | null;
 };
 
+export type CareRecordChecklist =
+  Record<
+    string,
+    {
+      checked: boolean;
+      note: string;
+    }
+  >;
+
+export type CareRecordObservation = {
+  energy: string;
+  appetite: string;
+  mood: string;
+  communication: string;
+  bodyTemperature: string;
+};
+
+export type CareRecordMeals =
+  Record<
+    string,
+    {
+      intake: string;
+      water: string;
+      memo: string;
+    }
+  >;
+
+export type CareRecordBowelSleep = {
+  bowelCount: string;
+  bowelType: string;
+  bowelIssue: boolean;
+  sleepHours: string;
+  nightWake: string;
+  sleepQuality: string;
+};
+
+export type CareRecordHandover = {
+  observationMemo: string;
+  nextCareMemo: string;
+};
+
+export type CareRecordUpsertPayload = {
+  assignment_id: string;
+  care_date: string;
+  checklist: CareRecordChecklist;
+  observation: CareRecordObservation;
+  meals: CareRecordMeals;
+  bowel_sleep: CareRecordBowelSleep;
+  handover: CareRecordHandover;
+};
+
+export type CareRecordResponse =
+  CareRecordUpsertPayload & {
+    id: string;
+    patient_id: string;
+    caregiver_id: string;
+    created_at: string;
+    updated_at: string;
+  };
+
+  export async function getDailyCareRecord(
+  assignmentId: string,
+  careDate: string
+) {
+  const params =
+    new URLSearchParams({
+      assignment_id: assignmentId,
+      care_date: careDate,
+    });
+
+  return apiClient<
+    CareRecordResponse
+  >(
+    `/api/caregivers/care-records/daily?${params.toString()}`
+  );
+}
+
+export async function upsertDailyCareRecord(
+  payload: CareRecordUpsertPayload
+) {
+  return apiClient<
+    CareRecordResponse
+  >(
+    "/api/caregivers/care-records/daily",
+    {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
 export async function getMyCaregiverProfile() {
   return apiClient<
     CaregiverProfileResponse
@@ -161,16 +262,15 @@ export async function getMyCaregiverProfile() {
 }
 
 export async function updateMyCaregiverProfile(
-  payload: Partial<
-    CaregiverProfileResponse
-  >
+  payload: CaregiverProfileUpdatePayload
 ) {
-  return apiClient<
-    CaregiverProfileResponse
-  >("/api/caregivers/me", {
-    method: "PATCH",
-    body: JSON.stringify(payload),
-  });
+  return apiClient<CaregiverProfileResponse>(
+    "/api/caregivers/me",
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
 }
 
 export async function getReceivedAssignments() {
@@ -197,6 +297,19 @@ export async function rejectReceivedAssignment(
 ) {
   return apiClient<CaregiverAssignment>(
     `/api/caregivers/assignments/${assignmentId}/reject`,
+    {
+      method: "PATCH",
+    }
+  );
+}
+
+export async function startAcceptedAssignment(
+  assignmentId: string
+) {
+  return apiClient<
+    CaregiverAssignment
+  >(
+    `/api/caregivers/assignments/${assignmentId}/start`,
     {
       method: "PATCH",
     }
@@ -511,5 +624,83 @@ function normalizeDay(
   return (
     aliases[normalized] ??
     ""
+  );
+}
+
+export function getKoreaDateKey() {
+  const parts =
+    new Intl.DateTimeFormat(
+      "en-CA",
+      {
+        timeZone: "Asia/Seoul",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }
+    ).formatToParts(
+      new Date()
+    );
+
+  const values =
+    Object.fromEntries(
+      parts.map(
+        (part) => [
+          part.type,
+          part.value,
+        ]
+      )
+    );
+
+  return (
+    `${values.year}-` +
+    `${values.month}-` +
+    `${values.day}`
+  );
+}
+
+export function isKoreaTodayWithinPeriod(
+  startDate: string,
+  endDate: string
+) {
+  const today =
+    getKoreaDateKey();
+
+  return (
+    startDate <= today &&
+    today <= endDate
+  );
+}
+
+export function getCaregiverApiErrorMessage(
+  error: unknown,
+  fallback: string
+) {
+  if (
+    !(error instanceof Error)
+  ) {
+    return fallback;
+  }
+
+  try {
+    const parsed =
+      JSON.parse(
+        error.message
+      ) as {
+        detail?: unknown;
+      };
+
+    if (
+      typeof parsed.detail ===
+      "string"
+    ) {
+      return parsed.detail;
+    }
+  } catch {
+    // JSON 응답이 아니면 일반 오류 메시지를 사용합니다.
+  }
+
+  return (
+    error.message.trim() ||
+    fallback
   );
 }

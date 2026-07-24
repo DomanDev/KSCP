@@ -8,10 +8,14 @@ import { useRouter } from "next/navigation";
 
 import {
   getAgeText,
+  getCaregiverApiErrorMessage,
   getGenderText,
+  getKoreaDateKey,
   getProfileText,
   getTodayScheduleTasks,
+  isKoreaTodayWithinPeriod,
   loadAssignedPatientsWithSchedules,
+  startAcceptedAssignment,
   type AssignedPatientWithSchedule,
 } from "../_lib/caregiverApi";
 
@@ -45,6 +49,18 @@ export default function CaregiverPatientsPage() {
     setErrorMessage,
   ] = useState("");
 
+  const [
+    successMessage,
+    setSuccessMessage,
+  ] = useState("");
+
+  const [
+    workingAssignmentId,
+    setWorkingAssignmentId,
+  ] = useState<string | null>(
+    null
+  );
+
   useEffect(() => {
     let isMounted = true;
 
@@ -76,10 +92,120 @@ export default function CaregiverPatientsPage() {
 
     void loadPatients();
 
+    
+
     return () => {
       isMounted = false;
     };
   }, []);
+
+  async function handleStartCare(
+      row: AssignedPatientWithSchedule
+    ) {
+      const patient =
+        row.patient;
+
+      if (
+        patient.assignment_status !==
+        "ACCEPTED"
+      ) {
+        return;
+      }
+
+      const canStartToday =
+        isKoreaTodayWithinPeriod(
+          patient.assignment_start_date,
+          patient.assignment_end_date
+        );
+
+      if (!canStartToday) {
+        setSuccessMessage("");
+        setErrorMessage(
+          "배정 시작일부터 종료일 사이에만 돌봄을 시작할 수 있습니다."
+        );
+        return;
+      }
+
+      const confirmed =
+        window.confirm(
+          `${patient.patient_name} 환자의 ` +
+          "돌봄을 시작하시겠습니까?\n\n" +
+          "돌봄을 시작하면 상태가 " +
+          "'돌봄 진행 중'으로 변경되고 " +
+          "돌봄 기록을 작성할 수 있습니다."
+        );
+
+      if (!confirmed) {
+        return;
+      }
+
+      try {
+        setWorkingAssignmentId(
+          patient.assignment_id
+        );
+
+        setSuccessMessage("");
+        setErrorMessage("");
+
+        const updatedAssignment =
+          await startAcceptedAssignment(
+            patient.assignment_id
+          );
+
+        setRows(
+          (current) =>
+            current.map(
+              (currentRow) => {
+                if (
+                  currentRow.patient
+                    .assignment_id !==
+                  updatedAssignment.id
+                ) {
+                  return currentRow;
+                }
+
+                return {
+                  ...currentRow,
+                  patient: {
+                    ...currentRow.patient,
+                    assignment_status:
+                      "ACTIVE",
+                    care_status:
+                      "ACTIVE",
+                  },
+                  schedule:
+                    currentRow.schedule
+                      ? {
+                          ...currentRow.schedule,
+                          assignment_status:
+                            "ACTIVE",
+                        }
+                      : null,
+                };
+              }
+            )
+        );
+
+        setSuccessMessage(
+          `${patient.patient_name} 환자의 돌봄을 시작했습니다.`
+        );
+      } catch (error) {
+        console.error(error);
+
+        setSuccessMessage("");
+
+        setErrorMessage(
+          getCaregiverApiErrorMessage(
+            error,
+            "돌봄을 시작하지 못했습니다. 배정 기간과 현재 상태를 확인해 주세요."
+          )
+        );
+      } finally {
+        setWorkingAssignmentId(
+          null
+        );
+      }
+    }
 
   return (
     <>
@@ -96,6 +222,12 @@ export default function CaregiverPatientsPage() {
           </div>
         </div>
       </header>
+
+      {successMessage && (
+        <section className="mb-5 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-semibold text-emerald-700">
+          {successMessage}
+        </section>
+      )}
 
       {errorMessage && (
         <section className="mb-5 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-700">
@@ -115,10 +247,45 @@ export default function CaregiverPatientsPage() {
         <section className="grid gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {rows.map((row) => (
             <PatientCard
-              key={row.patient.patient_id}
+              key={
+                row.patient
+                  .patient_id
+              }
               row={row}
-              onOpen={() => router.push(`/caregiver/patients/${row.patient.patient_id}`)}
-              onWriteRecord={() => router.push(`/caregiver/care-records?patientId=${row.patient.patient_id}`)}
+              isWorking={
+                workingAssignmentId ===
+                row.patient
+                  .assignment_id
+              }
+              onOpen={() =>
+                router.push(
+                  `/caregiver/patients/${row.patient.patient_id}`
+                )
+              }
+              onStartCare={() =>
+                void handleStartCare(
+                  row
+                )
+              }
+              onWriteRecord={() =>
+                router.push(
+                  (
+                    "/caregiver/" +
+                    "care-records" +
+                    `?assignmentId=${encodeURIComponent(
+                      row.patient
+                        .assignment_id
+                    )}` +
+                    `&patientId=${encodeURIComponent(
+                      row.patient
+                        .patient_id
+                    )}` +
+                    `&careDate=${encodeURIComponent(
+                      getKoreaDateKey()
+                    )}`
+                  )
+                )
+              }
             />
           ))}
         </section>
@@ -129,14 +296,23 @@ export default function CaregiverPatientsPage() {
 
 function PatientCard({
   row,
+  isWorking,
   onOpen,
+  onStartCare,
   onWriteRecord,
 }: {
   row: AssignedPatientWithSchedule;
+  isWorking: boolean;
   onOpen: () => void;
+  onStartCare: () => void;
   onWriteRecord: () => void;
 }) {
   const patient = row.patient;
+  const canStartCare =
+    isKoreaTodayWithinPeriod(
+      patient.assignment_start_date,
+      patient.assignment_end_date
+    );
   const todayTasks = getTodayScheduleTasks(row.schedule);
   const totalScheduleCount = todayTasks.length;
   const completedScheduleCount = 0;
@@ -228,16 +404,41 @@ function PatientCard({
         <span className="text-sm font-semibold text-slate-500 transition group-hover:text-[#b85c3d]">
           상세보기 ›
         </span>
-        <button
-          type="button"
-          onClick={(event) => {
-            event.stopPropagation();
-            onWriteRecord();
-          }}
-          className="rounded-xl border border-[#ead7c8] px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
-        >
-          기록 작성
-        </button>
+        {patient.assignment_status ===
+          "ACCEPTED" ? (
+          <button
+            type="button"
+            disabled={
+              isWorking ||
+              !canStartCare
+            }
+            title={
+              canStartCare
+                ? "돌봄을 시작합니다."
+                : "배정 시작일부터 종료일 사이에만 돌봄을 시작할 수 있습니다."
+            }
+            onClick={(event) => {
+              event.stopPropagation();
+              onStartCare();
+            }}
+            className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-700 transition hover:border-emerald-300 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400"
+          >
+            {isWorking
+              ? "처리 중..."
+              : "돌봄 시작"}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onWriteRecord();
+            }}
+            className="rounded-xl border border-[#ead7c8] bg-[#b85c3d] px-4 py-2 text-sm font-semibold text-white text-slate-700 transition hover:bg-[#a64f34]"
+          >
+            기록 작성
+          </button>
+        )}
       </div>
     </article>
   );

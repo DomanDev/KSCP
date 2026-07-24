@@ -226,7 +226,7 @@ class OpenAIProvider:
 
     @staticmethod
     def _safe_provider_error_detailed(exc: Exception) -> tuple[str, str]:
-        """예외를 세분화된 카테고리와 안전한 메시지로 매핑"""
+        """예외를 세분화된 카테고리와 안전한 메시지로 매핑함"""
         exc_name = exc.__class__.__name__.lower()
         status_code = getattr(exc, "status_code", None)
         message_str = str(exc).lower()
@@ -250,4 +250,4 @@ class OpenAIProvider:
         if "badrequest" in exc_name or "bad_request" in exc_name or status_code == 400:
             return "AI provider rejected request.", "INVALID_REQUEST"
 
-        return "AI provider request failed.", "UNKNOWN_ERROR"
+        return "AI provider request failed.", "UNKNOWN_ERROR" 

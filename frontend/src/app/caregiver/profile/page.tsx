@@ -7,6 +7,7 @@ import {
 } from "react";
 
 import {
+  CAREGIVER_PROFILE_UPDATED_EVENT,
   getMyCaregiverProfile,
   updateMyCaregiverProfile,
   type CaregiverProfileResponse,
@@ -521,9 +522,7 @@ export default function CaregiverProfilePage() {
       );
 
       window.dispatchEvent(
-        new Event(
-          "user-profile-updated"
-        )
+        new Event(CAREGIVER_PROFILE_UPDATED_EVENT)
       );
     } catch (error) {
       console.error(error);

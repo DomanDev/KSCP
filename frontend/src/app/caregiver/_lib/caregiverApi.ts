@@ -42,15 +42,25 @@ export type CaregiverProfileResponse = {
 };
 
 export type CaregiverProfileUpdatePayload = {
+  name?: string;
+  phone?: string | null;
+  gender?: string | null;
+  birth_date?: string | null;
+  experience_years?: number | null;
   introduction?: string | null;
   services?: string[];
   service_regions?: string[];
   languages?: string[];
   certifications?: string[];
+  preferred_work_types?: string[];
   availability?: Record<string, unknown>;
   base_hourly_rate?: number | null;
+  profile?: Record<string, unknown>;
 };
 
+export const CAREGIVER_PROFILE_UPDATED_EVENT =
+  "caregiver-profile-updated";
+  
 export type CaregiverAssignment = {
   id: string;
   patient_id: string;

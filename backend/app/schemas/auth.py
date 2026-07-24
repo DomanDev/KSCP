@@ -44,3 +44,28 @@ class DevLoginRequest(BaseModel):
 
 class DevLoginResponse(TokenResponse):
     role: UserRole
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(
+        ...,
+        min_length=1,
+        max_length=128,
+    )
+    new_password: str = Field(
+        ...,
+        min_length=8,
+        max_length=128,
+    )
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_new_password(cls, value: str) -> str:
+        if not any(char.isalpha() for char in value):
+            raise ValueError(
+                "New password must include a letter."
+            )
+        if not any(char.isdigit() for char in value):
+            raise ValueError(
+                "New password must include a number."
+            )
+        return value

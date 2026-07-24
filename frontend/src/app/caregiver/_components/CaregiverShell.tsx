@@ -11,6 +11,7 @@ import {
 import { logout } from "@/lib/auth";
 
 import {
+  CAREGIVER_PROFILE_UPDATED_EVENT,
   getMyCaregiverProfile,
 } from "../_lib/caregiverApi";
 
@@ -56,7 +57,7 @@ export default function CaregiverShell({ children }: { children: ReactNode }) {
     void loadProfile();
 
     window.addEventListener(
-      "caregiver-profile-updated",
+      CAREGIVER_PROFILE_UPDATED_EVENT,
       loadProfile
     );
 
@@ -64,7 +65,7 @@ export default function CaregiverShell({ children }: { children: ReactNode }) {
       isMounted = false;
 
       window.removeEventListener(
-        "caregiver-profile-updated",
+        CAREGIVER_PROFILE_UPDATED_EVENT,
         loadProfile
       );
     };

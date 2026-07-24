@@ -199,3 +199,29 @@ class AuditService:
         if request is None:
             return None
         return request.headers.get("user-agent")
+
+@staticmethod
+def get_latest_login_at(
+    db: Session,
+    *,
+    user_id: UUID,
+) -> datetime | None:
+    audit_log = (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.actor_user_id == user_id,
+            AuditLog.action
+            == AuditLogAction.USER_LOGGED_IN.value,
+        )
+        .order_by(
+            AuditLog.created_at.desc(),
+            AuditLog.id.desc(),
+        )
+        .first()
+    )
+
+    return (
+        audit_log.created_at
+        if audit_log is not None
+        else None
+    )

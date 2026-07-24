@@ -13,13 +13,33 @@ type DevLoginResponse = {
   role: UserRole;
 };
 
-type MeResponse = {
+export type MeResponse = {
   id: string;
   email: string;
   name: string | null;
+  phone: string | null;
+  birth_date: string | null;
+  gender: string | null;
+  address: string | null;
   role: UserRole;
   is_active: boolean;
   is_verified: boolean;
+  created_at: string;
+  updated_at: string;
+  last_login_at: string | null;
+};
+
+export type UpdateMePayload = {
+  name?: string;
+  phone?: string | null;
+  birth_date?: string | null;
+  gender?: string | null;
+  address?: string | null;
+};
+
+export type ChangePasswordPayload = {
+  current_password: string;
+  new_password: string;
 };
 
 export async function devLogin(role: UserRole) {
@@ -61,6 +81,30 @@ export function getRoleHome(role: UserRole) {
 
 export async function getMe() {
   return apiClient<MeResponse>("/api/auth/me");
+}
+
+export async function updateMe(
+  payload: UpdateMePayload
+) {
+  return apiClient<MeResponse>(
+    "/api/auth/me",
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function changeMyPassword(
+  payload: ChangePasswordPayload
+) {
+  return apiClient<void>(
+    "/api/auth/me/password",
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
 }
 
 export function logout() {

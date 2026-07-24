@@ -10,7 +10,7 @@ class UserCreate(BaseModel):
     email: EmailStr
     name: str | None = Field(default=None, max_length=50)
     password: str = Field(..., min_length=8, max_length=128)
-    role: UserRole = UserRole.USER
+    role: UserRole
 
 
 class UserRead(BaseModel):

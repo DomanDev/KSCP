@@ -11,7 +11,7 @@ type AdminUser = {
   email: string;
   name: string | null;
   phone: string | null;
-  role: ManagedRole | "USER";
+  role: ManagedRole;
   is_active: boolean;
   is_verified: boolean;
   patient_count: number;
@@ -52,7 +52,6 @@ const roleLabel: Record<string, string> = {
   GUARDIAN: "보호자",
   CAREGIVER: "간병인",
   ADMIN: "관리자",
-  USER: "사용자",
 };
 
 const emptyCreateForm: UserFormState = {
@@ -168,11 +167,6 @@ export default function AdminUsersPage() {
   }
 
   function openEditModal(user: AdminUser) {
-    if (user.role === "USER") {
-      setErrorMessage("기본 USER 계정은 이 화면에서 역할을 변경하지 않습니다.");
-      return;
-    }
-
     setEditingUser(user);
     setEditForm({
       email: user.email,
@@ -239,7 +233,6 @@ export default function AdminUsersPage() {
           email: editForm.email,
           name: editForm.name,
           phone: editForm.phone || null,
-          role: editForm.role,
           is_active: editForm.is_active,
         }),
       });
@@ -520,9 +513,8 @@ export default function AdminUsersPage() {
             <RoleSelect
               label="역할"
               value={editForm.role}
-              onChange={(value) =>
-                setEditForm((form) => (form ? { ...form, role: value } : form))
-              }
+              onChange={() => undefined}
+              disabled
             />
             <label className="block">
               <span className="text-sm font-semibold text-slate-700">활성 상태</span>
@@ -664,18 +656,21 @@ function RoleSelect({
   label,
   value,
   onChange,
+  disabled = false,
 }: {
   label: string;
   value: ManagedRole;
   onChange: (value: ManagedRole) => void;
+  disabled?: boolean;
 }) {
   return (
     <label className="block">
       <span className="text-sm font-semibold text-slate-700">{label}</span>
       <select
         value={value}
+        disabled={disabled}
         onChange={(event) => onChange(event.target.value as ManagedRole)}
-        className="mt-2 w-full rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
+        className="mt-2 w-full rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
       >
         {roleOptions.map((option) => (
           <option key={option.value} value={option.value}>

@@ -39,7 +39,7 @@ def ai_request_context():
     normal_user = User(
         email=user_email,
         password_hash=AuthService.hash_password("test-password-123"),
-        role=UserRole.USER.value,
+        role=UserRole.CAREGIVER.value,
     )
     survey = Survey(
         title=f"AI Request Test {uuid.uuid4()}",
@@ -192,4 +192,3 @@ def test_non_guardian_cannot_use_ai_request_endpoints(ai_request_context) -> Non
 
     assert create_response.status_code == 403
     assert list_response.status_code == 403
-

@@ -9,7 +9,6 @@ from app.db.base import Base
 
 
 class UserRole(str, enum.Enum):
-    USER = "USER"
     ADMIN = "ADMIN"
     GUARDIAN = "GUARDIAN"
     CAREGIVER = "CAREGIVER"
@@ -19,7 +18,7 @@ class User(Base):
     __tablename__ = "users"
     __table_args__ = (
         CheckConstraint(
-            "role IN ('USER', 'ADMIN', 'GUARDIAN', 'CAREGIVER')",
+            "role IN ('ADMIN', 'GUARDIAN', 'CAREGIVER')",
             name="ck_users_role_valid",
         ),
     )
@@ -37,7 +36,11 @@ class User(Base):
     gender: Mapped[str | None] = mapped_column(String(20), nullable=True)
     address: Mapped[str | None] = mapped_column(String(255), nullable=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
-    role: Mapped[str] = mapped_column(String(20), nullable=False, default=UserRole.USER.value)
+    role: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default=UserRole.GUARDIAN.value,
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     is_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[object] = mapped_column(

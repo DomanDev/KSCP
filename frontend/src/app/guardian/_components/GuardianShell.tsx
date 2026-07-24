@@ -77,7 +77,6 @@ const roleLabelMap: Record<
   UserRole,
   string
 > = {
-  USER: "일반",
   ADMIN: "관리자",
   GUARDIAN: "보호자",
   CAREGIVER: "간병인",
@@ -88,7 +87,6 @@ const roleDescriptionMap: Record<
   UserRole,
   string
 > = {
-  USER: "일반 사용자 계정",
   ADMIN: "서비스 관리 계정",
   GUARDIAN: "가족 돌봄 관리 계정",
   CAREGIVER: "간병 업무 관리 계정",

@@ -86,7 +86,7 @@ def register(
         )
 
     try:
-        user = AuthService.create_user(
+        user = AuthService.create_registered_user(
             db,
             UserCreate(
                 email=normalized_email,
@@ -114,6 +114,12 @@ def register(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Email is already registered.",
+        )
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
         )
 
 

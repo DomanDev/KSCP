@@ -1,18 +1,27 @@
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
+
 from app.models.user import UserRole
+
 
 class RegisterRequest(BaseModel):
     email: EmailStr
     name: str | None = Field(default=None, min_length=2, max_length=50)
     password: str = Field(..., min_length=8, max_length=128)
-    role: UserRole = UserRole.USER
+    role: UserRole
 
     @field_validator("role")
     @classmethod
-    def reject_admin_self_registration(cls, value: UserRole) -> UserRole:
-        if value == UserRole.ADMIN:
-            raise ValueError("ADMIN registration is not allowed.")
+    def allow_public_registration_roles(cls, value: UserRole) -> UserRole:
+        if value not in {UserRole.GUARDIAN, UserRole.CAREGIVER}:
+            raise ValueError("Only GUARDIAN or CAREGIVER registration is allowed.")
         return value
+
+    @model_validator(mode="after")
+    def require_caregiver_name(self) -> "RegisterRequest":
+        if self.role == UserRole.CAREGIVER and not self.name:
+            raise ValueError("CAREGIVER registration requires a name.")
+        return self
+
 
 class LoginRequest(BaseModel):
     email: EmailStr

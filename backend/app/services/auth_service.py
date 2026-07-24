@@ -3,6 +3,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.core.security import create_access_token, get_password_hash, verify_password
+from app.models.caregiver import Caregiver, CaregiverStatus
 from app.models.user import User, UserRole
 from app.schemas.user import UserCreate
 
@@ -44,6 +45,40 @@ class AuthService:
             role=user_in.role.value if isinstance(user_in.role, UserRole) else str(user_in.role),
         )
         db.add(user)
+        return user
+
+    @staticmethod
+    def create_caregiver_profile(db: Session, user: User) -> Caregiver:
+        if user.role != UserRole.CAREGIVER.value:
+            raise ValueError("Caregiver profile requires a CAREGIVER user.")
+        if not user.name:
+            raise ValueError("Caregiver profile requires a user name.")
+
+        caregiver = Caregiver(
+            user_id=user.id,
+            name=user.name,
+            phone=user.phone,
+            services=[],
+            service_regions=[],
+            languages=[],
+            certifications=[],
+            preferred_work_types=[],
+            availability={},
+            status=CaregiverStatus.ACTIVE.value,
+            profile={"onboarding_complete": False},
+        )
+        db.add(caregiver)
+        return caregiver
+
+    @staticmethod
+    def create_registered_user(db: Session, user_in: UserCreate) -> User:
+        if user_in.role not in {UserRole.GUARDIAN, UserRole.CAREGIVER}:
+            raise ValueError("Only GUARDIAN or CAREGIVER registration is allowed.")
+
+        user = AuthService.create_user(db, user_in)
+        if user_in.role == UserRole.CAREGIVER:
+            db.flush()
+            AuthService.create_caregiver_profile(db, user)
         return user
 
     @staticmethod

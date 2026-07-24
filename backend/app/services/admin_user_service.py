@@ -82,6 +82,9 @@ class AdminUserService:
             is_verified=True,
         )
         db.add(user)
+        if role == UserRole.CAREGIVER:
+            db.flush()
+            AuthService.create_caregiver_profile(db, user)
         db.commit()
         db.refresh(user)
         return user
@@ -98,8 +101,8 @@ class AdminUserService:
         if role is not None:
             role_value = role.value if isinstance(role, UserRole) else str(role)
             AdminUserService._validate_managed_role(role_value)
-            if user.id == current_admin.id and role_value != UserRole.ADMIN.value:
-                raise ValueError("Current admin role cannot be downgraded.")
+            if role_value != user.role:
+                raise ValueError("User role cannot be changed after registration.")
             update_data["role"] = role_value
 
         if update_data.get("is_active") is False and user.id == current_admin.id:

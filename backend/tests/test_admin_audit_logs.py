@@ -31,13 +31,13 @@ def admin_audit_log_context():
         email=user_email,
         name="Audit User",
         password_hash=AuthService.hash_password("test-password-123"),
-        role=UserRole.USER.value,
+        role=UserRole.GUARDIAN.value,
     )
     target_user = User(
         email=target_user_email,
         name="Audit Target User",
         password_hash=AuthService.hash_password("test-password-123"),
-        role=UserRole.USER.value,
+        role=UserRole.GUARDIAN.value,
     )
     try:
         db.add_all([admin, user, target_user])

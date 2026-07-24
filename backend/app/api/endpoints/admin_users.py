@@ -62,6 +62,7 @@ def create_admin_user(
             detail="Email is already registered.",
         )
     except ValueError as exc:
+        db.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
     return AdminUserCreateRead(
@@ -107,6 +108,7 @@ def update_admin_user(
             detail="Email is already registered.",
         )
     except ValueError as exc:
+        db.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
     return AdminUserService.build_user_read(db, updated)

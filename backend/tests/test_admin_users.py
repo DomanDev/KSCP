@@ -12,6 +12,7 @@ from app.models.audit_log import (
     AuditLogAction,
     AuditTargetType,
 )
+from app.models.caregiver import Caregiver
 from app.models.patient import Patient
 from app.models.user import User, UserRole
 from app.services.auth_service import AuthService
@@ -48,7 +49,7 @@ def admin_users_context():
         email=user_email,
         name="Normal User",
         password_hash=AuthService.hash_password("test-password-123"),
-        role=UserRole.USER.value,
+        role=UserRole.CAREGIVER.value,
         is_active=True,
     )
 
@@ -143,12 +144,28 @@ def test_admin_can_create_and_update_managed_user(admin_users_context) -> None:
     db = SessionLocal()
     try:
         created_user = db.query(User).filter(User.id == created["id"]).one()
+        caregiver = (
+            db.query(Caregiver)
+            .filter(Caregiver.user_id == created_user.id)
+            .one()
+        )
         assert AuthService.verify_password(
             create_payload["temporary_password"],
             created_user.password_hash,
         )
+        assert caregiver.profile == {"onboarding_complete": False}
     finally:
         db.close()
+
+    role_update_response = client.patch(
+        f"/api/admin/users/{created['id']}",
+        headers=admin_users_context["admin_headers"],
+        json={"role": "GUARDIAN"},
+    )
+    assert role_update_response.status_code == 400
+    assert role_update_response.json()["detail"] == (
+        "User role cannot be changed after registration."
+    )
 
     update_response = client.patch(
         f"/api/admin/users/{created['id']}",
@@ -156,7 +173,6 @@ def test_admin_can_create_and_update_managed_user(admin_users_context) -> None:
         json={
             "name": "Updated Caregiver",
             "phone": "010-5555-6666",
-            "role": "GUARDIAN",
             "is_active": False,
         },
     )
@@ -165,11 +181,15 @@ def test_admin_can_create_and_update_managed_user(admin_users_context) -> None:
     updated = update_response.json()
     assert updated["name"] == "Updated Caregiver"
     assert updated["phone"] == "010-5555-6666"
-    assert updated["role"] == "GUARDIAN"
+    assert updated["role"] == "CAREGIVER"
     assert updated["is_active"] is False
 
     db = SessionLocal()
     try:
+        created_user = db.query(User).filter(User.email == email).one()
+        db.query(Caregiver).filter(Caregiver.user_id == created_user.id).delete(
+            synchronize_session=False
+        )
         db.query(User).filter(User.email == email).delete(synchronize_session=False)
         db.commit()
     finally:

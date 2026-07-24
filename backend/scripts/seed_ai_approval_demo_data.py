@@ -68,7 +68,7 @@ def create_demo_user(db, index: int, name: str) -> User:
         email=f"{DEMO_EMAIL_PREFIX}-{index}@example.com",
         name=name,
         password_hash=AuthService.hash_password(DEMO_PASSWORD),
-        role=UserRole.USER.value,
+        role=UserRole.GUARDIAN.value,
         is_active=True,
         is_verified=True,
     )

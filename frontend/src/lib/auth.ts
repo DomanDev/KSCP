@@ -1,6 +1,6 @@
 import { apiClient } from "./apiClient";
 
-export type UserRole = "USER" | "ADMIN" | "GUARDIAN" | "CAREGIVER";
+export type UserRole = "ADMIN" | "GUARDIAN" | "CAREGIVER";
 
 type LoginResponse = {
   access_token: string;
@@ -22,7 +22,7 @@ type MeResponse = {
   is_verified: boolean;
 };
 
-export async function devLogin(role: Exclude<UserRole, "USER">) {
+export async function devLogin(role: UserRole) {
   const result = await apiClient<DevLoginResponse>("/api/auth/dev-login", {
     method: "POST",
     body: JSON.stringify({ role }),
@@ -55,7 +55,8 @@ export async function login(email: string, password: string) {
 export function getRoleHome(role: UserRole) {
   if (role === "ADMIN") return "/dashboard";
   if (role === "CAREGIVER") return "/caregiver";
-  return "/guardian";
+  if (role === "GUARDIAN") return "/guardian";
+  throw new Error("Unsupported user role.");
 }
 
 export async function getMe() {

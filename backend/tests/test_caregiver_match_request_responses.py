@@ -73,7 +73,7 @@ def match_request_response_context():
         password_hash=AuthService.hash_password(
             "test-password-123"
         ),
-        role=UserRole.USER.value,
+        role=UserRole.GUARDIAN.value,
         is_active=True,
     )
 

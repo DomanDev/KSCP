@@ -26,7 +26,7 @@ def ai_approval_context():
     user = User(
         email=user_email,
         password_hash=AuthService.hash_password("test-password-123"),
-        role=UserRole.USER.value,
+        role=UserRole.GUARDIAN.value,
     )
     admin = User(
         email=admin_email,

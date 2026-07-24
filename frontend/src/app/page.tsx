@@ -85,7 +85,7 @@ export default function Home() {
   };
 
   const handleTestLogin = async (
-    role: Exclude<UserRole, "USER">,
+    role: UserRole,
     path: string
   ) => {
     try {

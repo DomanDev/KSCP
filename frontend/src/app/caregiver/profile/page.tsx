@@ -551,7 +551,7 @@ export default function CaregiverProfilePage() {
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <p className="text-sm font-semibold text-[#b85c3d]">CareAdvisor</p>
-            <h1 className="mt-2 text-2xl font-bold text-slate-900">케어기버 프로필</h1>
+            <h1 className="mt-2 text-2xl font-bold text-slate-900">간병인 프로필</h1>
             <p className="mt-2 text-sm text-slate-500">
               비의료 돌봄 서비스 범위 내에서 본인의 경력과 제공 가능한 서비스를 등록하세요.
             </p>
@@ -568,7 +568,7 @@ export default function CaregiverProfilePage() {
               </p>
 
               <p className="mt-1 text-xs text-slate-500">
-                프로필 편집 모드
+                프로필 수정
               </p>
             </div>
           </div>

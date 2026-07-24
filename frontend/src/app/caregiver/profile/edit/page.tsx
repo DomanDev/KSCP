@@ -396,13 +396,6 @@ export default function CaregiverProfileEditPage() {
   return (
     <>
       <main className="mx-auto w-full max-w-4xl">
-        <Link
-          href="/caregiver/profile"
-          className="mb-4 inline-flex text-sm font-semibold text-slate-500 transition hover:text-[#b85c3d]"
-        >
-          ← 내 프로필로
-        </Link>
-
         <section className="rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm sm:p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
             <ProfileAvatar name={profile.name} imageUrl={profileImage} size="large" />
@@ -412,7 +405,7 @@ export default function CaregiverProfileEditPage() {
                 <div>
                   <h1 className="truncate text-2xl font-bold text-slate-900">{profile.name}</h1>
                   <p className="mt-1 text-sm text-slate-400">
-                    {getRoleLabel(accountInfo?.role)}{" "}·{profile.email || "-"}
+                    {getRoleLabel(accountInfo?.role)}{" "}· {profile.email || "-"}
                   </p>
                 </div>
                 <span className="w-fit rounded-full border border-green-200 bg-green-50 px-3 py-1 text-xs font-bold text-green-700">
@@ -424,7 +417,7 @@ export default function CaregiverProfileEditPage() {
 
           <div className="mt-5 border-t border-[#ead7c8] pt-4">
             <p className="text-sm text-slate-400">
-              계정 기본 정보와 보안 설정을 관리합니다. 제공 서비스·가능 시간은 내 프로필 화면에서 관리합니다.
+              계정 기본 정보와 보안 설정을 관리합니다.
             </p>
           </div>
         </section>
@@ -434,7 +427,7 @@ export default function CaregiverProfileEditPage() {
             ▣ 내 정보
           </TabButton>
           <TabButton active={activeTab === "caregiver"} onClick={() => setActiveTab("caregiver")}>
-            ♙ 케어기버 정보
+            ♙ 간병인 정보
           </TabButton>
           <TabButton active={activeTab === "account"} onClick={() => setActiveTab("account")}>
             ▣ 계정
@@ -608,7 +601,7 @@ export default function CaregiverProfileEditPage() {
         {activeTab === "caregiver" && (
           <section className="mt-5 overflow-hidden rounded-3xl border border-[#ead7c8] bg-white shadow-sm">
             <CardHeader
-              title="케어기버 정보"
+              title="간병인 정보"
               description="배정과 매칭에 사용되는 간병인 전문 프로필을 요약해서 보여줍니다."
               icon="♙"
             />
@@ -684,7 +677,7 @@ export default function CaregiverProfileEditPage() {
                   href="/caregiver/profile"
                   className="inline-flex rounded-xl border border-[#ddcdbd] bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
                 >
-                  전문 프로필 수정
+                  간병인 프로필 수정
                 </Link>
               </div>
             </div>
@@ -743,23 +736,31 @@ export default function CaregiverProfileEditPage() {
             </section>
 
             <section className="overflow-hidden rounded-3xl border border-[#ead7c8] bg-white shadow-sm">
-              <CardHeader
-                title="비밀번호 변경"
-                description="본인 확인을 위해 현재 비밀번호를 확인한 뒤 변경할 수 있습니다."
-                icon="⌕"
-              />
+              <div className="flex flex-col gap-4 border-b border-[#ead7c8] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-slate-700" aria-hidden="true">
+                      ⌕
+                    </span>
 
-              <div className="p-5">
-                <div className="rounded-2xl bg-[#738178] px-5 py-4 text-white">
-                  <p className="font-bold">● 보안을 위해 현재 비밀번호 확인이 필요합니다.</p>
+                    <h2 className="font-bold text-slate-800">
+                      비밀번호 변경
+                    </h2>
+                  </div>
+
+                  <p className="mt-2 text-sm leading-6 text-slate-400">
+                    본인 확인을 위해 현재 비밀번호를 확인한 뒤 변경할 수 있습니다.
+                  </p>
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => setIsPasswordModalOpen(true)}
-                  className="mt-4 rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
+                  onClick={() =>
+                    setIsPasswordModalOpen(true)
+                  }
+                  className="shrink-0 self-start rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34] sm:self-center"
                 >
-                  ▣ 비밀번호 변경 시작
+                  ▣ 비밀번호 변경
                 </button>
               </div>
             </section>
@@ -1007,12 +1008,12 @@ function PasswordChangeModal({
               </ModalError>
             )}
 
-            <div className="mt-5 flex gap-2">
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
               <button
                 type="submit"
                 className="rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
               >
-                다음
+                확인
               </button>
 
               <button
@@ -1084,7 +1085,7 @@ function PasswordChangeModal({
               </ModalError>
             )}
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 justify-center">
               <button
                 type="submit"
                 disabled={
@@ -1095,22 +1096,6 @@ function PasswordChangeModal({
                 {isSubmitting
                   ? "변경 중..."
                   : "비밀번호 변경"}
-              </button>
-
-              <button
-                type="button"
-                disabled={
-                  isSubmitting
-                }
-                onClick={() => {
-                  setStep("verify");
-                  setNewPassword("");
-                  setPasswordConfirm("");
-                  setError("");
-                }}
-                className="rounded-xl border border-[#ddcdbd] bg-white px-5 py-3 text-sm font-semibold text-slate-600 transition hover:text-[#b85c3d] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                이전
               </button>
 
               <button

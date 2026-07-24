@@ -121,6 +121,31 @@ class AuditService:
         return db.query(AuditLog).filter(AuditLog.id == audit_log_id).first()
 
     @staticmethod
+    def get_latest_login_at(
+        db: Session,
+        *,
+        user_id: UUID,
+    ) -> datetime | None:
+        latest_login_log = (
+            db.query(AuditLog)
+            .filter(
+                AuditLog.actor_user_id == user_id,
+                AuditLog.action
+                == AuditLogAction.USER_LOGGED_IN.value,
+            )
+            .order_by(
+                AuditLog.created_at.desc(),
+                AuditLog.id.desc(),
+            )
+            .first()
+        )
+
+        if latest_login_log is None:
+            return None
+
+        return latest_login_log.created_at
+    
+    @staticmethod
     def sanitize_metadata(metadata: dict[str, Any] | None) -> dict[str, Any] | None:
         if not metadata:
             return None

@@ -17,12 +17,12 @@ import {
 
 const caregiverMenuItems = [
   { label: "대시보드", href: "/caregiver", icon: "⌂" },
+  { label: "배정 요청",href: "/caregiver/requests",icon: "✉"},
   { label: "환자관리", href: "/caregiver/patients", icon: "♙" },
-  {  label: "배정 요청",href: "/caregiver/requests",icon: "✉"},
-  { label: "내 스케줄", href: "/caregiver/schedule", icon: "▦" },
-  { label: "오늘의 체크리스트", href: "/caregiver/checklist", icon: "☑" },
   { label: "돌봄 기록", href: "/caregiver/care-records", icon: "▤" },
-  { label: "내 프로필", href: "/caregiver/profile", icon: "▧" },
+  { label: "내 스케줄", href: "/caregiver/schedule", icon: "▦" },
+  { label: "체크리스트", href: "/caregiver/checklist", icon: "☑" },
+  { label: "간병인 프로필", href: "/caregiver/profile", icon: "▧" },
   { label: "메시지함", href: "/caregiver/messages", icon: "☵" },
 ];
 

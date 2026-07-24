@@ -1,6 +1,7 @@
 "use client";
 
 import { apiClient } from "@/lib/apiClient";
+import {changeMyPassword,} from "@/lib/auth";
 import Link from "next/link";
 import {
   useEffect,
@@ -29,6 +30,7 @@ type UserMeResponse = {
   is_verified: boolean;
   created_at: string;
   updated_at: string;
+  last_login_at: string | null;
 };
 
 type ProfileForm = {
@@ -127,24 +129,37 @@ function toRoleLabel(role: UserRole) {
   return labels[role];
 }
 
-function formatDateTime(value: string) {
+function formatDateTime(
+  value:
+    | string
+    | null
+    | undefined
+) {
   if (!value) {
-    return "-";
+    return "기록 없음";
   }
 
   const date = new Date(value);
 
-  if (Number.isNaN(date.getTime())) {
-    return "-";
+  if (
+    Number.isNaN(
+      date.getTime()
+    )
+  ) {
+    return "기록 없음";
   }
 
-  return date.toLocaleString("ko-KR", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return new Intl.DateTimeFormat(
+    "ko-KR",
+    {
+      timeZone: "Asia/Seoul",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    }
+  ).format(date);
 }
 
 export default function GuardianProfilePage() {
@@ -153,6 +168,7 @@ export default function GuardianProfilePage() {
   const [userRole, setUserRole] = useState<UserRole>("GUARDIAN");
   const [createdAt, setCreatedAt] = useState("");
   const [updatedAt, setUpdatedAt] = useState("");
+  const [lastLoginAt,setLastLoginAt,] = useState<string | null>(null);
   const [profileImage, setProfileImage] = useState("");
   const [formError, setFormError] = useState("");
   const [isLoading, setIsLoading] = useState(true);
@@ -186,7 +202,7 @@ export default function GuardianProfilePage() {
           name: me.name ?? "",
           email: me.email,
           phone: me.phone ?? "",
-          birthDate: me.birth_date ?? "",
+          birthDate: toBirthDateInput(me.birth_date),
           gender: toProfileGender(me.gender),
           address: me.address ?? "",
         });
@@ -194,6 +210,7 @@ export default function GuardianProfilePage() {
         setUserRole(me.role);
         setCreatedAt(me.created_at);
         setUpdatedAt(me.updated_at);
+        setLastLoginAt(me.last_login_at);
         setFormError("");
       } catch (error) {
         console.error(error);
@@ -293,6 +310,11 @@ export default function GuardianProfilePage() {
       return;
     }
 
+    if (profile.birthDate && !isValidBirthDate(profile.birthDate)) {
+      setFormError("생년월일을 MM/DD/YYYY 형식으로 입력해 주세요.");
+      return;
+    }
+
     setIsSaving(true);
     setFormError("");
     setSaveMessage("");
@@ -303,7 +325,7 @@ export default function GuardianProfilePage() {
         body: JSON.stringify({
           name: profile.name.trim(),
           phone: profile.phone || null,
-          birth_date: profile.birthDate || null,
+          birth_date: toApiBirthDate(profile.birthDate),
           gender: profile.gender || null,
           address: profile.address || null,
         }),
@@ -313,7 +335,7 @@ export default function GuardianProfilePage() {
         name: updatedProfile.name ?? "",
         email: updatedProfile.email,
         phone: updatedProfile.phone ?? "",
-        birthDate: updatedProfile.birth_date ?? "",
+        birthDate:toBirthDateInput(updatedProfile.birth_date),
         gender: toProfileGender(updatedProfile.gender),
         address: updatedProfile.address ?? "",
       });
@@ -321,7 +343,7 @@ export default function GuardianProfilePage() {
       setUserRole(updatedProfile.role);
       setCreatedAt(updatedProfile.created_at);
       setUpdatedAt(updatedProfile.updated_at);
-
+      setLastLoginAt(updatedProfile.last_login_at);
       setSaveMessage("프로필 정보가 저장되었습니다.");
       window.dispatchEvent(new Event("user-profile-updated"));
     } catch (error) {
@@ -363,12 +385,17 @@ export default function GuardianProfilePage() {
               <p className="mt-1 text-sm text-slate-400">
                 {toRoleLabel(userRole)} · {profile.email}
               </p>
+
+              
             </div>
+            <span className="w-fit rounded-full border border-green-200 bg-green-50 px-3 py-1 text-xs font-bold text-green-700">
+                  프로필 수정
+            </span>
           </div>
 
           <div className="mt-5 border-t border-[#ead7c8] pt-4">
             <p className="text-sm text-slate-400">
-              개인정보와 환경설정을 관리합니다.
+              계정 기본 정보와 보안 설정을 관리합니다.
             </p>
           </div>
         </section>
@@ -516,11 +543,18 @@ export default function GuardianProfilePage() {
 
                 <FormField label="생년월일">
                   <input
-                    type="date"
                     value={profile.birthDate}
                     onChange={(event) =>
-                      handleProfileChange("birthDate", event.target.value)
+                      handleProfileChange(
+                        "birthDate",
+                        formatBirthDate(
+                          event.target.value
+                        )
+                      )
                     }
+                    placeholder="MM/DD/YYYY"
+                    maxLength={10}
+                    inputMode="numeric"
                     className={inputClassName}
                   />
                 </FormField>
@@ -678,33 +712,54 @@ export default function GuardianProfilePage() {
                     <span className="text-slate-700">{formatDateTime(createdAt)}</span>
                   </AccountRow>
 
-                  <AccountRow label="최근 수정일" isLast>
-                    <span className="text-slate-700">{formatDateTime(updatedAt)}</span>
+                  <AccountRow label="최근 수정일">
+                    <span className="text-slate-700">
+                      {formatDateTime(
+                        updatedAt
+                      )}
+                    </span>
+                  </AccountRow>
+
+                  <AccountRow
+                    label="마지막 로그인"
+                    isLast
+                  >
+                    <span className="text-slate-700">
+                      {formatDateTime(
+                        lastLoginAt
+                      )}
+                    </span>
                   </AccountRow>
                 </div>
               </div>
             </section>
 
             <section className="overflow-hidden rounded-3xl border border-[#ead7c8] bg-white shadow-sm">
-              <CardHeader
-                title="비밀번호 변경"
-                description="본인 확인을 위해 현재 비밀번호를 확인한 뒤 변경할 수 있습니다."
-                icon="⌕"
-              />
+              <div className="flex flex-col gap-4 border-b border-[#ead7c8] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-slate-700" aria-hidden="true">
+                      ⌕
+                    </span>
 
-              <div className="p-5">
-                <div className="rounded-2xl bg-[#738178] px-5 py-4 text-white">
-                  <p className="font-bold">
-                    ● 보안을 위해 현재 비밀번호 확인이 필요합니다.
+                    <h2 className="font-bold text-slate-800">
+                      비밀번호 변경
+                    </h2>
+                  </div>
+
+                  <p className="mt-2 text-sm leading-6 text-slate-400">
+                    본인 확인을 위해 현재 비밀번호를 확인한 뒤 변경할 수 있습니다.
                   </p>
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => setIsPasswordModalOpen(true)}
-                  className="mt-4 rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
+                  onClick={() =>
+                    setIsPasswordModalOpen(true)
+                  }
+                  className="shrink-0 self-start rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34] sm:self-center"
                 >
-                  ▣ 비밀번호 변경 시작
+                  ▣ 비밀번호 변경
                 </button>
               </div>
             </section>
@@ -718,7 +773,7 @@ export default function GuardianProfilePage() {
           onComplete={() => {
             setIsPasswordModalOpen(false);
             setSaveMessage(
-              "비밀번호가 변경되었습니다. 현재는 프론트엔드 mock 동작입니다."
+              "비밀번호가 변경되었습니다."
             );
           }}
         />
@@ -741,6 +796,7 @@ function PasswordChangeModal({
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [error, setError] = useState("");
+  const [isSubmitting,setIsSubmitting,] = useState(false);
 
   const handleVerifyPassword = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -754,31 +810,88 @@ function PasswordChangeModal({
     setStep("change");
   };
 
-  const handleChangePassword = (event: FormEvent<HTMLFormElement>) => {
+  const handleChangePassword = async (
+    event: FormEvent<HTMLFormElement>
+  ) => {
     event.preventDefault();
 
-    if (newPassword.length < 8) {
-      setError("새 비밀번호는 8자 이상이어야 합니다.");
+    if (isSubmitting) {
       return;
     }
 
-    if (!/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
-      setError("새 비밀번호에 영문과 숫자를 각각 포함해 주세요.");
+    if (
+      newPassword.length < 8
+    ) {
+      setError(
+        "새 비밀번호는 8자 이상이어야 합니다."
+      );
+
       return;
     }
 
-    if (newPassword === currentPassword) {
-      setError("현재 비밀번호와 다른 비밀번호를 입력해 주세요.");
+    if (
+      !/[A-Za-z]/.test(
+        newPassword
+      ) ||
+      !/\d/.test(
+        newPassword
+      )
+    ) {
+      setError(
+        "새 비밀번호에 영문과 숫자를 각각 포함해 주세요."
+      );
+
       return;
     }
 
-    if (newPassword !== passwordConfirm) {
-      setError("새 비밀번호 확인 값이 일치하지 않습니다.");
+    if (
+      newPassword ===
+      currentPassword
+    ) {
+      setError(
+        "현재 비밀번호와 다른 비밀번호를 입력해 주세요."
+      );
+
       return;
     }
 
-    setError("");
-    onComplete();
+    if (
+      newPassword !==
+      passwordConfirm
+    ) {
+      setError(
+        "새 비밀번호 확인 값이 일치하지 않습니다."
+      );
+
+      return;
+    }
+
+    try {
+      setIsSubmitting(true);
+      setError("");
+
+      await changeMyPassword({
+        current_password:
+          currentPassword,
+        new_password:
+          newPassword,
+      });
+
+      onComplete();
+    } catch (requestError) {
+      console.error(
+        requestError
+      );
+
+      setError(
+        getErrorMessage(
+          requestError,
+          "비밀번호를 변경하지 못했습니다."
+        )
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   
@@ -840,7 +953,7 @@ function PasswordChangeModal({
 
             {error && <ModalError>{error}</ModalError>}
 
-            <div className="mt-5 flex gap-2">
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
               <button
                 type="submit"
                 className="rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
@@ -891,29 +1004,20 @@ function PasswordChangeModal({
 
             {error && <ModalError>{error}</ModalError>}
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 justify-center">
               <button
                 type="submit"
-                className="rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
+                disabled={isSubmitting}
+                className="rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                비밀번호 변경
+                {isSubmitting
+                  ? "변경 중..."
+                  : "비밀번호 변경"}
               </button>
 
               <button
                 type="button"
-                onClick={() => {
-                  setStep("verify");
-                  setNewPassword("");
-                  setPasswordConfirm("");
-                  setError("");
-                }}
-                className="rounded-xl border border-[#ddcdbd] bg-white px-5 py-3 text-sm font-semibold text-slate-600 transition hover:text-[#b85c3d]"
-              >
-                이전
-              </button>
-
-              <button
-                type="button"
+                disabled={isSubmitting}
                 onClick={onClose}
                 className="rounded-xl border border-[#ddcdbd] bg-white px-5 py-3 text-sm font-semibold text-slate-600 transition hover:text-[#b85c3d]"
               >
@@ -922,11 +1026,6 @@ function PasswordChangeModal({
             </div>
           </form>
         )}
-
-        <p className="mt-5 text-xs leading-5 text-slate-400">
-          실제 연동 시 현재 비밀번호는 서버에서 검증하고, 비밀번호 원문은
-          브라우저나 DB에 저장하지 않아야 합니다.
-        </p>
       </section>
     </div>
   );
@@ -1142,6 +1241,51 @@ function formatBirthDate(value: string) {
   return `${numbers.slice(0, 2)}/${numbers.slice(2, 4)}/${numbers.slice(4)}`;
 }
 
+function toBirthDateInput(
+  value:
+    | string
+    | null
+    | undefined
+) {
+  if (!value) {
+    return "";
+  }
+
+  const match =
+    /^(\d{4})-(\d{2})-(\d{2})$/.exec(
+      value
+    );
+
+  if (!match) {
+    return "";
+  }
+
+  const [
+    ,
+    year,
+    month,
+    day,
+  ] = match;
+
+  return `${month}/${day}/${year}`;
+}
+
+function toApiBirthDate(
+  value: string
+): string | null {
+  if (!value) {
+    return null;
+  }
+
+  const [
+    month,
+    day,
+    year,
+  ] = value.split("/");
+
+  return `${year}-${month}-${day}`;
+}
+
 function isValidBirthDate(value: string) {
   if (
     !/^(0[1-9]|1[0-2])\/(0[1-9]|[12]\d|3[01])\/(19|20)\d{2}$/.test(
@@ -1159,4 +1303,18 @@ function isValidBirthDate(value: string) {
     date.getMonth() === month - 1 &&
     date.getDate() === day
   );
+}
+
+function getErrorMessage(
+  error: unknown,
+  fallbackMessage: string
+) {
+  if (
+    error instanceof Error &&
+    error.message.trim()
+  ) {
+    return error.message;
+  }
+
+  return fallbackMessage;
 }

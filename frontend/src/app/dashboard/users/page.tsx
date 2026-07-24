@@ -21,6 +21,11 @@ type AdminUser = {
   updated_at: string;
 };
 
+type AdminUserCreateResult = {
+  user: AdminUser;
+  temporary_password: string | null;
+};
+
 type UserFormState = {
   email: string;
   name: string;
@@ -125,6 +130,7 @@ export default function AdminUsersPage() {
   const [editForm, setEditForm] = useState<EditFormState | null>(null);
   const [temporaryPassword, setTemporaryPassword] = useState("");
   const [showTemporaryPassword, setShowTemporaryPassword] = useState(false);
+  const [passwordResetUser, setPasswordResetUser] = useState<AdminUser | null>(null);
 
   const query = useMemo(
     () => buildUsersQuery({ search, role: roleFilter, status: statusFilter }),
@@ -185,6 +191,7 @@ export default function AdminUsersPage() {
     setCreateOpen(false);
     setEditingUser(null);
     setEditForm(null);
+    setPasswordResetUser(null);
     setTemporaryPassword("");
     setShowTemporaryPassword(false);
   }
@@ -193,7 +200,7 @@ export default function AdminUsersPage() {
     try {
       setIsSaving(true);
       setErrorMessage("");
-      await apiClient<AdminUser>("/api/admin/users", {
+      const result = await apiClient<AdminUserCreateResult>("/api/admin/users", {
         method: "POST",
         body: JSON.stringify({
           email: createForm.email,
@@ -205,6 +212,10 @@ export default function AdminUsersPage() {
       });
       setCreateOpen(false);
       setCreateForm(emptyCreateForm);
+      if (result.temporary_password) {
+        setTemporaryPassword(result.temporary_password);
+        setShowTemporaryPassword(false);
+      }
       await loadUsers();
     } catch (error) {
       console.error(error);
@@ -257,18 +268,26 @@ export default function AdminUsersPage() {
     }
   }
 
-  async function resetPassword(user: AdminUser) {
+  async function resetPassword() {
+    if (!passwordResetUser) {
+      return;
+    }
+
     try {
+      setIsSaving(true);
       setErrorMessage("");
       const result = await apiClient<{ user_id: string; temporary_password: string }>(
-        `/api/admin/users/${user.id}/reset-password`,
+        `/api/admin/users/${passwordResetUser.id}/reset-password`,
         { method: "POST" }
       );
+      setPasswordResetUser(null);
       setTemporaryPassword(result.temporary_password);
       setShowTemporaryPassword(false);
     } catch (error) {
       console.error(error);
       setErrorMessage("비밀번호 재설정에 실패했습니다.");
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -414,7 +433,7 @@ export default function AdminUsersPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => void resetPassword(user)}
+                        onClick={() => setPasswordResetUser(user)}
                         className="rounded-md border border-[#ddcdbd] bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
                       >
                         비번 재설정
@@ -460,7 +479,7 @@ export default function AdminUsersPage() {
               onChange={(value) => setCreateForm((form) => ({ ...form, role: value }))}
             />
             <TextInput
-              label="초기 비밀번호 (미입력시 password123)"
+              label="초기 비밀번호 (미입력 시 안전한 임시 비밀번호 자동 생성)"
               type="password"
               value={createForm.password}
               onChange={(value) => setCreateForm((form) => ({ ...form, password: value }))}
@@ -566,6 +585,20 @@ export default function AdminUsersPage() {
               </div>
             </div>
           </div>
+        </Modal>
+      )}
+
+      {passwordResetUser && (
+        <Modal title="비밀번호 재설정" onClose={closeModals} compact>
+          <p className="text-sm leading-6 text-slate-700">
+            <strong>{passwordResetUser.name ?? passwordResetUser.email}</strong> 사용자의 기존
+            비밀번호는 즉시 사용할 수 없게 됩니다. 임시 비밀번호를 새로 생성하시겠습니까?
+          </p>
+          <ModalActions
+            onCancel={closeModals}
+            onConfirm={() => void resetPassword()}
+            disabled={isSaving}
+          />
         </Modal>
       )}
     </>

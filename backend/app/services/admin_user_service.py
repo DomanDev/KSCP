@@ -7,6 +7,7 @@ from uuid import UUID
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from app.models.audit_log import AuditLog, AuditLogAction
 from app.models.caregiver import Caregiver
 from app.models.caregiver_assignment import CaregiverAssignment
 from app.models.patient import Patient
@@ -172,6 +173,17 @@ class AdminUserService:
                 caregiver_to_user[caregiver_id]: count for caregiver_id, count in rows
             }
 
+        last_login_rows = (
+            db.query(AuditLog.actor_user_id, func.max(AuditLog.created_at))
+            .filter(
+                AuditLog.actor_user_id.in_(user_ids),
+                AuditLog.action == AuditLogAction.USER_LOGGED_IN.value,
+            )
+            .group_by(AuditLog.actor_user_id)
+            .all()
+        )
+        last_login_by_user_id = dict(last_login_rows)
+
         return [
             AdminUserRead(
                 id=user.id,
@@ -183,7 +195,7 @@ class AdminUserService:
                 is_verified=user.is_verified,
                 patient_count=patient_counts.get(user.id, 0),
                 assignment_count=assignment_counts.get(user.id, 0),
-                last_login_at=None,
+                last_login_at=last_login_by_user_id.get(user.id),
                 created_at=user.created_at,
                 updated_at=user.updated_at,
             )

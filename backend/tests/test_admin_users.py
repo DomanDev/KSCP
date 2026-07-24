@@ -6,6 +6,12 @@ from fastapi.testclient import TestClient
 from app.core.security import create_access_token
 from app.db.session import SessionLocal
 from app.main import app
+from app.models.audit_log import (
+    AuditActorRole,
+    AuditLog,
+    AuditLogAction,
+    AuditTargetType,
+)
 from app.models.patient import Patient
 from app.models.user import User, UserRole
 from app.services.auth_service import AuthService
@@ -19,6 +25,7 @@ def admin_users_context():
     admin_email = f"admin-users-admin-{uuid.uuid4()}@example.com"
     guardian_email = f"admin-users-guardian-{uuid.uuid4()}@example.com"
     user_email = f"admin-users-normal-{uuid.uuid4()}@example.com"
+    created_user_ids: list[uuid.UUID] = []
 
     admin = User(
         email=admin_email,
@@ -48,12 +55,22 @@ def admin_users_context():
     try:
         db.add_all([admin, guardian, normal_user])
         db.flush()
+        created_user_ids.extend([admin.id, guardian.id, normal_user.id])
         patient = Patient(
             guardian_id=guardian.id,
             name="Managed Patient",
             profile={},
         )
         db.add(patient)
+        login_audit = AuditLog(
+            actor_user_id=guardian.id,
+            actor_role=AuditActorRole.USER.value,
+            action=AuditLogAction.USER_LOGGED_IN.value,
+            target_type=AuditTargetType.USER.value,
+            target_id=guardian.id,
+            target_user_id=guardian.id,
+        )
+        db.add(login_audit)
         db.commit()
         db.refresh(admin)
         db.refresh(guardian)
@@ -68,6 +85,9 @@ def admin_users_context():
         }
     finally:
         db.rollback()
+        db.query(AuditLog).filter(AuditLog.actor_user_id.in_(created_user_ids)).delete(
+            synchronize_session=False
+        )
         db.query(Patient).filter(Patient.guardian_id == guardian.id).delete(
             synchronize_session=False
         )
@@ -96,7 +116,7 @@ def test_admin_can_list_users_with_search_and_counts(admin_users_context) -> Non
     assert users[0]["phone"] == "010-1000-2000"
     assert users[0]["patient_count"] == 1
     assert users[0]["assignment_count"] == 0
-    assert users[0]["last_login_at"] is None
+    assert users[0]["last_login_at"] is not None
 
 
 def test_admin_can_create_and_update_managed_user(admin_users_context) -> None:
@@ -113,10 +133,22 @@ def test_admin_can_create_and_update_managed_user(admin_users_context) -> None:
     )
 
     assert create_response.status_code == 201
-    created = create_response.json()
+    create_payload = create_response.json()
+    created = create_payload["user"]
     assert created["email"] == email
     assert created["role"] == "CAREGIVER"
     assert created["is_active"] is True
+    assert len(create_payload["temporary_password"]) == 12
+
+    db = SessionLocal()
+    try:
+        created_user = db.query(User).filter(User.id == created["id"]).one()
+        assert AuthService.verify_password(
+            create_payload["temporary_password"],
+            created_user.password_hash,
+        )
+    finally:
+        db.close()
 
     update_response = client.patch(
         f"/api/admin/users/{created['id']}",
@@ -139,6 +171,36 @@ def test_admin_can_create_and_update_managed_user(admin_users_context) -> None:
     db = SessionLocal()
     try:
         db.query(User).filter(User.email == email).delete(synchronize_session=False)
+        db.commit()
+    finally:
+        db.close()
+
+
+def test_admin_create_does_not_echo_supplied_password(admin_users_context) -> None:
+    email = f"created-user-explicit-{uuid.uuid4()}@example.com"
+    supplied_password = "explicit-password-123"
+    response = client.post(
+        "/api/admin/users",
+        headers=admin_users_context["admin_headers"],
+        json={
+            "email": email,
+            "name": "Explicit Password User",
+            "role": "GUARDIAN",
+            "password": supplied_password,
+        },
+    )
+
+    assert response.status_code == 201
+    payload = response.json()
+    assert payload["temporary_password"] is None
+    assert payload["user"]["email"] == email
+    assert supplied_password not in response.text
+
+    db = SessionLocal()
+    try:
+        created_user = db.query(User).filter(User.email == email).one()
+        assert AuthService.verify_password(supplied_password, created_user.password_hash)
+        db.delete(created_user)
         db.commit()
     finally:
         db.close()

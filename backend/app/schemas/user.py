@@ -66,6 +66,12 @@ class AdminPasswordResetRead(BaseModel):
     user_id: UUID
     temporary_password: str
 
+
+class AdminUserCreateRead(BaseModel):
+    user: AdminUserRead
+    temporary_password: str | None = None
+
+
 class UserUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=50)
     phone: str | None = Field(default=None, max_length=30)

@@ -9,6 +9,7 @@ from app.models.user import User, UserRole
 from app.schemas.user import (
     AdminPasswordResetRead,
     AdminUserCreate,
+    AdminUserCreateRead,
     AdminUserRead,
     AdminUserUpdate,
 )
@@ -37,13 +38,14 @@ def list_admin_users(
     )
 
 
-@router.post("", response_model=AdminUserRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=AdminUserCreateRead, status_code=status.HTTP_201_CREATED)
 def create_admin_user(
     user_in: AdminUserCreate,
     db: Session = Depends(get_db),
     _current_admin: User = Depends(require_admin),
-) -> AdminUserRead:
-    temporary_password = user_in.password or "password123"
+) -> AdminUserCreateRead:
+    generated_password = user_in.password is None
+    temporary_password = user_in.password or AdminUserService.generate_temporary_password()
     try:
         user = AdminUserService.create_user(
             db,
@@ -62,7 +64,10 @@ def create_admin_user(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
-    return AdminUserService.build_user_read(db, user)
+    return AdminUserCreateRead(
+        user=AdminUserService.build_user_read(db, user),
+        temporary_password=temporary_password if generated_password else None,
+    )
 
 
 @router.get("/{user_id}", response_model=AdminUserRead)

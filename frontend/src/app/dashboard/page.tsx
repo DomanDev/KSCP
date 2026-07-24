@@ -1,5 +1,36 @@
 import Link from "next/link";
 
+const summaryCards = [
+  {
+    title: "전체 사용자",
+    value: "56",
+    description: "보호자 40 · 간병인 16",
+    bg: "bg-blue-500",
+    href: "/dashboard/users",
+  },
+  {
+    title: "등록 환자",
+    value: "62",
+    description: "전체 62명 중 활성",
+    bg: "bg-purple-500",
+    href: "/dashboard/patients",
+  },
+  {
+    title: "활성 배정",
+    value: "60",
+    description: "전체 63건",
+    bg: "bg-emerald-500",
+    href: "/dashboard/assignments",
+  },
+  {
+    title: "미수금 청구서",
+    value: "17",
+    description: "연체 6건 포함",
+    bg: "bg-red-500",
+    href: "/dashboard/billing",
+  },
+];
+
 const operationMetrics = [
   ["AI 스케줄 승인 대기", "10", "bg-violet-50", ""],
   ["완료된 방문", "1370", "bg-emerald-50", ""],
@@ -43,29 +74,17 @@ export default function DashboardPage() {
       </header>
 
       <section className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-3xl bg-blue-500 p-6 text-white shadow-sm">
-          <p className="text-sm font-semibold opacity-90">전체 사용자</p>
-          <h2 className="mt-4 text-4xl font-bold">56</h2>
-          <p className="mt-2 text-sm opacity-90">보호자 40 · 간병인 16</p>
-        </div>
-
-        <div className="rounded-3xl bg-purple-500 p-6 text-white shadow-sm">
-          <p className="text-sm font-semibold opacity-90">등록 환자</p>
-          <h2 className="mt-4 text-4xl font-bold">62</h2>
-          <p className="mt-2 text-sm opacity-90">전체 62명 중 활성</p>
-        </div>
-
-        <div className="rounded-3xl bg-emerald-500 p-6 text-white shadow-sm">
-          <p className="text-sm font-semibold opacity-90">활성 배정</p>
-          <h2 className="mt-4 text-4xl font-bold">60</h2>
-          <p className="mt-2 text-sm opacity-90">전체 63건</p>
-        </div>
-
-        <div className="rounded-3xl bg-red-500 p-6 text-white shadow-sm">
-          <p className="text-sm font-semibold opacity-90">미수금 청구서</p>
-          <h2 className="mt-4 text-4xl font-bold">17</h2>
-          <p className="mt-2 text-sm opacity-90">연체 6건 포함</p>
-        </div>
+        {summaryCards.map((card) => (
+          <Link
+            key={card.title}
+            href={card.href}
+            className={`rounded-3xl ${card.bg} p-6 text-white shadow-sm transition hover:-translate-y-1 hover:shadow-md`}
+          >
+            <p className="text-sm font-semibold opacity-90">{card.title}</p>
+            <h2 className="mt-4 text-4xl font-bold">{card.value}</h2>
+            <p className="mt-2 text-sm opacity-90">{card.description}</p>
+          </Link>
+        ))}
       </section>
 
       <section className="mt-6 grid gap-6 xl:grid-cols-[1.5fr_0.8fr]">

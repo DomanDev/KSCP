@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { apiClient } from "@/lib/apiClient";
 
@@ -19,6 +19,14 @@ type AuditLog = {
   user_agent: string | null;
   metadata: Record<string, unknown> | null;
   created_at: string;
+};
+
+type AuditLogListResponse = {
+  items: AuditLog[];
+  total: number;
+  skip: number;
+  limit: number;
+  snapshot_at: string;
 };
 
 const PAGE_SIZE = 20;
@@ -80,15 +88,16 @@ function buildAuditQuery({
   targetType,
   action,
   page,
+  snapshotAt,
 }: {
   targetType: string;
   action: string;
   page: number;
+  snapshotAt: string | null;
 }) {
   const query = new URLSearchParams({
     skip: String((page - 1) * PAGE_SIZE),
-    // 다음 페이지 존재 여부를 확인하기 위해 한 건을 추가로 요청합니다.
-    limit: String(PAGE_SIZE + 1),
+    limit: String(PAGE_SIZE),
   });
 
   if (targetType) {
@@ -96,6 +105,9 @@ function buildAuditQuery({
   }
   if (action.trim()) {
     query.set("action", action.trim());
+  }
+  if (snapshotAt) {
+    query.set("created_to", snapshotAt);
   }
 
   return query.toString();
@@ -180,24 +192,28 @@ export default function AdminAuditPage() {
   const [targetType, setTargetType] = useState("");
   const [action, setAction] = useState("");
   const [page, setPage] = useState(1);
-  const [hasNextPage, setHasNextPage] = useState(false);
+  const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
+  const snapshotAtRef = useRef<string | null>(null);
 
-  const query = useMemo(
-    () => buildAuditQuery({ targetType, action, page }),
-    [targetType, action, page]
-  );
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   useEffect(() => {
     let isCancelled = false;
+    const query = buildAuditQuery({
+      targetType,
+      action,
+      page,
+      snapshotAt: snapshotAtRef.current,
+    });
 
     const timer = window.setTimeout(async () => {
       try {
         setIsLoading(true);
         setErrorMessage("");
 
-        const result = await apiClient<AuditLog[]>(
+        const result = await apiClient<AuditLogListResponse>(
           `/api/admin/audit-logs?${query}`
         );
 
@@ -205,13 +221,14 @@ export default function AdminAuditPage() {
           return;
         }
 
-        setHasNextPage(result.length > PAGE_SIZE);
-        setAuditLogs(result.slice(0, PAGE_SIZE));
+        snapshotAtRef.current = result.snapshot_at;
+        setTotal(result.total);
+        setAuditLogs(result.items);
       } catch (error) {
         console.error(error);
         if (!isCancelled) {
           setAuditLogs([]);
-          setHasNextPage(false);
+          setTotal(0);
           setErrorMessage(
             "감사 로그를 불러오지 못했습니다. 관리자 권한과 서버 상태를 확인해 주세요."
           );
@@ -227,9 +244,10 @@ export default function AdminAuditPage() {
       isCancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query]);
+  }, [targetType, action, page]);
 
   function resetFilters() {
+    snapshotAtRef.current = null;
     setTargetType("");
     setAction("");
     setPage(1);
@@ -246,6 +264,7 @@ export default function AdminAuditPage() {
           <select
             value={targetType}
             onChange={(event) => {
+              snapshotAtRef.current = null;
               setTargetType(event.target.value);
               setPage(1);
             }}
@@ -262,6 +281,7 @@ export default function AdminAuditPage() {
           <input
             value={action}
             onChange={(event) => {
+              snapshotAtRef.current = null;
               setAction(event.target.value);
               setPage(1);
             }}
@@ -419,18 +439,21 @@ export default function AdminAuditPage() {
           >
             ‹
           </button>
-          <span className="min-w-9 text-center text-sm font-semibold text-slate-700">
-            {page}
+          <span className="min-w-24 text-center text-sm font-semibold text-slate-700">
+            {page} / {totalPages}
           </span>
           <button
             type="button"
             onClick={() => setPage((current) => current + 1)}
-            disabled={!hasNextPage || isLoading}
+            disabled={page >= totalPages || isLoading}
             aria-label="다음 페이지"
             className="flex h-9 w-9 items-center justify-center rounded-md border border-[#ddcdbd] bg-white text-lg text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d] disabled:cursor-not-allowed disabled:opacity-40"
           >
             ›
           </button>
+          <span className="ml-2 text-xs text-slate-500">
+            전체 {total.toLocaleString("ko-KR")}건
+          </span>
         </div>
       </section>
     </>

@@ -20,3 +20,11 @@ class AuditLogRead(BaseModel):
     user_agent: str | None
     metadata: dict[str, Any] | None
     created_at: datetime
+
+
+class AuditLogListResponse(BaseModel):
+    items: list[AuditLogRead]
+    total: int
+    skip: int
+    limit: int
+    snapshot_at: datetime

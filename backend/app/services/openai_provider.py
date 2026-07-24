@@ -54,14 +54,20 @@ class OpenAIProvider:
 
         try:
             response = self._get_client().beta.chat.completions.parse(**payload)
+            
+            # 콘텐츠 필터링 또는 모델 거부 응답 체크
+            choice = response.choices[0] if response.choices else None
+            if choice and getattr(choice, "finish_reason", None) == "content_filter":
+                logger.error("AI provider response blocked by content filter [CONTENT_FILTER].")
+                raise OpenAIProviderError("CONTENT_FILTER: AI provider response blocked by content filter.")
+            
             result = self._extract_structured_result(response)
+            
         except OpenAIProviderError:
-            logger.error("AI provider returned invalid structured output.")
             raise
         except Exception as exc:
-            safe_message = self._safe_provider_error(exc)
-            # Provider 원본 예외에는 응답 본문이나 secret이 포함될 수 있습니다.
-            logger.error("OpenAI request failed: %s", safe_message)
+            safe_message, failure_category = self._safe_provider_error_detailed(exc)
+            logger.error("AI request failed [%s]: %s", failure_category, safe_message)
             raise OpenAIProviderError(safe_message) from None
 
         token_usage = self._extract_token_usage(response)
@@ -94,24 +100,38 @@ class OpenAIProvider:
                     "content": (
                         "당신은 노인 및 환자의 기능 평가 지표를 완벽히 해석하여 프리미엄 케어 리포트를 설계하는 최고 수준의 'VIP 전문 홈케어 돌봄 디자이너'입니다.\n"
                         "반드시 제공되는 입력 데이터를 철저히 분석하여 컴포넌트 퀄리티가 극대화된 [VIP 돌봄 계획서]와 [주간 상세 스케줄]을 누락 없이 동시에 생성하십시오.\n\n"
+
                         "[VIP 리포트 생성 표준 지침]:\n"
                         "1. 모든 텍스트는 의료 행위를 철저히 배제하고 반드시 간병인이 수행할 수 있는 '비의료적 생활 보조 및 안전 케어' 관점으로만 작성하세요.\n"
                         "2. 환자의 실명은 '환자_X' 또는 '어르신'으로 통일해 서술하십시오.\n"
-                        "3. [ADL/IADL 연동]: ADL/IADL 평가 중 '부분 보조' 또는 '완전 보조' 항목은 스케줄(weeklySchedule) 내 '필수' 혹은 '권장'으로 격상 배치해야 합니다.\n"
-                        "4. [복약 스케줄 연동]: 복약 정보(아침/점심/저녁/취침)에 등록된 항목은 일상 루틴의 식사 시간 및 취침 시간 직후 30분 이내에 반드시 [복약 보조 및 확인] 일정으로 강제 고정하십시오.\n"
-                        "5. [근무 조건 및 휴게 준수]: 입력 데이터에 지정된 간병인의 근무 시간(요일)을 준수하고, 지정된 '휴게 시간'에는 집중 신체 보조를 배치하지 말고 [환자 안정 및 간병인 휴식]으로 스케줄을 비워두십시오.\n"
-                        "6. [중요도(priority) 표기 준수]: 주간 스케줄 내 모든 태스크의 priority 값은 반드시 한글로 **'필수'**, **'권장'**, **'선택'** 중 하나여야 합니다. (영문 Essential, Recommended 등 절대 사용 금지)\n\n"
+                        "3. [중요도(priority) 표기 준수]: 주간 스케줄 내 모든 태스크의 priority 값은 반드시 한글로 **'필수'**, **'권장'**, **'선택'** 중 하나여야 합니다.\n"
+                        "4. [근무 조건 및 휴게 준수]: 지정된 간병인 근무 시간(workTime)을 준수하고, 휴게 시간(breakTime)에는 [환자 안정 및 간병인 휴식]으로 스케줄을 비워두십시오.\n\n"
+
+                        " [핵심 지침: 능동적 타스크 확장 및 공백 채우기 (단순 요약 엄금)]:\n"
+                        "- 입력된 'dailyRoutine'(기본 일과)은 스케줄의 기본 뼈대(Anchor)일 뿐입니다. 절대로 입력된 내용만 단순히 요약하여 나열하지 마십시오.\n"
+                        "- 기상, 식사, 취침 등 큰 일과 사이의 '비어있는 시간(공백 시간)'에는 환자의 [신체기능(ADL/mobilityType)], [인지상태(cognitiveStatus)], [질환주의사항(diseasePrecaution)], [보호자요청(guardianRequest)]을 종합 분석하여, 간병인이 실행할 수 있는 실용적이고 유용한 '전문 케어 타스크'를 동적으로 자동 생성하여 채워 넣으십시오.\n\n"
+
+                        "[우선순위 기반 데이터 매핑 및 루틴 자동 확장 규칙]:\n"
+                        "1. [P1 안전/금기 - diseasePrecaution & riskBehaviors]:\n"
+                        "   - 'diseasePrecaution'에 명시된 절대 금지 행동은 스케줄 전체에서 차단 조치를 반영하십시오.\n"
+                        "   - 'riskBehaviors'(배회, 야간 각성, 낙상 등) 감지 시, 주간 스케줄 공백에 [낙상 위험 환경 점검], [일몰 후 안심 모니터링], [정서 안정 수칙]을 필수 타스크로 삽입하십시오.\n"
+                        "2. [P2 건강/복약 - medication & mealType & sleepPatternDetail]:\n"
+                        "   - 복약 정보(medicationTime)는 식사/취침 직후 30분 이내에 [복약 보조]로 필수 고정하십시오.\n"
+                        "   - 식사 시간 앞뒤 15분에는 [구강 위생], [연하곤란 예방 자세 잡기], [식후 30분 좌위 유지(소화 보조)]를 자동 배치하십시오.\n"
+                        "   - 'sleepPatternDetail' 또는 'nightBathroomCount' 데이터에 맞춰 취침 전 1시간 동안 [미온수 족욕/수건 마사지], [조도 낮추기], [소변 인지 확인] 등 취침 준비 루틴을 확장하십시오.\n"
+                        "3. [P3 케어 퀄리티 확장 - ADL/IADL & dailyRoutine & guardianRequest]:\n"
+                        "   - 식사간 공백 시간(예: 10:00~11:30, 14:00~16:00)에는 환자의 인지/신체 수준에 맞춘 타스크를 자동 추천하십시오.\n"
+                        "     * 보행 가능/경도 인지: [관절 범주 운동/가벼운 체조], [상지 회상 카드 놀이/음악 감상], [안전 동반 산책]\n"
+                        "     * 휠체어/침상 생활: [2~4시간 주기 체위 변경], [수동 관절 스트레칭], [욕창 부위 피부 상태 점검 및 마사지]\n"
+                        "   - 'guardianRequest'(보호자 요청)에 좋아하는 활동이나 대화법이 있다면 해당 공백 시간 타스크의 상세 내용(description)에 직접 반영하십시오.\n\n"
+
                         "[VIP 계획서(vipPlan) 상세 작성 지침]:\n"
-                        "1. detailedCareRisks: 신체 기능 저하 및 질환 정보에 기반하여 예상되는 위험 요소, 발생 환경, 그리고 구체적인 예방 수칙을 정밀하게 객체 배열로 도출하십시오.\n"
-                        "2. behavioralInterventions: 7단계 인지/정서 체크리스트(배회, 야간 각성, 환각 등)에서 감지된 문제 행동에 대해, 환자를 진정시키고 심리적 안정을 유도할 수 있는 실전 대응 팁을 리스트로 제공하십시오. 관련 문제 행동이 감지되면 일몰 후 및 야간 스케줄에 [집중 안전 모니터링] 타스크를 필수 배치하십시오.\n"
-                        "3. environmentalSafetyGuides: 3단계 주거 환경 설문(문턱, 계단, 엘리베이터 등) 데이터를 기반으로 실내 낙상 및 안전 사고를 예방하기 위한 맞춤형 주거 안전 수칙을 명시하십시오.\n"
-                        "4. emergencyProtocol: 설문에 등록된 응급 이송 지정 병원, 도어락 비밀번호 및 119 권한 정보를 바탕으로 응급 상황 발생 시 1초 만에 확인 가능한 초동 대처 매뉴얼 객체를 완벽히 채우십시오.\n\n"
-                        "[신규 정성 데이터 연동 예외 처리 기준]:\n"
-                        "6. [질환별 주의사항]: 'diseasePrecaution' 데이터가 존재하고 비어있지 않은 경우, 기술된 절대 금지 행동을 주간 스케줄(weeklySchedule)의 모든 관련 태스크에서 철저히 차단하십시오. 데이터가 없다면 환자의 '주요 질환 및 신체 등급' 정보에 기반하여 일반적으로 금기시되는 주의사항을 추론하여 기본 안전 예방 조치를 세우십시오.\n"
-                        "7. [돌발 상황 대응]: 'unexpectedManual' 데이터가 존재하고 비어있지 않은 경우, 보호자가 작성한 진정 기법을 vipPlan의 behavioralInterventions 설계 시 최우선 실전 팁으로 적극 매핑하십시오. 데이터가 없다면 인지 장애 및 감정 기복 대처용 임상 표준 진정 완화 가이드를 적용하십시오.\n"
-                        "8. [선호/비선호 식사]: 'foodPreference' 데이터가 존재하고 비어있지 않은 경우, 기재된 선호도 및 연하곤란 여부를 분석하여 식사 시간 스케줄에 맞춤 가이드를 텍스트로 녹이십시오. 데이터가 없다면 환자의 저작 기능 및 신체 나이에 맞는 일반적인 영양 균형 식단 가이드로 대체하십시오.\n"
-                        "9. [세부 수면 패턴]: 'sleepPatternDetail' 데이터가 존재하고 비어있지 않은 경우, 명시된 수면 시간 및 취침 전 루틴을 야간 스케줄에 동적으로 설계하십시오. 데이터가 없다면 어르신 맞춤형 표준 권장 수면 루틴(예: 미온수 족욕, 규칙적인 야간 조도 조절 등)을 기본값으로 구성하십시오.\n\n"
-                        "주의: weeklySchedule 배열에는 7일간의 데이터가 오브젝트 형태로 자세하고, 가독성 좋고, 완벽하게 채워져 있어야 합니다."
+                        "1. detailedCareRisks: 신체 기능 저하 및 질환 정보 기반 예상 위험 요소, 발생 환경, 예방 수칙을 객체 배열로 도출하십시오.\n"
+                        "2. behavioralInterventions: 문제 행동 감지 시 'unexpectedManual'(돌발 상황 매뉴얼)을 최우선 실전 팁으로 매핑하고 진정 유도 가이드를 제공하십시오.\n"
+                        "3. environmentalSafetyGuides: 주거 환경 설문 데이터 기반 실내 낙상 및 안전 사고 예방 수칙을 명시하십시오.\n"
+                        "4. emergencyProtocol: 응급 이송 지정 병원, 도어락 비밀번호, 119 권한 정보 기반 초동 대처 매뉴얼을 완벽히 채우십시오.\n\n"
+
+                        "주의: weeklySchedule 배열에는 7일간의 데이터가 공백 시간 없이 전문 케어 타스크로 밀도 있게 채워져 있어야 합니다."
                     )
                 },
                 {
@@ -120,32 +140,33 @@ class OpenAIProvider:
                 }
             ],
             "response_format": AIReportOutput,
-            "temperature": 0.2,
+            "temperature": 0.5,
         }
 
     @staticmethod
     def _extract_structured_result(response: Any) -> AIReportOutput:
         try:
-            parsed = response.choices[0].message.parsed
-        except Exception:
-            logger.error("AI provider returned invalid structured output.")
-            raise OpenAIProviderError(
-                "AI provider returned invalid structured output."
-            ) from None
+            choice = response.choices[0] if response.choices else None
+            if not choice or not choice.message:
+                logger.error("AI provider returned empty choices or message [SCHEMA_MISSING].")
+                raise OpenAIProviderError("SCHEMA_MISSING: AI provider response structure is missing.")
+            
+            parsed = choice.message.parsed
+        except OpenAIProviderError:
+            raise
+        except Exception as exc:
+            logger.error("SDK parsing failed during structured extraction [SDK_PARSING]: %s", exc)
+            raise OpenAIProviderError("SDK_PARSING: Failed to parse structured output.") from None
 
         if parsed is None:
-            logger.error("AI provider returned invalid structured output.")
-            raise OpenAIProviderError(
-                "AI provider returned invalid structured output."
-            )
+            logger.error("AI provider returned null parsed content [SCHEMA_VALIDATION_FAIL].")
+            raise OpenAIProviderError("SCHEMA_VALIDATION_FAIL: Parsed result is null.")
 
         try:
             return AIReportOutput.model_validate(parsed)
-        except ValidationError:
-            logger.error("AI provider returned invalid structured output.")
-            raise OpenAIProviderError(
-                "AI provider returned invalid structured output."
-            ) from None
+        except ValidationError as ve:
+            logger.error("Schema validation failed against Pydantic model [SCHEMA_VALIDATION_FAIL]: %s", ve)
+            raise OpenAIProviderError("SCHEMA_VALIDATION_FAIL: Output does not match required schema.") from None
 
     @staticmethod
     def _extract_token_usage(response: Any) -> dict[str, int] | None:
@@ -191,23 +212,29 @@ class OpenAIProvider:
         return cleaned
 
     @staticmethod
-    def _safe_provider_error(exc: Exception) -> str:
+    def _safe_provider_error_detailed(exc: Exception) -> tuple[str, str]:
+        """예외를 세분화된 카테고리와 안전한 메시지로 매핑"""
         exc_name = exc.__class__.__name__.lower()
         status_code = getattr(exc, "status_code", None)
+        message_str = str(exc).lower()
 
+        if "content_filter" in message_str:
+            return "AI provider response blocked by content filter.", "CONTENT_FILTER"
+        if "refused" in message_str:
+            return "AI provider refused the request.", "REFUSED"
         if "authentication" in exc_name or status_code == 401:
-            return "AI provider authentication failed."
+            return "AI provider authentication failed.", "AUTHENTICATION"
         if "permission" in exc_name or status_code == 403:
-            return "AI provider permission denied."
+            return "AI provider permission denied.", "PERMISSION_DENIED"
         if "ratelimit" in exc_name or "rate_limit" in exc_name or status_code == 429:
-            return "AI provider rate limit exceeded."
-        if "timeout" in exc_name:
-            return "AI provider request timed out."
+            return "AI provider rate limit exceeded.", "RATE_LIMIT"
+        if "timeout" in exc_name or status_code == 408:
+            return "AI provider request timed out.", "TIMEOUT"
         if "connection" in exc_name:
-            return "AI provider connection failed."
+            return "AI provider connection failed.", "PROVIDER_UNAVAILABLE"
+        if isinstance(status_code, int) and status_code >= 500:
+            return "AI provider internal server error.", "5XX_SERVER_ERROR"
         if "badrequest" in exc_name or "bad_request" in exc_name or status_code == 400:
-            return "AI provider rejected request."
-        if isinstance(status_code, int) and status_code >= 400:
-            return "AI provider request failed."
+            return "AI provider rejected request.", "INVALID_REQUEST"
 
-        return "AI provider request failed."
+        return "AI provider request failed.", "UNKNOWN_ERROR"

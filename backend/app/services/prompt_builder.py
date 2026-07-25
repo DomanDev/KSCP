@@ -32,10 +32,17 @@ class SanitizedSurveyInputBuilder:
             for question in questions
             if getattr(question, "question_type", None)
         )
-        normalized_answers, excluded_fields = SanitizedSurveyInputBuilder._build_normalized_answers(
-            answers,
-            questions_by_key,
-            patient_name=patient_name,
+        (
+            structured_facts,
+            user_narrative_notes,
+            excluded_fields,
+        ) = (
+            SanitizedSurveyInputBuilder
+            ._build_normalized_answers(
+                answers,
+                questions_by_key,
+                patient_name=patient_name,
+            )
         )
 
         return {
@@ -46,7 +53,10 @@ class SanitizedSurveyInputBuilder:
             "answer_keys": sorted(str(key) for key in answers.keys()),
             "question_count": len(questions),
             "question_type_counts": dict(sorted(question_types.items())),
-            "normalized_answers": normalized_answers,
+            "normalized_answers": {
+                "structured_facts": (structured_facts),
+                "user_narrative_notes": (user_narrative_notes),
+            },
             "excluded_fields": excluded_fields,
         }
 

@@ -14,7 +14,9 @@ from app.models.patient import Patient
 from app.models.survey import Survey, SurveyResponse, SurveyResponseStatus
 from app.models.user import User, UserRole
 from app.services.auth_service import AuthService
-
+from app.services.ai_report_service import (
+    AIReportService,
+)
 
 client = TestClient(app)
 
@@ -192,3 +194,100 @@ def test_non_guardian_cannot_use_ai_request_endpoints(ai_request_context) -> Non
 
     assert create_response.status_code == 403
     assert list_response.status_code == 403
+
+def test_unexpected_ai_request_failure_is_safe_and_audited(
+    ai_request_context,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    context = ai_request_context
+
+    def raise_internal_error(
+        *_args,
+        **_kwargs,
+    ):
+        raise RuntimeError(
+            "internal-secret-error-detail"
+        )
+
+    monkeypatch.setattr(
+        AIReportService,
+        "create_pending_report_from_response",
+        staticmethod(
+            raise_internal_error
+        ),
+    )
+
+    response = client.post(
+        (
+            "/api/ai-requests/"
+            "from-response/"
+            f"{context['survey_response'].id}"
+        ),
+        headers=context["owner_headers"],
+    )
+
+    assert response.status_code == 500
+
+    response_detail = (
+        response.json()["detail"]
+    )
+
+    assert response_detail == (
+        "AI 케어 스케줄 생성 요청을 "
+        "처리하지 못했습니다. "
+        "잠시 후 다시 시도해 주세요."
+    )
+
+    assert (
+        "internal-secret-error-detail"
+        not in response_detail
+    )
+
+    db = context["db"]
+    db.expire_all()
+
+    audit_log = (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.action
+            == (
+                AuditLogAction
+                .AI_GENERATION_FAILED
+                .value
+            ),
+            AuditLog.target_id
+            == (
+                context[
+                    "survey_response"
+                ].id
+            ),
+        )
+        .order_by(
+            AuditLog.created_at.desc()
+        )
+        .first()
+    )
+
+    assert audit_log is not None
+
+    assert (
+        audit_log.event_metadata[
+            "success"
+        ]
+        is False
+    )
+
+    assert (
+        audit_log.event_metadata[
+            "safe_failure_category"
+        ]
+        == "AI_REQUEST_CREATION_FAILED"
+    )
+
+    assert (
+        "internal-secret-error-detail"
+        not in str(
+            audit_log.event_metadata
+        )
+    )
+    

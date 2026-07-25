@@ -6,11 +6,13 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   return (
-    <main className="min-h-screen bg-[#f7f3eb] text-slate-900">
+    <main className="min-h-screen overflow-x-hidden bg-[#f7f3eb] text-slate-900">
       <Sidebar />
 
-      <section className="min-h-screen pl-64">
-        <div className="w-full px-8 py-8">{children}</div>
+      <section className="min-h-screen min-w-0 pt-16 xl:pl-64 xl:pt-0">
+        <div className="w-full min-w-0 px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
+          {children}
+        </div>
       </section>
     </main>
   );

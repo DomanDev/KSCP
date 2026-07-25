@@ -343,27 +343,24 @@ export default function AdminUsersPage() {
           </div>
         )}
 
-        <table className="w-full table-fixed border-collapse text-left text-sm">
-          <colgroup>
-            <col className="w-[11%]" />
-            <col className="w-[20%]" />
-            <col className="w-[13%]" />
-            <col className="w-[9%]" />
-            <col className="w-[8%]" />
-            <col className="w-[10%]" />
-            <col className="w-[12%]" />
-            <col className="w-[17%]" />
-          </colgroup>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] table-auto border-collapse text-left text-sm lg:min-w-[820px] 2xl:min-w-[1180px]">
           <thead>
             <tr className="border-b border-[#ead7c8] bg-[#fbfaf8] text-slate-700">
               <th className="px-4 py-3 font-bold">이름</th>
-              <th className="px-4 py-3 font-bold">이메일</th>
-              <th className="px-4 py-3 font-bold">전화</th>
-              <th className="px-4 py-3 font-bold">역할</th>
-              <th className="px-4 py-3 font-bold">상태</th>
-              <th className="px-4 py-3 font-bold">환자/배정</th>
-              <th className="px-4 py-3 font-bold">최근 로그인</th>
-              <th className="px-4 py-3 font-bold">액션</th>
+              <th className="hidden px-4 py-3 font-bold lg:table-cell">이메일</th>
+              <th className="hidden px-4 py-3 font-bold 2xl:table-cell">전화</th>
+              <th className="min-w-[76px] whitespace-nowrap px-4 py-3 font-bold">
+                역할
+              </th>
+              <th className="min-w-[68px] whitespace-nowrap px-4 py-3 font-bold">
+                상태
+              </th>
+              <th className="hidden px-4 py-3 font-bold 2xl:table-cell">환자/배정</th>
+              <th className="hidden px-4 py-3 font-bold 2xl:table-cell">최근 로그인</th>
+              <th className="sticky right-0 z-10 min-w-[184px] bg-[#fbfaf8] px-4 py-3 font-bold">
+                액션
+              </th>
             </tr>
           </thead>
 
@@ -384,25 +381,29 @@ export default function AdminUsersPage() {
               users.map((user) => (
                 <tr
                   key={user.id}
-                  className="border-b border-[#ead7c8] text-slate-700 last:border-b-0 hover:bg-[#fffaf6]"
+                  className="group border-b border-[#ead7c8] text-slate-700 last:border-b-0 hover:bg-[#fffaf6]"
                 >
                   <td className="px-4 py-4 font-semibold text-slate-900">
                     {user.name ?? "-"}
                   </td>
-                  <td className="truncate px-4 py-4">{user.email}</td>
-                  <td className="px-4 py-4">{user.phone ?? "-"}</td>
-                  <td className="px-4 py-4">
+                  <td className="hidden truncate px-4 py-4 lg:table-cell">
+                    {user.email}
+                  </td>
+                  <td className="hidden px-4 py-4 2xl:table-cell">
+                    {user.phone ?? "-"}
+                  </td>
+                  <td className="min-w-[76px] whitespace-nowrap px-4 py-4">
                     <span
-                      className={`rounded-md border px-2 py-1 text-xs font-semibold ${roleBadgeClass(
+                      className={`inline-flex whitespace-nowrap rounded-md border px-2 py-1 text-xs font-semibold ${roleBadgeClass(
                         user.role
                       )}`}
                     >
                       {roleLabel[user.role] ?? user.role}
                     </span>
                   </td>
-                  <td className="px-4 py-4">
+                  <td className="min-w-[68px] whitespace-nowrap px-4 py-4">
                     <span
-                      className={`rounded-md border px-2 py-1 text-xs font-semibold ${
+                      className={`inline-flex whitespace-nowrap rounded-md border px-2 py-1 text-xs font-semibold ${
                         user.is_active
                           ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                           : "border-slate-200 bg-slate-50 text-slate-600"
@@ -411,30 +412,32 @@ export default function AdminUsersPage() {
                       {user.is_active ? "활성" : "비활성"}
                     </span>
                   </td>
-                  <td className="px-4 py-4">
+                  <td className="hidden px-4 py-4 2xl:table-cell">
                     {user.patient_count} / {user.assignment_count}
                   </td>
-                  <td className="px-4 py-4">{formatDateTime(user.last_login_at)}</td>
-                  <td className="px-4 py-4">
-                    <div className="flex flex-nowrap gap-2 whitespace-nowrap">
+                  <td className="hidden px-4 py-4 2xl:table-cell">
+                    {formatDateTime(user.last_login_at)}
+                  </td>
+                  <td className="sticky right-0 z-10 bg-white px-4 py-4 group-hover:bg-[#fffaf6]">
+                    <div className="flex flex-wrap justify-end gap-2">
                       <button
                         type="button"
                         onClick={() => openEditModal(user)}
-                        className="rounded-md border border-[#ddcdbd] bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
+                        className="whitespace-nowrap rounded-md border border-[#ddcdbd] bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
                       >
                         편집
                       </button>
                       <button
                         type="button"
                         onClick={() => setPasswordResetUser(user)}
-                        className="rounded-md border border-[#ddcdbd] bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
+                        className="whitespace-nowrap rounded-md border border-[#ddcdbd] bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
                       >
                         비번 재설정
                       </button>
                       <button
                         type="button"
                         onClick={() => void toggleActive(user)}
-                        className="rounded-md border border-[#ddcdbd] bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-700 transition hover:border-red-300 hover:text-red-600"
+                        className="whitespace-nowrap rounded-md border border-[#ddcdbd] bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-700 transition hover:border-red-300 hover:text-red-600"
                       >
                         {user.is_active ? "비활성" : "활성"}
                       </button>
@@ -444,7 +447,8 @@ export default function AdminUsersPage() {
               ))
             )}
           </tbody>
-        </table>
+          </table>
+        </div>
       </section>
 
       {createOpen && (

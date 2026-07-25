@@ -690,7 +690,7 @@ export default function AdminPatientsPage() {
         )}
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1280px] border-collapse text-left text-sm">
+          <table className="w-full min-w-[860px] border-collapse text-left text-sm 2xl:min-w-[1280px]">
             <thead>
               <tr className="border-b border-[#ead7c8] bg-[#fbfaf8] text-slate-700">
                 <th className="px-4 py-3 font-bold">
@@ -713,11 +713,11 @@ export default function AdminPatientsPage() {
                   보호자
                 </th>
 
-                <th className="px-4 py-3 font-bold">
+                <th className="hidden px-4 py-3 font-bold 2xl:table-cell">
                   보호자 연락처
                 </th>
 
-                <th className="px-4 py-3 text-center font-bold">
+                <th className="hidden px-4 py-3 text-center font-bold 2xl:table-cell">
                   배정/기록/스케줄
                 </th>
 
@@ -725,11 +725,11 @@ export default function AdminPatientsPage() {
                   상태
                 </th>
 
-                <th className="px-4 py-3 font-bold">
+                <th className="hidden px-4 py-3 font-bold 2xl:table-cell">
                   등록일
                 </th>
 
-                <th className="px-4 py-3 text-center font-bold">
+                <th className="sticky right-0 z-10 bg-[#fbfaf8] px-4 py-3 text-center font-bold">
                   관리
                 </th>
               </tr>
@@ -762,7 +762,7 @@ export default function AdminPatientsPage() {
                   (patient) => (
                     <tr
                       key={patient.id}
-                      className="border-b border-[#ead7c8] text-slate-700 last:border-b-0 hover:bg-[#fffaf6]"
+                      className="group border-b border-[#ead7c8] text-slate-700 last:border-b-0 hover:bg-[#fffaf6]"
                     >
                       <td className="px-4 py-4 font-bold text-slate-900">
                         {patient.name}
@@ -799,12 +799,12 @@ export default function AdminPatientsPage() {
                           "-"}
                       </td>
 
-                      <td className="px-4 py-4">
+                      <td className="hidden px-4 py-4 2xl:table-cell">
                         {patient.guardian_phone ??
                           "-"}
                       </td>
 
-                      <td className="px-4 py-4 text-center">
+                      <td className="hidden px-4 py-4 text-center 2xl:table-cell">
                         {
                           patient.assignment_count
                         }{" "}
@@ -827,13 +827,13 @@ export default function AdminPatientsPage() {
                         </span>
                       </td>
 
-                      <td className="px-4 py-4">
+                      <td className="hidden px-4 py-4 2xl:table-cell">
                         {formatDate(
                           patient.created_at
                         )}
                       </td>
 
-                      <td className="px-4 py-4 text-center">
+                      <td className="sticky right-0 z-10 bg-white px-4 py-4 text-center group-hover:bg-[#fffaf6]">
                         <button
                           type="button"
                           onClick={() => void openPatientDetail(patient)}

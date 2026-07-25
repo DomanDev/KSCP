@@ -667,30 +667,18 @@ export default function AdminAssignmentsPage() {
 
       <section className="mt-4 overflow-hidden rounded-lg border border-[#ead7c8] bg-white shadow-sm">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1180px] table-fixed border-collapse text-left text-sm">
-            <colgroup>
-              <col className="w-[10%]" />
-              <col className="w-[6%]" />
-              <col className="w-[11%]" />
-              <col className="w-[11%]" />
-              <col className="w-[8%]" />
-              <col className="w-[9%]" />
-              <col className="w-[17%]" />
-              <col className="w-[13%]" />
-              <col className="w-[15%]" />
-            </colgroup>
-
+          <table className="w-full min-w-[820px] table-auto border-collapse text-left text-sm 2xl:min-w-[1180px]">
             <thead>
               <tr className="border-b border-[#ead7c8] bg-[#fbfaf8] text-slate-700">
                 <th className="px-4 py-3 font-bold">
                   환자
                 </th>
 
-                <th className="px-4 py-3 font-bold">
+                <th className="hidden px-4 py-3 font-bold 2xl:table-cell">
                   성별
                 </th>
 
-                <th className="px-4 py-3 font-bold">
+                <th className="hidden px-4 py-3 font-bold 2xl:table-cell">
                   보호자
                 </th>
 
@@ -710,11 +698,11 @@ export default function AdminAssignmentsPage() {
                   배정 기간
                 </th>
 
-                <th className="px-4 py-3 font-bold">
+                <th className="hidden px-4 py-3 font-bold 2xl:table-cell">
                   전달 메모
                 </th>
 
-                <th className="px-4 py-3 font-bold">
+                <th className="sticky right-0 z-10 bg-[#fbfaf8] px-4 py-3 text-right font-bold">
                   관리
                 </th>
               </tr>
@@ -754,20 +742,20 @@ export default function AdminAssignmentsPage() {
                         key={
                           assignment.id
                         }
-                        className="border-b border-[#ead7c8] text-slate-700 last:border-b-0 hover:bg-[#fffaf6]"
+                        className="group border-b border-[#ead7c8] text-slate-700 last:border-b-0 hover:bg-[#fffaf6]"
                       >
                         <td className="px-4 py-4 font-semibold text-slate-900">
                           {assignment.patient_name ??
                             "-"}
                         </td>
 
-                        <td className="px-4 py-4">
+                        <td className="hidden px-4 py-4 2xl:table-cell">
                           {formatGender(
                             assignment.patient_gender
                           )}
                         </td>
 
-                        <td className="px-4 py-4">
+                        <td className="hidden px-4 py-4 2xl:table-cell">
                           {assignment.guardian_name ??
                             "-"}
                         </td>
@@ -803,14 +791,14 @@ export default function AdminAssignmentsPage() {
                             assignment.memo ??
                             undefined
                           }
-                          className="truncate px-4 py-4 text-slate-500"
+                          className="hidden max-w-48 truncate px-4 py-4 text-slate-500 2xl:table-cell"
                         >
                           {assignment.memo ||
                             "-"}
                         </td>
 
-                        <td className="px-4 py-4">
-                          <div className="flex flex-nowrap gap-2 whitespace-nowrap">
+                        <td className="sticky right-0 z-10 bg-white px-4 py-4 group-hover:bg-[#fffaf6]">
+                          <div className="flex flex-wrap justify-end gap-2">
                             <button
                               type="button"
                               onClick={() =>

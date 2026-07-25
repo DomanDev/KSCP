@@ -1234,6 +1234,35 @@ function CareScheduleModal({
     });
 
   const vipPlan = schedule.result.vipPlan;
+  const [openDays, setOpenDays] = useState<Set<string>>(
+    () => {
+      const firstDayWithTasks =
+        orderedWeeklySchedule.find(
+          (daySchedule) =>
+            daySchedule.tasks.length > 0
+        );
+
+      return new Set(
+        firstDayWithTasks
+          ? [firstDayWithTasks.day]
+          : []
+      );
+    }
+  );
+
+  function toggleDay(day: string) {
+    setOpenDays((currentDays) => {
+      const nextDays = new Set(currentDays);
+
+      if (nextDays.has(day)) {
+        nextDays.delete(day);
+      } else {
+        nextDays.add(day);
+      }
+
+      return nextDays;
+    });
+  }
 
   return (
     <div
@@ -1334,71 +1363,93 @@ function CareScheduleModal({
             ) : (
               <div className="mt-4 grid items-start gap-4 md:grid-cols-2">
                 {orderedWeeklySchedule.map(
-                  (daySchedule) => (
+                  (daySchedule) => {
+                    const isOpen = openDays.has(
+                      daySchedule.day
+                    );
+
+                    return (
                     <article
                       key={daySchedule.day}
                       className="overflow-hidden rounded-xl border border-[#ead7c8]"
                     >
-                      <div className="flex items-center justify-between bg-[#fffaf6] px-4 py-3">
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        onClick={() =>
+                          toggleDay(daySchedule.day)
+                        }
+                        className="flex w-full items-center justify-between gap-3 bg-[#fffaf6] px-4 py-3 text-left transition hover:bg-[#f8eee6]"
+                      >
                         <h4 className="font-bold text-slate-900">
                           {daySchedule.day}
                         </h4>
-                        <span className="text-xs text-slate-400">
-                          일정{" "}
-                          {daySchedule.tasks.length}개
+                        <span className="flex items-center gap-3">
+                          <span className="text-xs text-slate-400">
+                            일정{" "}
+                            {daySchedule.tasks.length}개
+                          </span>
+                          <span
+                            aria-hidden="true"
+                            className="flex h-6 w-6 items-center justify-center rounded-full border border-[#ddcdbd] bg-white text-sm font-bold text-slate-600"
+                          >
+                            {isOpen ? "−" : "+"}
+                          </span>
                         </span>
-                      </div>
+                      </button>
 
-                      {daySchedule.tasks.length === 0 ? (
-                        <p className="border-t border-[#ead7c8] p-4 text-sm text-slate-400">
-                          등록된 일정이 없습니다.
-                        </p>
-                      ) : (
-                        <div className="divide-y divide-[#f0e2d6] border-t border-[#ead7c8]">
-                          {daySchedule.tasks.map(
-                            (task, taskIndex) => (
-                              <div
-                                key={`${daySchedule.day}-${task.time ?? "time"}-${task.title ?? "task"}-${taskIndex}`}
-                                className="p-4"
-                              >
-                                <div className="flex flex-wrap items-center gap-2">
-                                  {task.time && (
-                                    <span className="font-bold text-slate-900">
-                                      {task.time}
+                      {isOpen &&
+                        (daySchedule.tasks.length === 0 ? (
+                          <p className="border-t border-[#ead7c8] p-4 text-sm text-slate-400">
+                            등록된 일정이 없습니다.
+                          </p>
+                        ) : (
+                          <div className="divide-y divide-[#f0e2d6] border-t border-[#ead7c8]">
+                            {daySchedule.tasks.map(
+                              (task, taskIndex) => (
+                                <div
+                                  key={`${daySchedule.day}-${task.time ?? "time"}-${task.title ?? "task"}-${taskIndex}`}
+                                  className="p-4"
+                                >
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {task.time && (
+                                      <span className="font-bold text-slate-900">
+                                        {task.time}
+                                      </span>
+                                    )}
+                                    {task.category && (
+                                      <span className="rounded-md border border-orange-200 bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-600">
+                                        {task.category}
+                                      </span>
+                                    )}
+                                    <span className="font-semibold text-slate-800">
+                                      {task.title ||
+                                        "돌봄 일정"}
                                     </span>
+                                    {task.priority && (
+                                      <span className="ml-auto text-xs font-semibold text-[#b85c3d]">
+                                        {task.priority}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {task.detail && (
+                                    <p className="mt-3 text-sm leading-6 text-slate-500">
+                                      {task.detail}
+                                    </p>
                                   )}
-                                  {task.category && (
-                                    <span className="rounded-md border border-orange-200 bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-600">
-                                      {task.category}
-                                    </span>
-                                  )}
-                                  <span className="font-semibold text-slate-800">
-                                    {task.title ||
-                                      "돌봄 일정"}
-                                  </span>
-                                  {task.priority && (
-                                    <span className="ml-auto text-xs font-semibold text-[#b85c3d]">
-                                      {task.priority}
-                                    </span>
+                                  {task.reason && (
+                                    <p className="mt-2 text-xs leading-5 text-slate-400">
+                                      선정 이유: {task.reason}
+                                    </p>
                                   )}
                                 </div>
-                                {task.detail && (
-                                  <p className="mt-3 text-sm leading-6 text-slate-500">
-                                    {task.detail}
-                                  </p>
-                                )}
-                                {task.reason && (
-                                  <p className="mt-2 text-xs leading-5 text-slate-400">
-                                    선정 이유: {task.reason}
-                                  </p>
-                                )}
-                              </div>
-                            )
-                          )}
-                        </div>
-                      )}
+                              )
+                            )}
+                          </div>
+                        ))}
                     </article>
-                  )
+                    );
+                  }
                 )}
               </div>
             )}

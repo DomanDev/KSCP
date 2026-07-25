@@ -28,6 +28,12 @@ class AuditService:
         "result_id",
         "count",
     }
+    SORT_COLUMNS = {
+        "created_at": AuditLog.created_at,
+        "action": AuditLog.action,
+        "actor_role": AuditLog.actor_role,
+        "target_type": AuditLog.target_type,
+    }
 
     @staticmethod
     def list_audit_logs(
@@ -42,6 +48,8 @@ class AuditService:
         target_id: UUID | None = None,
         created_from: datetime | None = None,
         created_to: datetime | None = None,
+        sort_by: str = "created_at",
+        sort_order: str = "desc",
     ) -> list[AuditLog]:
         query = AuditService._filtered_audit_log_query(
             db,
@@ -54,12 +62,18 @@ class AuditService:
             created_to=created_to,
         )
 
-        return (
-            query.order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
-            .offset(skip)
-            .limit(limit)
-            .all()
+        sort_column = AuditService.SORT_COLUMNS.get(sort_by)
+        if sort_column is None:
+            raise ValueError("Unsupported audit log sort field.")
+        if sort_order not in {"asc", "desc"}:
+            raise ValueError("Unsupported audit log sort order.")
+
+        primary_order = (
+            sort_column.asc() if sort_order == "asc" else sort_column.desc()
         )
+        id_order = AuditLog.id.asc() if sort_order == "asc" else AuditLog.id.desc()
+
+        return query.order_by(primary_order, id_order).offset(skip).limit(limit).all()
 
     @staticmethod
     def count_audit_logs(

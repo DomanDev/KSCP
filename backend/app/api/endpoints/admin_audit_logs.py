@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -68,6 +69,10 @@ def list_audit_logs(
     target_id: UUID | None = None,
     created_from: datetime | None = None,
     created_to: datetime | None = None,
+    sort_by: Literal["created_at", "action", "actor_role", "target_type"] = Query(
+        default="created_at"
+    ),
+    sort_order: Literal["asc", "desc"] = Query(default="desc"),
     db: Session = Depends(get_db),
     current_admin: User = Depends(require_admin),
 ) -> AuditLogListResponse:
@@ -86,6 +91,8 @@ def list_audit_logs(
         target_id=target_id,
         created_from=created_from,
         created_to=snapshot_at,
+        sort_by=sort_by,
+        sort_order=sort_order,
     )
     total = AuditService.count_audit_logs(
         db,

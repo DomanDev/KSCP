@@ -29,6 +29,9 @@ type AuditLogListResponse = {
   snapshot_at: string;
 };
 
+type AuditSortBy = "created_at" | "action" | "actor_role" | "target_type";
+type AuditSortOrder = "asc" | "desc";
+
 const PAGE_SIZE = 20;
 
 const targetTypeLabels: Record<string, string> = {
@@ -87,17 +90,23 @@ const actionOptions = Object.keys(actionLabels);
 function buildAuditQuery({
   targetType,
   action,
+  sortBy,
+  sortOrder,
   page,
   snapshotAt,
 }: {
   targetType: string;
   action: string;
+  sortBy: AuditSortBy;
+  sortOrder: AuditSortOrder;
   page: number;
   snapshotAt: string | null;
 }) {
   const query = new URLSearchParams({
     skip: String((page - 1) * PAGE_SIZE),
     limit: String(PAGE_SIZE),
+    sort_by: sortBy,
+    sort_order: sortOrder,
   });
 
   if (targetType) {
@@ -191,6 +200,8 @@ export default function AdminAuditPage() {
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [targetType, setTargetType] = useState("");
   const [action, setAction] = useState("");
+  const [sortBy, setSortBy] = useState<AuditSortBy>("created_at");
+  const [sortOrder, setSortOrder] = useState<AuditSortOrder>("desc");
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
@@ -204,6 +215,8 @@ export default function AdminAuditPage() {
     const query = buildAuditQuery({
       targetType,
       action,
+      sortBy,
+      sortOrder,
       page,
       snapshotAt: snapshotAtRef.current,
     });
@@ -244,12 +257,14 @@ export default function AdminAuditPage() {
       isCancelled = true;
       window.clearTimeout(timer);
     };
-  }, [targetType, action, page]);
+  }, [targetType, action, sortBy, sortOrder, page]);
 
   function resetFilters() {
     snapshotAtRef.current = null;
     setTargetType("");
     setAction("");
+    setSortBy("created_at");
+    setSortOrder("desc");
     setPage(1);
   }
 
@@ -298,6 +313,36 @@ export default function AdminAuditPage() {
               />
             ))}
           </datalist>
+
+          <select
+            value={sortBy}
+            onChange={(event) => {
+              snapshotAtRef.current = null;
+              setSortBy(event.target.value as AuditSortBy);
+              setPage(1);
+            }}
+            aria-label="정렬 기준"
+            className="min-w-[150px] rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm text-slate-600 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
+          >
+            <option value="created_at">시간</option>
+            <option value="action">액션</option>
+            <option value="actor_role">사용자 역할</option>
+            <option value="target_type">엔티티</option>
+          </select>
+
+          <select
+            value={sortOrder}
+            onChange={(event) => {
+              snapshotAtRef.current = null;
+              setSortOrder(event.target.value as AuditSortOrder);
+              setPage(1);
+            }}
+            aria-label="정렬 방향"
+            className="min-w-[130px] rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm text-slate-600 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
+          >
+            <option value="desc">내림차순</option>
+            <option value="asc">오름차순</option>
+          </select>
 
           <button
             type="button"

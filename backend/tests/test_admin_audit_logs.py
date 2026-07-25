@@ -211,6 +211,30 @@ def test_admin_can_filter_audit_logs_by_actor_and_target_user(
     assert data["items"][0]["target_user_name"] == "Audit User"
 
 
+def test_admin_can_sort_audit_logs(admin_audit_log_context) -> None:
+    approved_log = admin_audit_log_context["approved_log"]
+    viewed_log = admin_audit_log_context["viewed_log"]
+
+    by_time = client.get(
+        "/api/admin/audit-logs",
+        headers=admin_audit_log_context["admin_headers"],
+        params={"sort_by": "created_at", "sort_order": "asc"},
+    )
+    by_action = client.get(
+        "/api/admin/audit-logs",
+        headers=admin_audit_log_context["admin_headers"],
+        params={"sort_by": "action", "sort_order": "asc"},
+    )
+
+    assert by_time.status_code == 200
+    time_ids = [item["id"] for item in by_time.json()["items"]]
+    assert time_ids.index(str(approved_log.id)) < time_ids.index(str(viewed_log.id))
+
+    assert by_action.status_code == 200
+    actions = [item["action"] for item in by_action.json()["items"]]
+    assert actions == sorted(actions)
+
+
 def test_audit_log_total_and_snapshot_are_stable_across_pages(
     admin_audit_log_context,
 ) -> None:
@@ -339,6 +363,22 @@ def test_invalid_audit_log_filters_return_400(admin_audit_log_context) -> None:
 
     assert invalid_action.status_code == 400
     assert invalid_target_type.status_code == 400
+
+
+def test_invalid_audit_log_sort_returns_422(admin_audit_log_context) -> None:
+    invalid_sort_field = client.get(
+        "/api/admin/audit-logs",
+        headers=admin_audit_log_context["admin_headers"],
+        params={"sort_by": "metadata"},
+    )
+    invalid_sort_order = client.get(
+        "/api/admin/audit-logs",
+        headers=admin_audit_log_context["admin_headers"],
+        params={"sort_order": "sideways"},
+    )
+
+    assert invalid_sort_field.status_code == 422
+    assert invalid_sort_order.status_code == 422
 
 
 def test_normal_user_cannot_access_admin_audit_logs(admin_audit_log_context) -> None:

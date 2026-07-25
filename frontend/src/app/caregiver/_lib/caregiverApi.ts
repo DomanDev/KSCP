@@ -169,6 +169,25 @@ export type AssignedPatientResponse = {
   guardian_phone: string | null;
 };
 
+export type CaregiverSurveySummaryItem = {
+  key: string;
+  label: string;
+  value: string;
+};
+
+export type CaregiverSurveySummarySection = {
+  title: string;
+  items: CaregiverSurveySummaryItem[];
+};
+
+export type CaregiverPatientSurveySummary = {
+  patient_id: string;
+  patient_name: string;
+  survey_response_id: string;
+  submitted_at: string | null;
+  sections: CaregiverSurveySummarySection[];
+};
+
 export type AssignedPatientWithSchedule = {
   patient: AssignedPatientResponse;
   schedule: AssignmentSchedule | null;
@@ -360,6 +379,16 @@ export async function getAssignedPatient(
     AssignedPatientResponse
   >(
     `/api/caregivers/patients/${patientId}`
+  );
+}
+
+export async function getAssignedPatientSurveySummary(
+  patientId: string
+) {
+  return apiClient<
+    CaregiverPatientSurveySummary
+  >(
+    `/api/caregivers/patients/${patientId}/survey-summary`
   );
 }
 

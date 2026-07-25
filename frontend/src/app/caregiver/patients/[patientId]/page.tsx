@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import {
   getAgeText,
   getAssignedPatient,
+  getAssignedPatientSurveySummary,
   getAssignmentSchedule,
   getCaregiverApiErrorMessage,
   getGenderText,
@@ -15,6 +16,7 @@ import {
   getTodayScheduleTasks,
   isKoreaTodayWithinPeriod,
   startAcceptedAssignment,
+  type CaregiverPatientSurveySummary,
   type AssignedPatientResponse,
   type AssignmentSchedule,
   type ScheduleTask,
@@ -89,6 +91,28 @@ export default function CaregiverPatientDetailPage() {
     setActionErrorMessage,
   ] = useState("");
 
+    const [
+    surveySummary,
+    setSurveySummary,
+  ] = useState<
+    CaregiverPatientSurveySummary | null
+  >(null);
+
+  const [
+    isSurveyModalOpen,
+    setIsSurveyModalOpen,
+  ] = useState(false);
+
+  const [
+    isSurveyLoading,
+    setIsSurveyLoading,
+  ] = useState(false);
+
+  const [
+    surveyErrorMessage,
+    setSurveyErrorMessage,
+  ] = useState("");
+
   useEffect(() => {
     let isMounted = true;
 
@@ -141,6 +165,41 @@ export default function CaregiverPatientDetailPage() {
       isMounted = false;
     };
   }, [params.patientId]);
+
+  async function handleOpenSurveyModal() {
+    if (!patient) {
+      return;
+    }
+
+    setIsSurveyModalOpen(true);
+    setSurveyErrorMessage("");
+
+    if (surveySummary) {
+      return;
+    }
+
+    try {
+      setIsSurveyLoading(true);
+
+      const result =
+        await getAssignedPatientSurveySummary(
+          patient.patient_id
+        );
+
+      setSurveySummary(result);
+    } catch (error) {
+      console.error(error);
+
+      setSurveyErrorMessage(
+        getCaregiverApiErrorMessage(
+          error,
+          "환자의 설문 정보를 불러오지 못했습니다."
+        )
+      );
+    } finally {
+      setIsSurveyLoading(false);
+    }
+  }
 
   async function handleStartCare() {
     if (
@@ -347,26 +406,38 @@ export default function CaregiverPatientDetailPage() {
                 : "▶ 돌봄 시작"}
             </button>
           ) : (
-            <Link
-              href={
-                (
-                  "/caregiver/" +
-                  "care-records" +
-                  `?assignmentId=${encodeURIComponent(
-                    patient.assignment_id
-                  )}` +
-                  `&patientId=${encodeURIComponent(
-                    patient.patient_id
-                  )}` +
-                  `&careDate=${encodeURIComponent(
-                    getKoreaDateKey()
-                  )}`
-                )
-              }
-              className="inline-flex w-full justify-center rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34] sm:w-auto"
-            >
-              ✎ 돌봄 기록 작성
-            </Link>
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+              <button
+                type="button"
+                onClick={() => {
+                  void handleOpenSurveyModal();
+                }}
+                className="inline-flex w-full justify-center rounded-xl border border-[#b85c3d] bg-white px-5 py-3 text-sm font-semibold text-[#b85c3d] transition hover:bg-[#fff5ef] sm:w-auto"
+              >
+                ▤ 설문 정보
+              </button>
+
+              <Link
+                href={
+                  (
+                    "/caregiver/" +
+                    "care-records" +
+                    `?assignmentId=${encodeURIComponent(
+                      patient.assignment_id
+                    )}` +
+                    `&patientId=${encodeURIComponent(
+                      patient.patient_id
+                    )}` +
+                    `&careDate=${encodeURIComponent(
+                      getKoreaDateKey()
+                    )}`
+                  )
+                }
+                className="inline-flex w-full justify-center rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34] sm:w-auto"
+              >
+                ✎ 돌봄 기록 작성
+              </Link>
+            </div>
           )}
         </div>
       </header>
@@ -431,6 +502,112 @@ export default function CaregiverPatientDetailPage() {
       {activeTab === "shared-memo" && <SharedMemoTab />}
       {activeTab === "senior-care" && <SeniorCareTab />}
       {activeTab === "ai-guide" && <AiGuideTab schedule={schedule} />}
+
+      {isSurveyModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
+          <section className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-[#ead7c8] bg-white shadow-2xl">
+            <header className="flex items-start justify-between border-b border-[#ead7c8] px-6 py-5">
+              <div>
+                <h2 className="text-xl font-bold text-slate-900">
+                  {patient.patient_name} 환자 설문 정보
+                </h2>
+
+                <p className="mt-1 text-sm text-slate-500">
+                  보호자가 등록한 설문 내용을 돌봄에 필요한 항목별로 정리했습니다.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsSurveyModalOpen(
+                    false
+                  );
+                }}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 text-lg text-slate-500 hover:bg-slate-50"
+              >
+                ×
+              </button>
+            </header>
+
+            <div className="overflow-y-auto p-6">
+              {isSurveyLoading ? (
+                <p className="py-12 text-center text-sm text-slate-500">
+                  설문 정보를 불러오는 중입니다.
+                </p>
+              ) : surveyErrorMessage ? (
+                <div className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-700">
+                  {surveyErrorMessage}
+                </div>
+              ) : !surveySummary ||
+                surveySummary.sections.length ===
+                  0 ? (
+                <p className="py-12 text-center text-sm text-slate-500">
+                  표시할 설문 정보가 없습니다.
+                </p>
+              ) : (
+                <div className="space-y-5">
+                  {surveySummary.sections.map(
+                    (section) => (
+                      <details
+                        key={section.title}
+                        className="group overflow-hidden rounded-2xl border border-[#ead7c8] bg-white"
+                      >
+                        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 border-b border-[#ead7c8] bg-[#fffaf6] px-5 py-4 text-sm font-bold text-slate-800 transition hover:bg-[#fff4e9] [&::-webkit-details-marker]:hidden">
+                          <span>
+                            {section.title}
+                          </span>
+
+                          <span
+                            aria-hidden="true"
+                            className="text-lg text-[#b85c3d] transition-transform duration-200 group-open:rotate-180"
+                          >
+                            ⌄
+                          </span>
+                        </summary>
+
+                        <dl className="divide-y divide-slate-100">
+                          {section.items.map(
+                            (item) => (
+                              <div
+                                key={item.key}
+                                className="grid gap-2 px-5 py-4 sm:grid-cols-[170px_1fr]"
+                              >
+                                <dt className="text-sm font-semibold text-slate-500">
+                                  {item.label}
+                                </dt>
+
+                                <dd className="whitespace-pre-wrap break-words text-sm leading-6 text-slate-800">
+                                  {item.value}
+                                </dd>
+                              </div>
+                            )
+                          )}
+                        </dl>
+                      </details>
+                    )
+                  )}
+                </div>
+              )}
+            </div>
+
+            <footer className="border-t border-[#ead7c8] px-6 py-4 text-right">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsSurveyModalOpen(
+                    false
+                  );
+                }}
+                className="rounded-xl bg-slate-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-900"
+              >
+                닫기
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
+
     </>
   );
 }

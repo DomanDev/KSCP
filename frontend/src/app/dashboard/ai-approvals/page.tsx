@@ -1019,7 +1019,7 @@ function ActionButton({
 }) {
   const toneClass =
     tone === "danger"
-      ? "bg-rose-600 hover:bg-rose-700"
+      ? "border border-slate-300 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900"
       : "bg-[#b85c3d] hover:bg-[#a64f34]";
 
   return (

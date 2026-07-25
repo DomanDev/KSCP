@@ -177,8 +177,14 @@ export default function CaregiverRequestsPage() {
 
       setErrorMessage(
         action === "accept"
-          ? "배정 요청을 수락하지 못했습니다. 이미 처리된 요청인지 확인해 주세요."
-          : "배정 요청을 거절하지 못했습니다. 이미 처리된 요청인지 확인해 주세요."
+          ? getRequestErrorMessage(
+              error,
+              "배정 요청을 수락하지 못했습니다."
+            )
+          : getRequestErrorMessage(
+              error,
+              "배정 요청을 거절하지 못했습니다."
+            )
       );
     } finally {
       setWorkingAssignmentId(null);

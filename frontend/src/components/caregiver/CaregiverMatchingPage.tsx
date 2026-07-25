@@ -124,6 +124,20 @@ const assignmentStatusLabel: Record<string, string> = {
 const weekDays = ["월", "화", "수", "목", "금", "토", "일"];
 const hours = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
 
+function getRequestErrorMessage(
+  error: unknown,
+  fallbackMessage: string
+) {
+  if (
+    error instanceof Error &&
+    error.message.trim()
+  ) {
+    return error.message;
+  }
+
+  return fallbackMessage;
+}
+
 export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
   const isAdmin = mode === "admin";
   const [patients, setPatients] = useState<PatientOption[]>([]);
@@ -345,10 +359,11 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
       console.error(error);
 
       setMessage(
-        "배정 요청을 처리하지 못했습니다. 동일한 환자와 간병인 사이에 진행 중인 요청이 있는지 확인해 주세요."
+        getRequestErrorMessage(
+          error,
+          "배정 요청을 처리하지 못했습니다."
+        )
       );
-    } finally {
-      setIsWorking(false);
     }
   }
 

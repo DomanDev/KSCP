@@ -1,4 +1,11 @@
-from datetime import date, datetime, timezone
+import re
+from datetime import (
+    date,
+    datetime,
+    timedelta,
+    timezone,
+)
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func, or_
@@ -19,6 +26,297 @@ from app.models.user import User
 from app.schemas.caregiver import CaregiverAssignmentRead
 from app.core.service_time import (get_service_today,)
 
+TimeRange = tuple[int, int]
+WeeklyTimeSlots = dict[
+    int,
+    list[TimeRange],
+]
+
+WEEKDAY_INDEX = {
+    "월": 0,
+    "월요일": 0,
+    "mon": 0,
+    "monday": 0,
+    "화": 1,
+    "화요일": 1,
+    "tue": 1,
+    "tuesday": 1,
+    "수": 2,
+    "수요일": 2,
+    "wed": 2,
+    "wednesday": 2,
+    "목": 3,
+    "목요일": 3,
+    "thu": 3,
+    "thursday": 3,
+    "금": 4,
+    "금요일": 4,
+    "fri": 4,
+    "friday": 4,
+    "토": 5,
+    "토요일": 5,
+    "sat": 5,
+    "saturday": 5,
+    "일": 6,
+    "일요일": 6,
+    "sun": 6,
+    "sunday": 6,
+}
+
+TIME_TOKEN_PATTERN = re.compile(
+    r"(?P<meridiem>오전|오후|am|pm)?"
+    r"\s*"
+    r"(?P<hour>\d{1,2})"
+    r"(?::(?P<minute>\d{2}))?",
+    re.IGNORECASE,
+)
+
+
+def normalize_weekday(
+    value: object,
+) -> int | None:
+    if not isinstance(value, str):
+        return None
+
+    return WEEKDAY_INDEX.get(
+        value.strip().lower()
+    )
+
+
+def parse_clock_minutes(
+    match: re.Match[str],
+    *,
+    inherited_meridiem: str | None = None,
+) -> int | None:
+    meridiem = (
+        match.group("meridiem")
+        or inherited_meridiem
+        or ""
+    ).strip().lower()
+
+    hour = int(match.group("hour"))
+    minute = int(
+        match.group("minute") or 0
+    )
+
+    if minute < 0 or minute > 59:
+        return None
+
+    if meridiem:
+        if hour < 1 or hour > 12:
+            return None
+
+        if meridiem in {"오후", "pm"}:
+            if hour != 12:
+                hour += 12
+
+        elif meridiem in {"오전", "am"}:
+            if hour == 12:
+                hour = 0
+
+    elif hour < 0 or hour > 23:
+        return None
+
+    return hour * 60 + minute
+
+
+def parse_time_range(
+    value: object,
+) -> TimeRange | None:
+    if not isinstance(value, str):
+        return None
+
+    matches = list(
+        TIME_TOKEN_PATTERN.finditer(
+            value.strip().lower()
+        )
+    )
+
+    if not matches:
+        return None
+
+    start_match = matches[0]
+
+    start_minutes = parse_clock_minutes(
+        start_match
+    )
+
+    if start_minutes is None:
+        return None
+
+    if len(matches) >= 2:
+        inherited_meridiem = (
+            start_match.group("meridiem")
+        )
+
+        end_minutes = parse_clock_minutes(
+            matches[1],
+            inherited_meridiem=(
+                inherited_meridiem
+            ),
+        )
+    else:
+        # 종료 시간이 없는 09:00 형태는
+        # 한 시간 일정으로 처리합니다.
+        end_minutes = start_minutes + 60
+
+    if (
+        end_minutes is None
+        or end_minutes <= start_minutes
+        or end_minutes > 24 * 60
+    ):
+        return None
+
+    return (
+        start_minutes,
+        end_minutes,
+    )
+
+
+def extract_weekly_time_slots(
+    revised_result: object,
+) -> WeeklyTimeSlots:
+    if not isinstance(
+        revised_result,
+        dict,
+    ):
+        return {}
+
+    weekly_schedule = (
+        revised_result.get(
+            "weeklySchedule"
+        )
+    )
+
+    if not isinstance(
+        weekly_schedule,
+        list,
+    ):
+        return {}
+
+    result: WeeklyTimeSlots = {}
+
+    for day_entry in weekly_schedule:
+        if not isinstance(
+            day_entry,
+            dict,
+        ):
+            continue
+
+        weekday = normalize_weekday(
+            day_entry.get("day")
+        )
+
+        if weekday is None:
+            continue
+
+        tasks = day_entry.get("tasks")
+
+        if not isinstance(tasks, list):
+            # 구형 activities 배열에는
+            # 비교 가능한 시간이 없습니다.
+            continue
+
+        for task in tasks:
+            if not isinstance(task, dict):
+                continue
+
+            time_range = parse_time_range(
+                task.get("time")
+            )
+
+            if time_range is None:
+                continue
+
+            result.setdefault(
+                weekday,
+                [],
+            ).append(time_range)
+
+    return result
+
+
+def get_weekdays_in_period(
+    start_date: date,
+    end_date: date,
+) -> set[int]:
+    if end_date < start_date:
+        return set()
+
+    total_days = (
+        end_date - start_date
+    ).days + 1
+
+    # 주간 일정은 7일마다 반복되므로
+    # 최대 7일만 확인하면 됩니다.
+    check_days = min(
+        total_days,
+        7,
+    )
+
+    return {
+        (
+            start_date
+            + timedelta(days=offset)
+        ).weekday()
+        for offset in range(
+            check_days
+        )
+    }
+
+
+def time_ranges_overlap(
+    first: TimeRange,
+    second: TimeRange,
+) -> bool:
+    first_start, first_end = first
+    second_start, second_end = second
+
+    return (
+        first_start < second_end
+        and second_start < first_end
+    )
+
+
+def weekly_schedules_overlap(
+    first_slots: WeeklyTimeSlots,
+    second_slots: WeeklyTimeSlots,
+    *,
+    overlap_start: date,
+    overlap_end: date,
+) -> bool:
+    relevant_weekdays = (
+        get_weekdays_in_period(
+            overlap_start,
+            overlap_end,
+        )
+    )
+
+    for weekday in relevant_weekdays:
+        first_ranges = (
+            first_slots.get(
+                weekday,
+                []
+            )
+        )
+
+        second_ranges = (
+            second_slots.get(
+                weekday,
+                []
+            )
+        )
+
+        for first_range in first_ranges:
+            for second_range in second_ranges:
+                if time_ranges_overlap(
+                    first_range,
+                    second_range,
+                ):
+                    return True
+
+    return False
+
 class CaregiverService:
     CAREGIVER_PATIENT_VISIBLE_ASSIGNMENT_STATUSES = {
         CaregiverAssignmentStatus.ACCEPTED.value,
@@ -30,6 +328,11 @@ class CaregiverService:
         CaregiverAssignmentStatus.ACCEPTED.value,
         CaregiverAssignmentStatus.ACTIVE.value,
     }   
+
+    CONFIRMED_ASSIGNMENT_STATUSES = {
+        CaregiverAssignmentStatus.ACCEPTED.value,
+        CaregiverAssignmentStatus.ACTIVE.value,
+    }
 
     ADMIN_CANCELLABLE_ASSIGNMENT_STATUSES = {
         CaregiverAssignmentStatus.REQUESTED.value,
@@ -337,6 +640,142 @@ class CaregiverService:
             )
             .first()
         )
+
+    @staticmethod
+    def find_caregiver_schedule_conflict(
+        db: Session,
+        *,
+        caregiver_id: UUID,
+        report_revision_id: UUID,
+        start_date: date,
+        end_date: date,
+        exclude_assignment_id: UUID | None = None,
+        lock: bool = False,
+    ) -> CaregiverAssignment | None:
+        target_revision = (
+            db.query(ReportRevision)
+            .filter(
+                ReportRevision.id
+                == report_revision_id,
+                ReportRevision.review_status
+                == ReportRevisionStatus
+                .APPROVED.value,
+            )
+            .first()
+        )
+
+        if (
+            target_revision is None
+            or not isinstance(
+                target_revision.revised_result,
+                dict,
+            )
+        ):
+            return None
+
+        target_slots = (
+            extract_weekly_time_slots(
+                target_revision
+                .revised_result
+            )
+        )
+
+        if not target_slots:
+            return None
+
+        query = (
+            db.query(
+                CaregiverAssignment
+            )
+            .filter(
+                CaregiverAssignment.caregiver_id
+                == caregiver_id,
+                CaregiverAssignment.status.in_(
+                    CaregiverService
+                    .CONFIRMED_ASSIGNMENT_STATUSES
+                ),
+                # 날짜 구간 교집합 검사
+                CaregiverAssignment.start_date
+                <= end_date,
+                CaregiverAssignment.end_date
+                >= start_date,
+                CaregiverAssignment
+                .report_revision_id
+                .isnot(None),
+            )
+        )
+
+        if exclude_assignment_id is not None:
+            query = query.filter(
+                CaregiverAssignment.id
+                != exclude_assignment_id
+            )
+
+        if lock:
+            query = query.with_for_update()
+
+        candidates = query.all()
+
+        for candidate in candidates:
+            if (
+                candidate
+                .report_revision_id
+                is None
+            ):
+                continue
+
+            candidate_revision = (
+                db.query(ReportRevision)
+                .filter(
+                    ReportRevision.id
+                    == candidate
+                    .report_revision_id,
+                    ReportRevision.review_status
+                    == ReportRevisionStatus
+                    .APPROVED.value,
+                )
+                .first()
+            )
+
+            if (
+                candidate_revision is None
+                or not isinstance(
+                    candidate_revision
+                    .revised_result,
+                    dict,
+                )
+            ):
+                continue
+
+            candidate_slots = (
+                extract_weekly_time_slots(
+                    candidate_revision
+                    .revised_result
+                )
+            )
+
+            if not candidate_slots:
+                continue
+
+            overlap_start = max(
+                start_date,
+                candidate.start_date,
+            )
+
+            overlap_end = min(
+                end_date,
+                candidate.end_date,
+            )
+
+            if weekly_schedules_overlap(
+                target_slots,
+                candidate_slots,
+                overlap_start=overlap_start,
+                overlap_end=overlap_end,
+            ):
+                return candidate
+
+        return None
     
     @staticmethod
     def get_patient(db: Session, patient_id: UUID) -> Patient | None:
@@ -609,6 +1048,63 @@ class CaregiverService:
                 "Only requested assignments can be accepted."
             )
 
+        if (
+            assignment.report_revision_id
+            is None
+        ):
+            raise ValueError(
+                "승인된 케어 스케줄이 없어 "
+                "배정 요청을 수락할 수 없습니다."
+            )
+
+        # 같은 간병인에 대한 동시 수락 요청을
+        # 직렬화하기 위해 간병인 행을 잠급니다.
+        locked_caregiver = (
+            db.query(Caregiver)
+            .filter(
+                Caregiver.id
+                == assignment.caregiver_id
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if locked_caregiver is None:
+            raise ValueError(
+                "Caregiver profile not found."
+            )
+
+        schedule_conflict = (
+            CaregiverService
+            .find_caregiver_schedule_conflict(
+                db,
+                caregiver_id=(
+                    assignment.caregiver_id
+                ),
+                report_revision_id=(
+                    assignment
+                    .report_revision_id
+                ),
+                start_date=(
+                    assignment.start_date
+                ),
+                end_date=(
+                    assignment.end_date
+                ),
+                exclude_assignment_id=(
+                    assignment.id
+                ),
+                lock=True,
+            )
+        )
+
+        if schedule_conflict is not None:
+            raise ValueError(
+                "이 배정의 케어 시간이 이미 "
+                "수락한 다른 환자의 일정과 "
+                "겹쳐 수락할 수 없습니다."
+            )
+            
         existing_confirmed_assignment = (
             db.query(CaregiverAssignment)
             .filter(

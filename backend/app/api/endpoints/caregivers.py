@@ -295,6 +295,38 @@ def create_caregiver_assignment(
             ),
         )
 
+    schedule_conflict = (
+        CaregiverService
+        .find_caregiver_schedule_conflict(
+            db,
+            caregiver_id=(
+                assignment_in.caregiver_id
+            ),
+            report_revision_id=(
+                approved_schedule.id
+            ),
+            start_date=(
+                assignment_in.start_date
+            ),
+            end_date=(
+                assignment_in.end_date
+            ),
+        )
+    )
+
+    if schedule_conflict is not None:
+        raise HTTPException(
+            status_code=(
+                status.HTTP_409_CONFLICT
+            ),
+            detail=(
+                "선택한 배정 기간의 케어 시간이 "
+                "해당 간병인의 확정된 다른 일정과 "
+                "겹칩니다. 다른 간병인 또는 "
+                "기간을 선택해 주세요."
+            ),
+        )
+    
     assignment = CaregiverService.create_assignment(
         db,
         patient=patient,

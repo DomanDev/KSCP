@@ -1019,15 +1019,15 @@ function ActionButton({
 }) {
   const toneClass =
     tone === "danger"
-      ? "border border-slate-300 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-      : "bg-[#b85c3d] hover:bg-[#a64f34]";
+      ? "border border-red-200 bg-red-50 text-red-700 hover:border-red-300 hover:bg-red-100 hover:text-red-800"
+      : "bg-[#b85c3d] text-white hover:bg-[#a64f34]";
 
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`whitespace-nowrap rounded-md px-3 py-1.5 font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50 ${toneClass}`}
+      className={`whitespace-nowrap rounded-md px-3 py-1.5 font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${toneClass}`}
     >
       {children}
     </button>

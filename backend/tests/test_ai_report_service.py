@@ -39,17 +39,36 @@ def test_approved_narrative_fields_are_sanitized_for_ai_input() -> None:
         "sleepPatternDetail": "취침 전 조도를 낮춤",
     }
 
-    normalized, excluded = SanitizedSurveyInputBuilder._build_normalized_answers(
-        answers,
-        questions,
+    (
+        structured_facts,
+        user_narrative_notes,
+        excluded,
+    ) = (
+        SanitizedSurveyInputBuilder
+        ._build_normalized_answers(
+            answers,
+            questions,
+        )
     )
 
-    assert normalized == {
-        "diseasePrecaution": "혼자 외출하지 않도록 확인",
-        "foodPreference": "부드러운 음식 선호",
-        "sleepPatternDetail": "취침 전 조도를 낮춤",
-        "unexpectedManual": "보호자와 합의한 진정 루틴 사용",
+    assert structured_facts == {}
+
+    assert user_narrative_notes == {
+        "diseasePrecaution": (
+            "혼자 외출하지 않도록 확인"
+        ),
+        "foodPreference": (
+            "부드러운 음식 선호"
+        ),
+        "sleepPatternDetail": (
+            "취침 전 조도를 낮춤"
+        ),
+        "unexpectedManual": (
+            "보호자와 합의한 "
+            "진정 루틴 사용"
+        ),
     }
+
     assert excluded == []
 
 
@@ -62,16 +81,32 @@ def test_approved_narrative_field_over_limit_is_excluded() -> None:
         )()
     }
 
-    normalized, excluded = SanitizedSurveyInputBuilder._build_normalized_answers(
-        {
-            "diseasePrecaution": "x"
-            * (SanitizedSurveyInputBuilder.MAX_NARRATIVE_LENGTH + 1)
-        },
-        questions,
+    (
+        structured_facts,
+        user_narrative_notes,
+        excluded,
+    ) = (
+        SanitizedSurveyInputBuilder
+        ._build_normalized_answers(
+            {
+                "diseasePrecaution": (
+                    "x"
+                    * (
+                        SanitizedSurveyInputBuilder
+                        .MAX_NARRATIVE_LENGTH
+                        + 1
+                    )
+                )
+            },
+            questions,
+        )
     )
 
-    assert normalized == {}
-    assert excluded == ["diseasePrecaution"]
+    assert structured_facts == {}
+    assert user_narrative_notes == {}
+    assert excluded == [
+        "diseasePrecaution"
+    ]
 
 
 class SuccessfulFakeProvider:
@@ -80,10 +115,22 @@ class SuccessfulFakeProvider:
 
     def generate_report(self, prompt_input: dict) -> AIProviderResponse:
         assert prompt_input["answer_keys"] == ["care_needed_reason", "mobility_level"]
-        assert prompt_input["normalized_answers"] == {
-            "care_needed_reason": "Sensitive answer should not be in summary.",
-            "mobility_level": "needs_support",
-        }
+        assert (prompt_input["normalized_answers"] == 
+            {
+                "structured_facts": {
+                    "mobility_level": (
+                        "needs_support"
+                    ),
+                },
+                "user_narrative_notes": {
+                    "care_needed_reason": (
+                        "Sensitive answer "
+                        "should not be in "
+                        "summary."
+                    ),
+                },
+            }
+        )
         return AIProviderResponse(
             result=valid_report_payload(),
             token_usage={"total_tokens": 12},
@@ -193,10 +240,22 @@ def test_create_pending_report_uses_survey_response_user_id(ai_report_context) -
     assert report.provider == AIReportService.DEFAULT_PROVIDER
     assert report.prompt_input_summary["input_version"] == "survey_response_ai_input_v1"
     assert report.prompt_input_summary["answer_keys"] == ["care_needed_reason", "mobility_level"]
-    assert report.prompt_input_summary["normalized_answers"] == {
-        "care_needed_reason": "Sensitive answer should not be in summary.",
-        "mobility_level": "needs_support",
-    }
+    assert (report.prompt_input_summary["normalized_answers"] == 
+                {
+                    "structured_facts": {
+                        "mobility_level": (
+                            "needs_support"
+                        ),
+                    },
+                    "user_narrative_notes": {
+                        "care_needed_reason": (
+                            "Sensitive answer "
+                            "should not be in "
+                            "summary."
+                        ),
+                    },
+                }
+            )
     assert report.prompt_input_summary["excluded_fields"] == []
 
 

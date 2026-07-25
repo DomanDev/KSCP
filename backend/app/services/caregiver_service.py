@@ -1,4 +1,5 @@
 import re
+import json
 from datetime import (
     date,
     datetime,
@@ -317,6 +318,199 @@ def weekly_schedules_overlap(
 
     return False
 
+CAREGIVER_SURVEY_SECTIONS = (
+    (
+        "건강 상태",
+        (
+            (
+                "diagnosis",
+                "진단 및 질환",
+            ),
+            (
+                "allergy",
+                "알레르기",
+            ),
+            (
+                "cognitiveStatus",
+                "인지 상태",
+            ),
+            (
+                "consciousness",
+                "의식 상태",
+            ),
+            (
+                "mobilityType",
+                "이동 상태",
+            ),
+            (
+                "mealType",
+                "식사 형태",
+            ),
+            (
+                "adl",
+                "일상생활 수행 능력",
+            ),
+            (
+                "iadl",
+                "도구적 일상생활 능력",
+            ),
+        ),
+    ),
+    (
+        "복약 및 질환 주의사항",
+        (
+            (
+                "medicationName",
+                "복용 약",
+            ),
+            (
+                "medicationDose",
+                "복용량",
+            ),
+            (
+                "medicationTime",
+                "복용 시간",
+            ),
+            (
+                "medicationNote",
+                "복약 참고사항",
+            ),
+            (
+                "diseasePrecaution",
+                "질환별 주의사항",
+            ),
+        ),
+    ),
+    (
+        "일상생활 및 안전",
+        (
+            (
+                "dailyRoutine",
+                "평소 하루 일과",
+            ),
+            (
+                "foodPreference",
+                "음식 및 식사 선호",
+            ),
+            (
+                "sleepPatternDetail",
+                "수면 패턴",
+            ),
+            (
+                "riskBehaviors",
+                "주의 행동",
+            ),
+            (
+                "unexpectedManual",
+                "돌발 상황 대응",
+            ),
+            (
+                "emergencyHospital",
+                "응급 상황 지정 병원",
+            ),
+        ),
+    ),
+    (
+        "근무 조건 및 요청사항",
+        (
+            (
+                "workType",
+                "근무 형태",
+            ),
+            (
+                "workDays",
+                "근무 요일",
+            ),
+            (
+                "workTime",
+                "근무 시간",
+            ),
+            (
+                "breakTime",
+                "휴게 시간",
+            ),
+            (
+                "guardianRequest",
+                "보호자 요청사항",
+            ),
+            (
+                "specialNote",
+                "특이사항",
+            ),
+        ),
+    ),
+)
+
+def format_survey_summary_value(
+    value: Any,
+) -> str | None:
+    if value is None:
+        return None
+
+    if isinstance(value, bool):
+        return (
+            "예"
+            if value
+            else "아니오"
+        )
+
+    if isinstance(value, (int, float)):
+        return str(value)
+
+    if isinstance(value, list):
+        items = [
+            str(item).strip()
+            for item in value
+            if str(item).strip()
+        ]
+
+        return (
+            ", ".join(items)
+            if items
+            else None
+        )
+
+    if isinstance(value, dict):
+        items = [
+            f"{key}: {item}"
+            for key, item in value.items()
+            if str(item).strip()
+        ]
+
+        return (
+            "\n".join(items)
+            if items
+            else None
+        )
+
+    if not isinstance(value, str):
+        return None
+
+    cleaned = value.strip()
+
+    if not cleaned:
+        return None
+
+    # ADL/IADL은 JSON 문자열로
+    # 저장될 수 있습니다.
+    if cleaned.startswith(
+        ("{", "[")
+    ):
+        try:
+            decoded = json.loads(
+                cleaned
+            )
+        except json.JSONDecodeError:
+            return cleaned
+
+        return (
+            format_survey_summary_value(
+                decoded
+            )
+        )
+
+    return cleaned
+
 class CaregiverService:
     CAREGIVER_PATIENT_VISIBLE_ASSIGNMENT_STATUSES = {
         CaregiverAssignmentStatus.ACCEPTED.value,
@@ -559,6 +753,88 @@ class CaregiverService:
             .first()
         )
 
+    @staticmethod
+    def get_latest_patient_survey_response(
+        db: Session,
+        *,
+        patient_id: UUID,
+        guardian_id: UUID,
+    ) -> SurveyResponse | None:
+        return (
+            db.query(
+                SurveyResponse
+            )
+            .filter(
+                SurveyResponse.patient_id
+                == patient_id,
+                SurveyResponse.user_id
+                == guardian_id,
+            )
+            .order_by(
+                SurveyResponse.updated_at
+                .desc(),
+                SurveyResponse.id.desc(),
+            )
+            .first()
+        )
+
+    @staticmethod
+    def build_caregiver_survey_sections(
+        answers: Any,
+    ) -> list[dict[str, Any]]:
+        if not isinstance(
+            answers,
+            dict,
+        ):
+            return []
+
+        sections: list[
+            dict[str, Any]
+        ] = []
+
+        for (
+            section_title,
+            fields,
+        ) in CAREGIVER_SURVEY_SECTIONS:
+            items: list[
+                dict[str, str]
+            ] = []
+
+            for (
+                field_key,
+                field_label,
+            ) in fields:
+                formatted_value = (
+                    format_survey_summary_value(
+                        answers.get(
+                            field_key
+                        )
+                    )
+                )
+
+                if formatted_value is None:
+                    continue
+
+                items.append(
+                    {
+                        "key": field_key,
+                        "label": field_label,
+                        "value": formatted_value,
+                    }
+                )
+
+            if items:
+                sections.append(
+                    {
+                        "title": (
+                            section_title
+                        ),
+                        "items": items,
+                    }
+                )
+
+        return sections
+    
     @staticmethod
     def get_active_caregiver(db: Session, caregiver_id: UUID) -> Caregiver | None:
         return (
@@ -1202,6 +1478,60 @@ class CaregiverService:
                 "within the assignment period."
             )
 
+        if (
+            assignment.report_revision_id
+            is None
+        ):
+            raise ValueError(
+                "승인된 케어 스케줄이 없습니다."
+            )
+
+        locked_caregiver = (
+            db.query(Caregiver)
+            .filter(
+                Caregiver.id
+                == assignment.caregiver_id
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if locked_caregiver is None:
+            raise ValueError(
+                "Caregiver profile not found."
+            )
+
+        schedule_conflict = (
+            CaregiverService
+            .find_caregiver_schedule_conflict(
+                db,
+                caregiver_id=(
+                    assignment.caregiver_id
+                ),
+                report_revision_id=(
+                    assignment
+                    .report_revision_id
+                ),
+                start_date=(
+                    assignment.start_date
+                ),
+                end_date=(
+                    assignment.end_date
+                ),
+                exclude_assignment_id=(
+                    assignment.id
+                ),
+                lock=True,
+            )
+        )
+
+        if schedule_conflict is not None:
+            raise ValueError(
+                "다른 환자의 확정된 케어 "
+                "일정과 시간이 겹쳐 돌봄을 "
+                "시작할 수 없습니다."
+            )
+        
         existing_active_assignment = (
             db.query(
                 CaregiverAssignment

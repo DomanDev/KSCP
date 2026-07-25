@@ -13,6 +13,7 @@ from app.schemas.caregiver import (
     CaregiverSelfRead,
     CaregiverSelfUpdate,
     CaregiverSummary,
+    CaregiverPatientSurveySummaryRead,
 )
 from app.services.caregiver_service import CaregiverService
 from app.models.caregiver import Caregiver
@@ -212,7 +213,94 @@ def get_my_assigned_patient(
         patient,
         guardian,
     )
-    
+
+@router.get(
+    "/patients/{patient_id}/survey-summary",
+    response_model=(
+        CaregiverPatientSurveySummaryRead
+    ),
+)
+def get_my_assigned_patient_survey_summary(
+    patient_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_caregiver
+    ),
+) -> CaregiverPatientSurveySummaryRead:
+    caregiver = (
+        get_current_caregiver_or_404(
+            db,
+            current_user,
+        )
+    )
+
+    assigned_row = (
+        CaregiverService
+        .get_assigned_patient_row(
+            db,
+            caregiver_id=caregiver.id,
+            patient_id=patient_id,
+        )
+    )
+
+    if assigned_row is None:
+        raise HTTPException(
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+            ),
+            detail=(
+                "Assigned patient not found."
+            ),
+        )
+
+    (
+        _assignment,
+        patient,
+        guardian,
+    ) = assigned_row
+
+    survey_response = (
+        CaregiverService
+        .get_latest_patient_survey_response(
+            db,
+            patient_id=patient.id,
+            guardian_id=guardian.id,
+        )
+    )
+
+    if survey_response is None:
+        raise HTTPException(
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+            ),
+            detail=(
+                "Patient survey information "
+                "not found."
+            ),
+        )
+
+    sections = (
+        CaregiverService
+        .build_caregiver_survey_sections(
+            survey_response.answers
+        )
+    )
+
+    return (
+        CaregiverPatientSurveySummaryRead(
+            patient_id=patient.id,
+            patient_name=patient.name,
+            survey_response_id=(
+                survey_response.id
+            ),
+            submitted_at=(
+                survey_response
+                .submitted_at
+            ),
+            sections=sections,
+        )
+    )
+
 @router.get("/available", response_model=list[CaregiverSummary])
 def list_available_caregivers(
     skip: int = Query(default=0, ge=0),

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 
 import {
+  login,
   register,
   type PublicRegistrationRole,
 } from "@/lib/auth";
@@ -34,8 +35,21 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showPasswordConfirmation, setShowPasswordConfirmation] =
+    useState(false);
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
+  const [agreedToPrivacy, setAgreedToPrivacy] = useState(false);
+  const [agreedToMarketing, setAgreedToMarketing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const passwordRules = {
+    minimumLength: password.length >= 8,
+    hasLetter: /[A-Za-z]/.test(password),
+    hasNumber: /\d/.test(password),
+  };
+  const isPasswordValid = Object.values(passwordRules).every(Boolean);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -46,13 +60,18 @@ export default function RegisterPage() {
       return;
     }
 
-    if (password.length < 8) {
-      setErrorMessage("비밀번호는 8자 이상이어야 합니다.");
+    if (!isPasswordValid) {
+      setErrorMessage("비밀번호 조건을 모두 충족해 주세요.");
       return;
     }
 
     if (password !== passwordConfirmation) {
       setErrorMessage("비밀번호 확인이 일치하지 않습니다.");
+      return;
+    }
+
+    if (!agreedToTerms || !agreedToPrivacy) {
+      setErrorMessage("필수 약관에 동의해 주세요.");
       return;
     }
 
@@ -65,8 +84,18 @@ export default function RegisterPage() {
         password,
         role,
       });
-      window.sessionStorage.setItem("registered_email", email.trim());
-      router.push("/");
+
+      try {
+        await login(email.trim(), password);
+        router.push(
+          role === "GUARDIAN"
+            ? "/guardian/profile?onboarding=1"
+            : "/caregiver/profile/edit?onboarding=1"
+        );
+      } catch {
+        window.sessionStorage.setItem("registered_email", email.trim());
+        router.push("/");
+      }
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
         setErrorMessage("이미 사용 중인 이메일입니다.");
@@ -85,9 +114,20 @@ export default function RegisterPage() {
       <div className="mx-auto w-full max-w-xl">
         <section className="rounded-lg border border-[#ded6ca] bg-white p-7 shadow-sm sm:p-9">
           <header className="mb-7">
-            <p className="mb-2 text-sm font-semibold text-[#a94f34]">
-              CareAdvisor
-            </p>
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-[#a94f34]">
+                CareAdvisor
+              </p>
+              <p className="text-sm text-slate-500">
+                이미 계정이 있으신가요?{" "}
+                <Link
+                  href="/"
+                  className="font-semibold text-[#a94f34] hover:text-[#923f29]"
+                >
+                  로그인
+                </Link>
+              </p>
+            </div>
             <h1 className="text-2xl font-bold">회원가입</h1>
             <p className="mt-2 text-sm leading-6 text-slate-500">
               보호자 또는 간병인 역할을 선택해 계정을 만듭니다.
@@ -155,42 +195,70 @@ export default function RegisterPage() {
               />
             </label>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block">
-                <span className="text-sm font-medium text-slate-700">
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div>
+                <span className="block text-sm font-medium text-slate-700">
                   비밀번호
                 </span>
-                <input
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  minLength={8}
-                  maxLength={128}
+                <PasswordInput
                   value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder="8자 이상"
-                  className="mt-2 w-full rounded-md border border-[#d8cdbf] px-4 py-3 outline-none transition focus:border-[#a94f34] focus:ring-2 focus:ring-[#a94f34]/15"
+                  visible={showPassword}
+                  onChange={setPassword}
+                  onVisibilityChange={setShowPassword}
+                  ariaLabel="비밀번호"
                 />
-              </label>
+                <ul className="mt-3 space-y-1.5 text-xs">
+                  <PasswordRule
+                    met={passwordRules.minimumLength}
+                    label="8자 이상"
+                  />
+                  <PasswordRule
+                    met={passwordRules.hasLetter}
+                    label="영문 포함"
+                  />
+                  <PasswordRule
+                    met={passwordRules.hasNumber}
+                    label="숫자 포함"
+                  />
+                </ul>
+              </div>
 
-              <label className="block">
-                <span className="text-sm font-medium text-slate-700">
+              <div>
+                <span className="block text-sm font-medium text-slate-700">
                   비밀번호 확인
                 </span>
-                <input
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  minLength={8}
-                  maxLength={128}
+                <PasswordInput
                   value={passwordConfirmation}
-                  onChange={(event) =>
-                    setPasswordConfirmation(event.target.value)
-                  }
-                  className="mt-2 w-full rounded-md border border-[#d8cdbf] px-4 py-3 outline-none transition focus:border-[#a94f34] focus:ring-2 focus:ring-[#a94f34]/15"
+                  visible={showPasswordConfirmation}
+                  onChange={setPasswordConfirmation}
+                  onVisibilityChange={setShowPasswordConfirmation}
+                  ariaLabel="비밀번호 확인"
                 />
-              </label>
+              </div>
             </div>
+
+            <fieldset className="space-y-3 rounded-md border border-[#e2d8cc] bg-[#fcfaf7] p-4">
+              <legend className="px-1 text-sm font-semibold text-slate-700">
+                약관 동의
+              </legend>
+              <ConsentCheckbox
+                checked={agreedToTerms}
+                onChange={setAgreedToTerms}
+                label="이용약관에 동의합니다."
+                required
+              />
+              <ConsentCheckbox
+                checked={agreedToPrivacy}
+                onChange={setAgreedToPrivacy}
+                label="개인정보 수집 및 이용에 동의합니다."
+                required
+              />
+              <ConsentCheckbox
+                checked={agreedToMarketing}
+                onChange={setAgreedToMarketing}
+                label="서비스 안내 및 마케팅 정보 수신에 동의합니다."
+              />
+            </fieldset>
 
             {errorMessage ? (
               <p
@@ -201,17 +269,11 @@ export default function RegisterPage() {
               </p>
             ) : null}
 
-            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-              <Link
-                href="/"
-                className="rounded-md border border-[#d8cdbf] px-5 py-3 text-center font-medium text-slate-700 hover:bg-slate-50"
-              >
-                취소
-              </Link>
+            <div className="flex justify-end">
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="rounded-md bg-[#a94f34] px-6 py-3 font-semibold text-white transition hover:bg-[#923f29] disabled:cursor-not-allowed disabled:opacity-60"
+                className="w-full rounded-md bg-[#a94f34] px-6 py-3 font-semibold text-white transition hover:bg-[#923f29] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
               >
                 {isSubmitting ? "가입 중..." : "회원가입"}
               </button>
@@ -220,5 +282,111 @@ export default function RegisterPage() {
         </section>
       </div>
     </main>
+  );
+}
+
+function PasswordRule({ met, label }: { met: boolean; label: string }) {
+  return (
+    <li
+      className={`flex items-center gap-1.5 ${
+        met ? "text-emerald-700" : "text-red-600"
+      }`}
+    >
+      <span aria-hidden="true">{met ? "✓" : "✕"}</span>
+      <span>{label}</span>
+    </li>
+  );
+}
+
+function PasswordInput({
+  value,
+  visible,
+  onChange,
+  onVisibilityChange,
+  ariaLabel,
+}: {
+  value: string;
+  visible: boolean;
+  onChange: (value: string) => void;
+  onVisibilityChange: (visible: boolean) => void;
+  ariaLabel: string;
+}) {
+  return (
+    <div className="relative mt-2">
+      <input
+        type={visible ? "text" : "password"}
+        aria-label={ariaLabel}
+        autoComplete="new-password"
+        required
+        minLength={8}
+        maxLength={128}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="w-full rounded-md border border-[#d8cdbf] py-3 pl-4 pr-12 outline-none transition focus:border-[#a94f34] focus:ring-2 focus:ring-[#a94f34]/15"
+      />
+      <button
+        type="button"
+        aria-label={`${ariaLabel} 누르는 동안 보기`}
+        onPointerDown={() => onVisibilityChange(true)}
+        onPointerUp={() => onVisibilityChange(false)}
+        onPointerCancel={() => onVisibilityChange(false)}
+        onPointerLeave={() => onVisibilityChange(false)}
+        onKeyDown={(event) => {
+          if (event.key === " " || event.key === "Enter") {
+            onVisibilityChange(true);
+          }
+        }}
+        onKeyUp={() => onVisibilityChange(false)}
+        onBlur={() => onVisibilityChange(false)}
+        className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-[#a94f34]"
+      >
+        <EyeIcon />
+      </button>
+    </div>
+  );
+}
+
+function EyeIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      className="h-5 w-5"
+    >
+      <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" />
+      <circle cx="12" cy="12" r="2.75" />
+    </svg>
+  );
+}
+
+function ConsentCheckbox({
+  checked,
+  onChange,
+  label,
+  required = false,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label: string;
+  required?: boolean;
+}) {
+  return (
+    <label className="flex cursor-pointer items-start gap-2.5 text-sm text-slate-700">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className="mt-0.5 h-4 w-4 accent-[#a94f34]"
+      />
+      <span>
+        {label}{" "}
+        <strong className={required ? "text-[#a94f34]" : "text-slate-400"}>
+          ({required ? "필수" : "선택"})
+        </strong>
+      </span>
+    </label>
   );
 }

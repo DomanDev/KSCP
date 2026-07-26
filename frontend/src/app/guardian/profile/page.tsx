@@ -3,6 +3,7 @@
 import { apiClient } from "@/lib/apiClient";
 import {changeMyPassword,} from "@/lib/auth";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   useEffect,
   useRef,
@@ -163,6 +164,7 @@ function formatDateTime(
 }
 
 export default function GuardianProfilePage() {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<ProfileTab>("profile");
   const [profile, setProfile] = useState<ProfileForm>(initialProfile);
   const [userRole, setUserRole] = useState<UserRole>("GUARDIAN");
@@ -176,8 +178,15 @@ export default function GuardianProfilePage() {
   const [imageError, setImageError] = useState("");
   const [saveMessage, setSaveMessage] = useState("");
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [isOnboarding, setIsOnboarding] = useState(false);
   const [managedPatients, setManagedPatients] = useState<ManagedPatient[]>([]);
   const [isPatientsLoading, setIsPatientsLoading] = useState(false);
+
+  useEffect(() => {
+    setIsOnboarding(
+      new URLSearchParams(window.location.search).get("onboarding") === "1"
+    );
+  }, []);
   const [patientsErrorMessage, setPatientsErrorMessage] = useState("");
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -346,6 +355,10 @@ export default function GuardianProfilePage() {
       setLastLoginAt(updatedProfile.last_login_at);
       setSaveMessage("프로필 정보가 저장되었습니다.");
       window.dispatchEvent(new Event("user-profile-updated"));
+
+      if (isOnboarding) {
+        router.push("/guardian");
+      }
     } catch (error) {
       console.error(error);
       setFormError("프로필 정보 저장에 실패했습니다. 백엔드 서버와 로그인 상태를 확인해 주세요.");
@@ -369,6 +382,23 @@ export default function GuardianProfilePage() {
   return (
     <>
       <main className="mx-auto w-full max-w-4xl">
+        {isOnboarding && (
+          <section className="mb-5 flex flex-col gap-3 rounded-2xl border border-[#dfbca9] bg-[#fff7f2] p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-bold text-slate-800">보호자 프로필 설정</p>
+              <p className="mt-1 text-sm text-slate-600">
+                연락처와 기본 정보를 작성하면 서비스 이용이 더 편리해집니다.
+              </p>
+            </div>
+            <Link
+              href="/guardian"
+              className="shrink-0 rounded-xl border border-[#d6b7a6] bg-white px-4 py-2 text-center text-sm font-semibold text-slate-700 hover:border-[#b85c3d] hover:text-[#b85c3d]"
+            >
+              나중에 작성
+            </Link>
+          </section>
+        )}
+
         <section className="rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm sm:p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
             <ProfileAvatar

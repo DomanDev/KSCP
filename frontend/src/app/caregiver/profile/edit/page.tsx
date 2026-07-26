@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   useEffect,
   useRef,
@@ -58,6 +59,7 @@ const weekDays = [
 type WeekDay = (typeof weekDays)[number];
 
 export default function CaregiverProfileEditPage() {
+  const router = useRouter();
   const [
     activeTab,
     setActiveTab,
@@ -125,8 +127,21 @@ export default function CaregiverProfileEditPage() {
     setIsPasswordModalOpen,
   ] = useState(false);
 
+  const [
+    isOnboarding,
+    setIsOnboarding,
+  ] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const objectUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    setIsOnboarding(
+      new URLSearchParams(
+        window.location.search
+      ).get("onboarding") === "1"
+    );
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -369,6 +384,10 @@ export default function CaregiverProfileEditPage() {
           CAREGIVER_PROFILE_UPDATED_EVENT
         )
       );
+
+      if (isOnboarding) {
+        router.push("/caregiver");
+      }
     } catch (error) {
       console.error(error);
 
@@ -396,6 +415,25 @@ export default function CaregiverProfileEditPage() {
   return (
     <>
       <main className="mx-auto w-full max-w-4xl">
+        {isOnboarding && (
+          <section className="mb-5 flex flex-col gap-3 rounded-2xl border border-[#dfbca9] bg-[#fff7f2] p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-bold text-slate-800">
+                간병인 프로필 설정
+              </p>
+              <p className="mt-1 text-sm text-slate-600">
+                연락처와 기본 정보를 작성하면 배정과 프로필 관리가 더 편리해집니다.
+              </p>
+            </div>
+            <Link
+              href="/caregiver"
+              className="shrink-0 rounded-xl border border-[#d6b7a6] bg-white px-4 py-2 text-center text-sm font-semibold text-slate-700 hover:border-[#b85c3d] hover:text-[#b85c3d]"
+            >
+              나중에 작성
+            </Link>
+          </section>
+        )}
+
         <section className="rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm sm:p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
             <ProfileAvatar name={profile.name} imageUrl={profileImage} size="large" />

@@ -138,6 +138,32 @@ def test_register_rejects_legacy_user_role() -> None:
     assert response.status_code == 422
 
 
+def test_register_requires_letter_and_number_in_password() -> None:
+    email_prefix = f"weak-password-{uuid.uuid4()}"
+
+    letters_only = client.post(
+        "/api/auth/register",
+        json={
+            "email": f"{email_prefix}-letters@example.com",
+            "name": "Password Test",
+            "password": "onlyletters",
+            "role": UserRole.GUARDIAN.value,
+        },
+    )
+    numbers_only = client.post(
+        "/api/auth/register",
+        json={
+            "email": f"{email_prefix}-numbers@example.com",
+            "name": "Password Test",
+            "password": "12345678",
+            "role": UserRole.GUARDIAN.value,
+        },
+    )
+
+    assert letters_only.status_code == 422
+    assert numbers_only.status_code == 422
+
+
 def test_caregiver_registration_creates_minimal_profile() -> None:
     db = SessionLocal()
     email = f"caregiver-register-{uuid.uuid4()}@example.com"

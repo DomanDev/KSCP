@@ -9,6 +9,15 @@ class RegisterRequest(BaseModel):
     password: str = Field(..., min_length=8, max_length=128)
     role: UserRole
 
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, value: str) -> str:
+        if not any(char.isalpha() for char in value):
+            raise ValueError("Password must include a letter.")
+        if not any(char.isdigit() for char in value):
+            raise ValueError("Password must include a number.")
+        return value
+
     @field_validator("role")
     @classmethod
     def allow_public_registration_roles(cls, value: UserRole) -> UserRole:

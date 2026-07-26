@@ -29,6 +29,15 @@ export type MeResponse = {
   last_login_at: string | null;
 };
 
+export type PublicRegistrationRole = "GUARDIAN" | "CAREGIVER";
+
+export type RegisterPayload = {
+  email: string;
+  name?: string;
+  password: string;
+  role: PublicRegistrationRole;
+};
+
 export type UpdateMePayload = {
   name?: string;
   phone?: string | null;
@@ -70,6 +79,13 @@ export async function login(email: string, password: string) {
     logout();
     throw error;
   }
+}
+
+export async function register(payload: RegisterPayload) {
+  return apiClient<MeResponse>("/api/auth/register", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
 export function getRoleHome(role: UserRole) {

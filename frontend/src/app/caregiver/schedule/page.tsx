@@ -275,7 +275,6 @@ export default function CaregiverSchedulePage() {
               <DayCalendar
                 date={selectedDate}
                 events={visibleEvents}
-                hours={calendarHours}
                 onSelectEvent={handleSelectEvent}
               />
             )}
@@ -366,47 +365,100 @@ function WeekCalendar({
 function DayCalendar({
   date,
   events,
-  hours,
   onSelectEvent,
 }: {
   date: Date;
   events: ScheduleEvent[];
-  hours: number[];
   onSelectEvent: SelectEventHandler;
 }) {
+  const dayEvents = eventsForDate(events, date);
+  const patientCount = new Set(dayEvents.map((event) => event.patientId)).size;
+  const firstEvent = dayEvents[0];
+
+  if (dayEvents.length === 0) {
+    return null;
+  }
+
   return (
-    <div className="overflow-x-auto">
-      <div className="min-w-[900px] border border-slate-200">
-        <div className="border-b border-slate-200 py-2 text-center font-bold text-slate-800">
-          {getWeekdayShort(date)}요일
+    <section className="space-y-4">
+      <div className="grid gap-3 rounded-2xl border border-[#ead7c8] bg-[#fffaf6] p-4 text-sm sm:grid-cols-3">
+        <div>
+          <p className="text-xs font-semibold text-slate-400">요일</p>
+          <p className="mt-1 font-bold text-slate-800">{getWeekdayShort(date)}요일</p>
         </div>
-
-        {hours.map((hour) => {
-          const hourEvents = eventsForDateHour(events, date, hour);
-
-          return (
-            <div
-              key={hour}
-              className="grid min-h-16 grid-cols-[100px_1fr] border-b border-slate-200 last:border-b-0"
-            >
-              <div className="border-r border-slate-200 px-2 py-2 text-right text-sm text-slate-500">
-                {formatHour(hour)}
-              </div>
-
-              <div className="min-h-16 space-y-2 bg-[linear-gradient(to_bottom,transparent_49%,#edf0f2_50%,transparent_51%)] p-2">
-                {hourEvents.map((event) => (
-                  <ScheduleBlock
-                    key={event.id}
-                    event={event}
-                    onSelect={onSelectEvent}
-                  />
-                ))}
-              </div>
-            </div>
-          );
-        })}
+        <div>
+          <p className="text-xs font-semibold text-slate-400">일정</p>
+          <p className="mt-1 font-bold text-[#b85c3d]">{dayEvents.length}건</p>
+        </div>
+        <div>
+          <p className="text-xs font-semibold text-slate-400">첫 일정</p>
+          <p className="mt-1 font-bold text-slate-800">
+            {firstEvent ? formatCompactEventTime(firstEvent) : "-"} · {patientCount}명
+          </p>
+        </div>
       </div>
-    </div>
+
+      <div className="space-y-3">
+        {dayEvents.map((event) => (
+          <article
+            key={event.id}
+            className="rounded-2xl border border-[#ead7c8] bg-white p-3 shadow-sm"
+          >
+            <div className="grid gap-3 lg:grid-cols-[270px_1fr_auto] lg:items-center">
+              <div className="rounded-xl bg-blue-500 px-4 py-3 text-white">
+                <div className="flex items-center justify-between gap-4">
+                  <span className="truncate text-sm font-bold">
+                    {formatEventTime(event)}
+                  </span>
+                  <span className="max-w-[110px] truncate rounded-md bg-white/20 px-2 py-1 text-xs font-bold text-blue-50">
+                    {event.patientName}
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onSelectEvent(event)}
+                className="min-w-0 rounded-xl px-1 py-1 text-left transition hover:text-[#b85c3d] focus:outline-none focus:ring-2 focus:ring-blue-100"
+                aria-label={`${event.patientName} ${event.title} 상세 보기`}
+              >
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <h3 className="truncate font-bold text-slate-900">{event.title}</h3>
+                    {event.detail && (
+                      <p className="mt-1 truncate text-sm text-slate-500">
+                        {event.detail}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    {event.category && (
+                      <span className="rounded-md border border-blue-100 bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-600">
+                        {event.category}
+                      </span>
+                    )}
+                    {event.priority && (
+                      <span className="rounded-md border border-amber-100 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-600">
+                        {event.priority}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onSelectEvent(event)}
+                className="rounded-xl border border-[#ead7c8] px-4 py-2 text-sm font-semibold text-slate-600 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
+              >
+                상세 보기
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
   );
 }
 

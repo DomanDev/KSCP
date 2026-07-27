@@ -85,7 +85,6 @@ type FormState = {
   pressureSore: string;
   fallHistory: string;
   bathCycle: string;
-  bathType: string[];
   //질문 추가(세부 수면 패턴 (야간 케어))
   sleepPatternDetail: string;
 
@@ -95,9 +94,6 @@ type FormState = {
   riskBehaviors: string[];
   emergencyHospital: string;
   emergencyDecision: string;
-  doorPassword: string;
-  cprTraining: string;
-  dnr: string;
 
   workType: string;
   workDays: string[];
@@ -220,7 +216,7 @@ const steps: {
   {
     id: "cognitive",
     title: "인지 · 정서 · 비상",
-    subtitle: "문제 행동 · 비상 연락 · DNR",
+    subtitle: "문제 행동 · 비상 연락",
     icon: "◯",
     shortLabel: "인지",
   },
@@ -299,7 +295,6 @@ const initialForm: FormState = {
   pressureSore: "",
   fallHistory: "",
   bathCycle: "",
-  bathType: [],
   sleepPatternDetail: "",
 
   communication: "",
@@ -308,9 +303,6 @@ const initialForm: FormState = {
   riskBehaviors: [],
   emergencyHospital: "",
   emergencyDecision: "",
-  doorPassword: "",
-  cprTraining: "",
-  dnr: "",
   unexpectedManual: "",
 
   workType: "",
@@ -1541,13 +1533,6 @@ function RoutineStep({
           options={["매일", "주 2~3회", "주 1회", "기타"]}
         />
       </div>
-
-      <CheckboxGroup
-        label="목욕 방식"
-        selected={form.bathType}
-        options={["자립", "부분 도움", "침상 목욕", "방문 서비스"]}
-        onToggle={(value) => onToggleArray("bathType", value)}
-      />
     </div>
   );
 }
@@ -1623,7 +1608,7 @@ function CognitiveStep({
       />
       <TextAreaInput
         required
-        label="돌발 상황 대응 매뉴얼"
+        label="문제 행동 및 돌발 상황 대응 매뉴얼"
         value={form.unexpectedManual}
         onChange={(value) => onChange("unexpectedManual", value)}
         placeholder="환자가 갑자기 화를 내거나 배회할 때 진정시키는 방법을 보호자가 미리 적어주세요."
@@ -1663,48 +1648,6 @@ function CognitiveStep({
             showErrors &&
             !form.emergencyDecision
               ? "119 호출 권한을 선택해 주세요."
-              : ""
-          }
-        />
-
-        <TextInput
-          required
-          label="예비 열쇠 · 도어락"
-          value={form.doorPassword}
-          onChange={(value) => onChange("doorPassword", value)}
-          placeholder="예: 현관 비밀번호 1234"
-          error={
-            showErrors &&
-            !form.doorPassword.trim()
-              ? "비상시 출입 방법을 입력해 주세요."
-              : ""
-          }
-        />
-
-        <RadioGroup
-          required
-          label="CPR 교육 여부"
-          value={form.cprTraining}
-          options={["수료", "미수료"]}
-          onChange={(value) => onChange("cprTraining", value)}
-          error={
-            showErrors &&
-            !form.cprTraining
-              ? "CPR 교육 여부를 선택해 주세요."
-              : ""
-          }
-        />
-
-        <RadioGroup
-          required
-          label="DNR(연명의료 거부) 의사"
-          value={form.dnr}
-          options={["있음", "없음", "미결정"]}
-          onChange={(value) => onChange("dnr", value)}
-          error={
-            showErrors &&
-            !form.dnr
-              ? "DNR 의사 여부를 선택해 주세요."
               : ""
           }
         />
@@ -2400,27 +2343,6 @@ function validateStep(
     ) {
       errors.push(
         "119 호출 권한을 선택해야 합니다."
-      );
-    }
-
-    if (
-      !form.doorPassword
-        .trim()
-    ) {
-      errors.push(
-        "비상시 출입 방법을 입력해야 합니다."
-      );
-    }
-
-    if (!form.cprTraining) {
-      errors.push(
-        "CPR 교육 여부를 선택해야 합니다."
-      );
-    }
-
-    if (!form.dnr) {
-      errors.push(
-        "DNR 의사 여부를 선택해야 합니다."
       );
     }
   }

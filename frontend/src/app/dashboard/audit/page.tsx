@@ -60,6 +60,7 @@ const actionLabels: Record<string, string> = {
   ADMIN_VIEWED_SURVEY_RESPONSE: "설문 응답 조회",
   USER_ACCOUNT_DISABLED: "사용자 계정 비활성화",
   USER_REQUESTED_AI_REPORT: "AI 보고서 생성 요청",
+  ADMIN_DELETED_AI_REQUEST: "AI 생성 요청 삭제",
 };
 
 const roleLabels: Record<string, string> = {

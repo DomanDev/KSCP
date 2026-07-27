@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ApiError } from "@/lib/apiClient";
 import {
   useEffect,
   useMemo,
@@ -9,14 +10,18 @@ import {
 
 import {
   getAgeText,
+  getDailyCareRecord,
   getGenderText,
+  getKoreaDateKey,
   getMyCaregiverProfile,
   getReceivedAssignments,
+  getScheduleTasksForDate,
   getTodayScheduleTasks,
   loadAssignedPatientsWithSchedules,
   type AssignedPatientWithSchedule,
   type CaregiverAssignment,
   type CaregiverProfileResponse,
+  type CareRecordResponse,
 } from "./_lib/caregiverApi";
 
 type LoadState = "loading" | "success" | "error";
@@ -25,6 +30,7 @@ type DashboardLoadState = {
   profile: LoadState;
   assignments: LoadState;
   patients: LoadState;
+  careRecords: LoadState;
 };
 
 type DashboardMetric = {
@@ -45,33 +51,54 @@ type TodayActivity = {
   badge: string;
 };
 
-type WeeklyWorkItem = {
-  day: string;
-  date: string;
-  hours: number | null;
+type TodayCareRecordRow = {
+  row: AssignedPatientWithSchedule;
+  record: CareRecordResponse | null;
+  loadFailed: boolean;
 };
+
+type TodayChecklistSummary = {
+  completed: number;
+  total: number;
+  rate: number;
+};
+
+const DAILY_CHECKLIST_ITEM_COUNT = 10;
 
 const initialLoadState: DashboardLoadState = {
   profile: "loading",
   assignments: "loading",
   patients: "loading",
+  careRecords: "loading",
 };
 
-const sectionLabel: Record<keyof DashboardLoadState, string> = {
+const sectionLabel: Record<
+  keyof DashboardLoadState,
+  string
+> = {
   profile: "간병인 프로필",
   assignments: "받은 배정 요청",
   patients: "담당 환자와 스케줄",
+  careRecords: "오늘 체크리스트",
 };
 
-const assignmentStatusLabel: Record<string, string> = {
-  ACCEPTED: "수락됨",
-  ACTIVE: "진행중",
+const assignmentStatusLabel: Record<
+  string,
+  string
+> = {
+  REQUESTED: "수락 대기",
+  ACCEPTED: "수락 완료",
+  ACTIVE: "돌봄 진행 중",
+  COMPLETED: "돌봄 완료",
+  REJECTED: "거절",
+  CANCELLED: "취소",
 };
 
 export default function CaregiverDashboardPage() {
   const [profile, setProfile] = useState<CaregiverProfileResponse | null>(null);
   const [assignments, setAssignments] = useState<CaregiverAssignment[]>([]);
   const [patientRows, setPatientRows] = useState<AssignedPatientWithSchedule[]>([]);
+  const [todayCareRecordRows,setTodayCareRecordRows,] = useState<TodayCareRecordRow[]>([]);
   const [loadState, setLoadState] = useState<DashboardLoadState>(initialLoadState);
   const [todayLabel, setTodayLabel] = useState("");
 
@@ -95,28 +122,96 @@ export default function CaregiverDashboardPage() {
         return;
       }
 
-      if (profileResult.status === "fulfilled") {
-        setProfile(profileResult.value);
+      if (
+        profileResult.status ===
+        "fulfilled"
+      ) {
+        setProfile(
+          profileResult.value
+        );
       } else {
-        console.error(profileResult.reason);
+        console.error(
+          profileResult.reason
+        );
       }
 
-      if (assignmentsResult.status === "fulfilled") {
-        setAssignments(assignmentsResult.value);
+      if (
+        assignmentsResult.status ===
+        "fulfilled"
+      ) {
+        setAssignments(
+          assignmentsResult.value
+        );
       } else {
-        console.error(assignmentsResult.reason);
+        console.error(
+          assignmentsResult.reason
+        );
       }
 
-      if (patientsResult.status === "fulfilled") {
-        setPatientRows(patientsResult.value);
+      let careRecordsState:
+        LoadState = "error";
+
+      if (
+        patientsResult.status ===
+        "fulfilled"
+      ) {
+        const loadedPatientRows =
+          patientsResult.value;
+
+        setPatientRows(
+          loadedPatientRows
+        );
+
+        const loadedCareRecords =
+          await loadTodayCareRecordRows(
+            loadedPatientRows
+          );
+
+        if (!isMounted) {
+          return;
+        }
+
+        setTodayCareRecordRows(
+          loadedCareRecords
+        );
+
+        careRecordsState =
+          loadedCareRecords.some(
+            (item) =>
+              item.loadFailed
+          )
+            ? "error"
+            : "success";
       } else {
-        console.error(patientsResult.reason);
+        console.error(
+          patientsResult.reason
+        );
+
+        setPatientRows([]);
+        setTodayCareRecordRows([]);
       }
 
       setLoadState({
-        profile: profileResult.status === "fulfilled" ? "success" : "error",
-        assignments: assignmentsResult.status === "fulfilled" ? "success" : "error",
-        patients: patientsResult.status === "fulfilled" ? "success" : "error",
+        profile:
+          profileResult.status ===
+          "fulfilled"
+            ? "success"
+            : "error",
+
+        assignments:
+          assignmentsResult.status ===
+          "fulfilled"
+            ? "success"
+            : "error",
+
+        patients:
+          patientsResult.status ===
+          "fulfilled"
+            ? "success"
+            : "error",
+
+        careRecords:
+          careRecordsState,
       });
     }
 
@@ -156,50 +251,122 @@ export default function CaregiverDashboardPage() {
     [patientRows]
   );
 
-  const weeklyWorkHours = useMemo(() => buildCurrentWeekRows(), []);
+  const todayPatientCount =
+    useMemo(
+      () =>
+        new Set(
+          todayActivities.map(
+            (activity) =>
+              activity.patientId
+          )
+        ).size,
+      [todayActivities]
+    );
 
-  const hourlyRateNumber =
-    profile?.base_hourly_rate === null || profile?.base_hourly_rate === undefined
-      ? null
-      : Number(profile.base_hourly_rate);
+  const weeklyPlannedHours =
+    useMemo(
+      () =>
+        calculateCurrentWeekPlannedHours(
+          patientRows
+        ),
+      [patientRows]
+    );
 
-  const hourlyRateDescription =
-    hourlyRateNumber !== null && Number.isFinite(hourlyRateNumber)
-      ? `시간당 ₩${hourlyRateNumber.toLocaleString("ko-KR")} 기준`
-      : "시급 정보 없음";
+  const todayChecklistSummary =
+    useMemo<TodayChecklistSummary>(
+      () =>
+        buildTodayChecklistSummary(
+          todayCareRecordRows
+        ),
+      [todayCareRecordRows]
+    );
 
   const metrics: DashboardMetric[] = [
     {
-      title: "금주 근무시간",
-      value: "-",
-      description: "근무 기록 API 연동 후 제공",
-      icon: "◷",
-      tone: "from-blue-500 to-blue-400",
-      href: "/caregiver/schedule",
-    },
-    {
       title: "담당 환자",
-      value: loadState.patients === "success" ? String(patientRows.length) : "-",
-      description: "활성 배정 기준",
+      value:
+        loadState.patients ===
+        "success"
+          ? String(
+              patientRows.length
+            )
+          : "-",
+      description:
+        "수락·진행 배정 기준",
       icon: "♙",
-      tone: "from-purple-500 to-purple-400",
-      href: "/caregiver/patients",
+      tone:
+        "from-purple-500 to-purple-400",
+      href:
+        "/caregiver/patients",
     },
     {
-      title: "금주 완료율",
-      value: "-",
-      description: "체크리스트 저장 연동 후 제공",
+      title: "오늘 일정",
+      value:
+        loadState.patients ===
+        "success"
+          ? String(
+              todayActivities.length
+            )
+          : "-",
+      description:
+        loadState.patients ===
+        "success"
+          ? (
+              `환자 ${todayPatientCount}명 · ` +
+              `일정 ${todayActivities.length}개`
+            )
+          : "일정 정보를 불러오는 중",
+      icon: "▦",
+      tone:
+        "from-blue-500 to-blue-400",
+      href:
+        "/caregiver/schedule",
+    },
+    {
+      title:
+        "체크리스트 완료율",
+      value:
+        loadState.careRecords ===
+        "success"
+          ? (
+              `${todayChecklistSummary.rate}%`
+            )
+          : "-",
+      description:
+        loadState.careRecords ===
+        "success"
+          ? todayChecklistSummary.total >
+            0
+            ? (
+                `오늘 ${todayChecklistSummary.total}개 중 ` +
+                `${todayChecklistSummary.completed}개 완료`
+              )
+            : "진행 중인 돌봄 없음"
+          : "일부 기록 조회 실패",
       icon: "✓",
-      tone: "from-emerald-500 to-emerald-400",
-      href: "/caregiver/checklist",
+      tone:
+        "from-emerald-500 to-emerald-400",
+      href:
+        "/caregiver/care-records",
     },
     {
-      title: "금주 예상 수입",
-      value: "-",
-      description: hourlyRateDescription,
-      icon: "ⓢ",
-      tone: "from-amber-400 to-yellow-400",
-      href: "/caregiver/profile",
+      title: "금주 근무시간",
+      value:
+        loadState.patients ===
+        "success"
+          ? (
+              `${formatHourValue(
+                weeklyPlannedHours
+              )}시간`
+            )
+          : "-",
+      description:
+        "최종 승인 케어 계획 기준",
+      icon: "◷",
+      tone:
+        "from-amber-400 to-yellow-400",
+      href:
+        "/caregiver/schedule",
     },
   ];
 
@@ -286,145 +453,505 @@ export default function CaregiverDashboardPage() {
         ))}
       </section>
 
-      <section className="mb-6 overflow-hidden rounded-3xl border border-[#ead7c8] bg-white shadow-sm">
-        <div className="flex flex-col gap-3 border-b border-[#ead7c8] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2">
-            <span className="text-slate-500">◷</span>
-            <h2 className="font-bold text-slate-900">금주 근무시간</h2>
-          </div>
+      <section className="mb-6 grid gap-6 xl:grid-cols-[1.4fr_0.8fr]">
+        <TodaySchedulePanel
+          state={
+            loadState.patients
+          }
+          activities={
+            todayActivities
+          }
+        />
 
-          <div className="flex items-center gap-2 text-xs text-slate-500">
-            <span>주간 한도</span>
-            <div className="h-2 w-32 rounded-full bg-slate-100">
-              <div className="h-2 rounded-full bg-[#b85c3d]" style={{ width: "0%" }} />
-            </div>
-            <span className="font-semibold text-slate-700">-</span>
-          </div>
-        </div>
-
-        <div className="grid min-h-[210px] items-end gap-4 px-5 pb-6 pt-10 sm:grid-cols-7">
-          {weeklyWorkHours.map((item) => {
-            const barHeight =
-              item.hours === null ? 4 : Math.max(8, Math.round((item.hours / 8) * 120));
-
-            return (
-              <div key={`${item.day}-${item.date}`} className="flex flex-col items-center gap-3">
-                <div className="flex h-32 w-full max-w-32 items-end justify-center border-b border-slate-200">
-                  <div
-                    className="w-10 rounded-t-xl bg-[#b85c3d]/80 transition-all"
-                    style={{ height: `${barHeight}px` }}
-                    title={
-                      item.hours === null ? "근무 기록 API 연동 후 제공" : `${item.hours}시간`
-                    }
-                  />
-                </div>
-
-                <div className="text-center text-xs text-slate-500">
-                  <p className="font-semibold text-slate-600">{item.day}</p>
-                  <p className="mt-1">{item.date}</p>
-                  <p className="mt-1 font-bold text-[#b85c3d]">
-                    {item.hours === null ? "-" : `${item.hours}h`}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <TodayChecklistPanel
+          state={
+            loadState.careRecords
+          }
+          rows={
+            todayCareRecordRows
+          }
+          summary={
+            todayChecklistSummary
+          }
+        />
       </section>
 
-      <section className="grid gap-6 xl:grid-cols-[1.45fr_0.72fr]">
-        <div>
-          <div className="mb-4 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="text-[#8b5cf6]">♙</span>
-              <h2 className="text-xl font-bold text-slate-900">내 담당 환자</h2>
-            </div>
+      <section className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
+        <AssignedPatientsPanel
+          state={
+            loadState.patients
+          }
+          rows={
+            patientRows
+          }
+        />
 
-            <Link
-              href="/caregiver/patients"
-              className="text-sm font-semibold text-slate-500 transition hover:text-[#b85c3d]"
-            >
-              전체 보기 ›
-            </Link>
-          </div>
-
-          {loadState.patients === "loading" ? (
-            <DashboardEmptyState text="담당 환자를 불러오는 중입니다." />
-          ) : loadState.patients === "error" ? (
-            <DashboardEmptyState text="담당 환자를 불러오지 못했습니다." />
-          ) : patientRows.length === 0 ? (
-            <DashboardEmptyState text="현재 배정된 환자가 없습니다." />
-          ) : (
-            <div className="grid gap-4 lg:grid-cols-2">
-              {patientRows.slice(0, 4).map((row) => (
-                <PatientCard key={row.patient.patient_id} row={row} />
-              ))}
-            </div>
-          )}
-        </div>
-
-        <aside className="rounded-3xl border border-[#ead7c8] bg-white shadow-sm">
-          <div className="flex items-center justify-between border-b border-[#ead7c8] px-5 py-4">
-            <div className="flex items-center gap-2">
-              <span className="text-[#8b5cf6]">◷</span>
-              <h2 className="font-bold text-slate-900">오늘 활동</h2>
-              <span className="rounded-md border border-[#ead7c8] px-2 py-0.5 text-xs font-bold text-slate-500">
-                {loadState.patients === "success" ? todayActivities.length : "-"}
-              </span>
-            </div>
-
-            <Link
-              href="/caregiver/patients"
-              className="text-sm font-semibold text-slate-500 transition hover:text-[#b85c3d]"
-            >
-              환자 목록
-            </Link>
-          </div>
-
-          <div className="p-5">
-            {loadState.patients === "loading" ? (
-              <DashboardEmptyState text="오늘 활동을 불러오는 중입니다." />
-            ) : loadState.patients === "error" ? (
-              <DashboardEmptyState text="오늘 활동을 불러오지 못했습니다." />
-            ) : todayActivities.length > 0 ? (
-              <div className="space-y-3">
-                {todayActivities.map((activity) => (
-                  <Link
-                    key={activity.id}
-                    href={`/caregiver/patients/${activity.patientId}?tab=today-care`}
-                    className="block rounded-2xl border border-[#ead7c8] bg-[#fffaf6] p-4 transition hover:border-[#b85c3d]"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="text-xs font-semibold text-[#b85c3d]">{activity.time}</p>
-                        <h3 className="mt-1 font-bold text-slate-800">{activity.title}</h3>
-                        <p className="mt-1 text-sm text-slate-500">{activity.patientName}</p>
-                      </div>
-
-                      <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-600">
-                        {activity.badge}
-                      </span>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            ) : (
-              <DashboardEmptyState text="오늘 배정 기간 내 케어 계획이 없습니다." />
-            )}
-
-            <div className="mt-6 border-t border-[#f0e2d6] pt-4">
-              <p className="mb-2 text-xs font-semibold text-slate-400">빠른 이동</p>
-
-              <div className="flex flex-wrap gap-2">
-                <QuickLink href="/caregiver/schedule" label="▦ 스케줄" />
-                <QuickLink href="/caregiver/checklist" label="☑ 체크리스트" />
-                <QuickLink href="/caregiver/care-records" label="▤ 케어 기록" />
-              </div>
-            </div>
-          </div>
-        </aside>
+        <AssignmentRequestsPanel
+          state={
+            loadState.assignments
+          }
+          assignments={
+            assignments
+          }
+          pendingCount={
+            pendingRequestCount
+          }
+        />
       </section>
     </>
+  );
+}
+
+function TodaySchedulePanel({
+  state,
+  activities,
+}: {
+  state: LoadState;
+  activities: TodayActivity[];
+}) {
+  return (
+    <section className="rounded-3xl border border-[#ead7c8] bg-white p-6 shadow-sm">
+      <div className="mb-5 flex items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900">
+            오늘의 돌봄 일정
+          </h2>
+
+          <p className="mt-1 text-sm text-slate-500">
+            최종 승인된 케어 계획을
+            기준으로 표시합니다.
+          </p>
+        </div>
+
+        <Link
+          href="/caregiver/schedule"
+          className="shrink-0 text-sm font-semibold text-slate-500 transition hover:text-[#b85c3d]"
+        >
+          전체 보기 ›
+        </Link>
+      </div>
+
+      {state === "loading" ? (
+        <DashboardEmptyState
+          text="오늘 일정을 불러오는 중입니다."
+        />
+      ) : state === "error" ? (
+        <DashboardEmptyState
+          text="오늘 일정을 불러오지 못했습니다."
+        />
+      ) : activities.length ===
+        0 ? (
+        <DashboardEmptyState
+          text="오늘 예정된 돌봄 일정이 없습니다."
+        />
+      ) : (
+        <div className="space-y-3">
+          {activities
+            .slice(0, 5)
+            .map(
+              (activity) => (
+                <Link
+                  key={
+                    activity.id
+                  }
+                  href={
+                    `/caregiver/patients/` +
+                    `${activity.patientId}` +
+                    "?tab=today-care"
+                  }
+                  className="block rounded-2xl border border-[#ead7c8] bg-[#fffaf6] p-4 transition hover:border-[#b85c3d] hover:bg-[#fff5ef]"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#b85c3d]">
+                        {
+                          activity.time
+                        }
+                      </p>
+
+                      <h3 className="mt-2 truncate font-bold text-slate-900">
+                        {
+                          activity.title
+                        }
+                      </h3>
+
+                      <p className="mt-1 text-sm text-slate-500">
+                        {
+                          activity.patientName
+                        }
+                      </p>
+                    </div>
+
+                    <span className="shrink-0 rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-600">
+                      {
+                        activity.badge
+                      }
+                    </span>
+                  </div>
+                </Link>
+              )
+            )}
+
+          {activities.length > 5 && (
+            <p className="pt-1 text-center text-xs font-semibold text-slate-400">
+              외{" "}
+              {
+                activities.length -
+                5
+              }
+              개 일정이 있습니다.
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function TodayChecklistPanel({
+  state,
+  rows,
+  summary,
+}: {
+  state: LoadState;
+  rows: TodayCareRecordRow[];
+  summary: TodayChecklistSummary;
+}) {
+  return (
+    <section className="rounded-3xl border border-[#ead7c8] bg-white p-6 shadow-sm">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900">
+            오늘의 체크리스트
+          </h2>
+
+          <p className="mt-1 text-sm text-slate-500">
+            저장된 돌봄 기록을
+            기준으로 집계합니다.
+          </p>
+        </div>
+
+        <Link
+          href="/caregiver/care-records"
+          className="shrink-0 text-sm font-semibold text-slate-500 transition hover:text-[#b85c3d]"
+        >
+          기록 작성 ›
+        </Link>
+      </div>
+
+      <div className="mt-5 rounded-2xl border border-[#ead7c8] bg-[#fffaf6] p-5">
+        <div className="flex items-end justify-between gap-4">
+          <div>
+            <p className="text-xs font-semibold text-slate-400">
+              전체 완료율
+            </p>
+
+            <p className="mt-2 text-3xl font-bold text-[#b85c3d]">
+              {state === "success"
+                ? `${summary.rate}%`
+                : "-"}
+            </p>
+          </div>
+
+          <p className="text-sm font-semibold text-slate-500">
+            {summary.completed} /{" "}
+            {summary.total}
+          </p>
+        </div>
+
+        <div className="mt-4 h-2 overflow-hidden rounded-full bg-white">
+          <div
+            className="h-full rounded-full bg-[#b85c3d] transition-all"
+            style={{
+              width:
+                `${summary.rate}%`,
+            }}
+          />
+        </div>
+      </div>
+
+      <div className="mt-4 space-y-3">
+        {state === "loading" ? (
+          <DashboardEmptyState
+            text="체크리스트를 불러오는 중입니다."
+          />
+        ) : rows.length === 0 ? (
+          <DashboardEmptyState
+            text="오늘 기록할 진행 중 배정이 없습니다."
+          />
+        ) : (
+          rows.slice(0, 4).map(
+            (item) => {
+              const completed =
+                getCompletedChecklistCount(
+                  item.record
+                );
+
+              const rate =
+                Math.round(
+                  (
+                    completed /
+                    DAILY_CHECKLIST_ITEM_COUNT
+                  ) * 100
+                );
+
+              return (
+                <Link
+                  key={
+                    item.row.patient
+                      .assignment_id
+                  }
+                  href={
+                    (
+                      "/caregiver/" +
+                      "care-records" +
+                      `?assignmentId=${encodeURIComponent(
+                        item.row
+                          .patient
+                          .assignment_id
+                      )}` +
+                      `&patientId=${encodeURIComponent(
+                        item.row
+                          .patient
+                          .patient_id
+                      )}` +
+                      `&careDate=${encodeURIComponent(
+                        getKoreaDateKey()
+                      )}`
+                    )
+                  }
+                  className="block rounded-2xl border border-[#ead7c8] p-4 transition hover:border-[#b85c3d] hover:bg-[#fffaf6]"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="font-bold text-slate-800">
+                      {
+                        item.row
+                          .patient
+                          .patient_name
+                      }
+                    </p>
+
+                    <span className="text-sm font-bold text-[#b85c3d]">
+                      {item.loadFailed
+                        ? "조회 실패"
+                        : `${rate}%`}
+                    </span>
+                  </div>
+
+                  <p className="mt-2 text-xs text-slate-400">
+                    {completed}개 완료 ·{" "}
+                    {
+                      DAILY_CHECKLIST_ITEM_COUNT -
+                      completed
+                    }
+                    개 남음
+                  </p>
+                </Link>
+              );
+            }
+          )
+        )}
+      </div>
+    </section>
+  );
+}
+
+function AssignedPatientsPanel({
+  state,
+  rows,
+}: {
+  state: LoadState;
+  rows: AssignedPatientWithSchedule[];
+}) {
+  return (
+    <section>
+      <div className="mb-4 flex items-center justify-between">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900">
+            내 담당 환자
+          </h2>
+
+          <p className="mt-1 text-sm text-slate-500">
+            현재 수락하거나 돌봄
+            진행 중인 환자입니다.
+          </p>
+        </div>
+
+        <Link
+          href="/caregiver/patients"
+          className="text-sm font-semibold text-slate-500 transition hover:text-[#b85c3d]"
+        >
+          전체 보기 ›
+        </Link>
+      </div>
+
+      {state === "loading" ? (
+        <DashboardEmptyState
+          text="담당 환자를 불러오는 중입니다."
+        />
+      ) : state === "error" ? (
+        <DashboardEmptyState
+          text="담당 환자를 불러오지 못했습니다."
+        />
+      ) : rows.length === 0 ? (
+        <DashboardEmptyState
+          text="현재 배정된 환자가 없습니다."
+        />
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {rows
+            .slice(0, 4)
+            .map((row) => (
+              <PatientCard
+                key={
+                  row.patient
+                    .patient_id
+                }
+                row={row}
+              />
+            ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function AssignmentRequestsPanel({
+  state,
+  assignments,
+  pendingCount,
+}: {
+  state: LoadState;
+  assignments: CaregiverAssignment[];
+  pendingCount: number;
+}) {
+  const visibleAssignments =
+    [...assignments]
+      .sort(
+        (first, second) => {
+          if (
+            first.status ===
+              "REQUESTED" &&
+            second.status !==
+              "REQUESTED"
+          ) {
+            return -1;
+          }
+
+          if (
+            first.status !==
+              "REQUESTED" &&
+            second.status ===
+              "REQUESTED"
+          ) {
+            return 1;
+          }
+
+          return (
+            new Date(
+              second.requested_at
+            ).getTime() -
+            new Date(
+              first.requested_at
+            ).getTime()
+          );
+        }
+      )
+      .slice(0, 4);
+
+  return (
+    <section className="rounded-3xl border border-[#ead7c8] bg-white p-6 shadow-sm">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900">
+            받은 배정 요청
+          </h2>
+
+          <p className="mt-1 text-sm text-slate-500">
+            수락 대기{" "}
+            {pendingCount}건
+          </p>
+        </div>
+
+        <Link
+          href="/caregiver/requests"
+          className="shrink-0 text-sm font-semibold text-slate-500 transition hover:text-[#b85c3d]"
+        >
+          전체 보기 ›
+        </Link>
+      </div>
+
+      <div className="mt-5 space-y-3">
+        {state === "loading" ? (
+          <DashboardEmptyState
+            text="배정 요청을 불러오는 중입니다."
+          />
+        ) : state === "error" ? (
+          <DashboardEmptyState
+            text="배정 요청을 불러오지 못했습니다."
+          />
+        ) : visibleAssignments
+            .length === 0 ? (
+          <DashboardEmptyState
+            text="받은 배정 요청이 없습니다."
+          />
+        ) : (
+          visibleAssignments.map(
+            (assignment) => (
+              <Link
+                key={
+                  assignment.id
+                }
+                href="/caregiver/requests"
+                className="block rounded-2xl border border-[#ead7c8] bg-[#fffaf6] p-4 transition hover:border-[#b85c3d]"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="font-bold text-slate-900">
+                      {
+                        assignment.patient_name ??
+                        "환자 이름 미입력"
+                      }
+                    </p>
+
+                    <p className="mt-1 text-xs text-slate-500">
+                      {formatAssignmentPeriod(
+                        assignment.start_date,
+                        assignment.end_date
+                      )}
+                    </p>
+                  </div>
+
+                  <span
+                    className={`shrink-0 rounded-md border px-2 py-1 text-xs font-semibold ${
+                      assignment.status ===
+                      "REQUESTED"
+                        ? "border-amber-200 bg-amber-50 text-amber-700"
+                        : "border-blue-200 bg-blue-50 text-blue-600"
+                    }`}
+                  >
+                    {
+                      assignmentStatusLabel[
+                        assignment.status
+                      ] ??
+                      assignment.status
+                    }
+                  </span>
+                </div>
+
+                {assignment.memo && (
+                  <p className="mt-3 line-clamp-2 text-sm leading-6 text-slate-500">
+                    {
+                      assignment.memo
+                    }
+                  </p>
+                )}
+              </Link>
+            )
+          )
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -528,26 +1055,339 @@ function QuickLink({ href, label }: { href: string; label: string }) {
   );
 }
 
-function buildCurrentWeekRows(referenceDate = new Date()): WeeklyWorkItem[] {
-  const monday = new Date(referenceDate);
-  monday.setHours(12, 0, 0, 0);
+async function loadTodayCareRecordRows(
+  rows: AssignedPatientWithSchedule[]
+): Promise<TodayCareRecordRow[]> {
+  const careDate =
+    getKoreaDateKey();
 
-  const currentDay = monday.getDay();
-  const differenceToMonday = currentDay === 0 ? -6 : 1 - currentDay;
-  monday.setDate(monday.getDate() + differenceToMonday);
+  const activeRows =
+    rows.filter(
+      (row) =>
+        row.patient
+          .assignment_status ===
+        "ACTIVE"
+    );
 
-  const dayLabels = ["월", "화", "수", "목", "금", "토", "일"];
+  return Promise.all(
+    activeRows.map(
+      async (
+        row
+      ): Promise<TodayCareRecordRow> => {
+        try {
+          const record =
+            await getDailyCareRecord(
+              row.patient
+                .assignment_id,
+              careDate
+            );
 
-  return dayLabels.map((day, index) => {
-    const date = new Date(monday);
-    date.setDate(monday.getDate() + index);
+          return {
+            row,
+            record,
+            loadFailed: false,
+          };
+        } catch (error) {
+          if (
+            error instanceof
+              ApiError &&
+            error.status === 404
+          ) {
+            return {
+              row,
+              record: null,
+              loadFailed: false,
+            };
+          }
 
-    return {
-      day,
-      date: `${date.getMonth() + 1}/${date.getDate()}`,
-      hours: null,
-    };
-  });
+          console.error(
+            "[CAREGIVER_DASHBOARD_CARE_RECORD_FAILED]",
+            {
+              status:
+                error instanceof
+                ApiError
+                  ? error.status
+                  : "UNKNOWN",
+            }
+          );
+
+          return {
+            row,
+            record: null,
+            loadFailed: true,
+          };
+        }
+      }
+    )
+  );
+}
+
+function getCompletedChecklistCount(
+  record: CareRecordResponse | null
+) {
+  if (!record) {
+    return 0;
+  }
+
+  return Object.values(
+    record.checklist
+  ).filter(
+    (item) =>
+      item.checked
+  ).length;
+}
+
+function buildTodayChecklistSummary(
+  rows: TodayCareRecordRow[]
+): TodayChecklistSummary {
+  const total =
+    rows.length *
+    DAILY_CHECKLIST_ITEM_COUNT;
+
+  const completed =
+    rows.reduce(
+      (sum, item) =>
+        sum +
+        getCompletedChecklistCount(
+          item.record
+        ),
+      0
+    );
+
+  return {
+    completed,
+    total,
+    rate:
+      total > 0
+        ? Math.round(
+            (
+              completed /
+              total
+            ) * 100
+          )
+        : 0,
+  };
+}
+
+function calculateCurrentWeekPlannedHours(
+  rows: AssignedPatientWithSchedule[],
+  referenceDate = new Date()
+) {
+  const weekDates =
+    getCurrentWeekDates(
+      referenceDate
+    );
+
+  return weekDates.reduce(
+    (weekTotal, date) =>
+      weekTotal +
+      rows.reduce(
+        (patientTotal, row) =>
+          patientTotal +
+          getScheduleTasksForDate(
+            row.schedule,
+            date
+          ).reduce(
+            (
+              taskTotal,
+              task
+            ) =>
+              taskTotal +
+              getTaskDurationHours(
+                task.time
+              ),
+            0
+          ),
+        0
+      ),
+    0
+  );
+}
+
+function getCurrentWeekDates(
+  referenceDate: Date
+) {
+  const monday =
+    new Date(referenceDate);
+
+  monday.setHours(
+    12,
+    0,
+    0,
+    0
+  );
+
+  const day =
+    monday.getDay();
+
+  const differenceToMonday =
+    day === 0
+      ? -6
+      : 1 - day;
+
+  monday.setDate(
+    monday.getDate() +
+      differenceToMonday
+  );
+
+  return Array.from(
+    {
+      length: 7,
+    },
+    (_, index) => {
+      const date =
+        new Date(monday);
+
+      date.setDate(
+        monday.getDate() +
+          index
+      );
+
+      return date;
+    }
+  );
+}
+
+function getTaskDurationHours(
+  value: string | undefined
+) {
+  const rawValue =
+    value?.trim() ?? "";
+
+  if (!rawValue) {
+    return 0;
+  }
+
+  const matches =
+    Array.from(
+      rawValue.matchAll(
+        /(?:(오전|오후|am|pm)\s*)?(\d{1,2})(?::(\d{2}))?/gi
+      )
+    );
+
+  if (matches.length === 0) {
+    return 0;
+  }
+
+  const start =
+    parseClockMatch(
+      matches[0],
+      null
+    );
+
+  if (!start) {
+    return 0;
+  }
+
+  // 단일 시각은 기존 스케줄
+  // 충돌 규칙과 동일하게
+  // 1시간 일정으로 계산합니다.
+  if (matches.length === 1) {
+    return 1;
+  }
+
+  const end =
+    parseClockMatch(
+      matches[1],
+      start.meridiem
+    );
+
+  if (!end) {
+    return 1;
+  }
+
+  let duration =
+    end.value -
+    start.value;
+
+  if (duration <= 0) {
+    duration += 24;
+  }
+
+  return duration;
+}
+
+function parseClockMatch(
+  match: RegExpMatchArray,
+  inheritedMeridiem:
+    string | null
+) {
+  const meridiem =
+    (
+      match[1] ??
+      inheritedMeridiem
+    )?.toLowerCase() ??
+    null;
+
+  let hour =
+    Number(match[2]);
+
+  const minute =
+    Number(
+      match[3] ?? 0
+    );
+
+  if (
+    !Number.isFinite(hour) ||
+    !Number.isFinite(minute) ||
+    hour < 0 ||
+    hour > 23 ||
+    minute < 0 ||
+    minute > 59
+  ) {
+    return null;
+  }
+
+  if (
+    meridiem === "오후" ||
+    meridiem === "pm"
+  ) {
+    if (hour < 12) {
+      hour += 12;
+    }
+  }
+
+  if (
+    meridiem === "오전" ||
+    meridiem === "am"
+  ) {
+    if (hour === 12) {
+      hour = 0;
+    }
+  }
+
+  return {
+    value:
+      hour +
+      minute / 60,
+    meridiem,
+  };
+}
+
+function formatHourValue(
+  value: number
+) {
+  return Number.isInteger(
+    value
+  )
+    ? String(value)
+    : value.toFixed(1);
+}
+
+function formatAssignmentPeriod(
+  startDate: string,
+  endDate: string
+) {
+  return (
+    `${startDate.replaceAll(
+      "-",
+      "."
+    )} ~ ` +
+    endDate.replaceAll(
+      "-",
+      "."
+    )
+  );
 }
 
 function formatTodayLabel(date: Date) {

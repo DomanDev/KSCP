@@ -8,6 +8,8 @@ import {
   useState,
 } from "react";
 
+import { AppIcon, type AppIconName } from "@/components/icons/AppIcon";
+
 import {
   getAgeText,
   getDailyCareRecord,
@@ -37,7 +39,7 @@ type DashboardMetric = {
   title: string;
   value: string;
   description: string;
-  icon: string;
+  icon: AppIconName;
   tone: string;
   href: string;
 };
@@ -293,7 +295,7 @@ export default function CaregiverDashboardPage() {
           : "-",
       description:
         "수락·진행 배정 기준",
-      icon: "♙",
+      icon: "patients",
       tone:
         "from-purple-500 to-purple-400",
       href:
@@ -316,7 +318,7 @@ export default function CaregiverDashboardPage() {
               `일정 ${todayActivities.length}개`
             )
           : "일정 정보를 불러오는 중",
-      icon: "▦",
+      icon: "schedule",
       tone: "from-blue-500 to-blue-400",
       href: "/caregiver/schedule?view=day",
     },
@@ -341,7 +343,7 @@ export default function CaregiverDashboardPage() {
               )
             : "진행 중인 돌봄 없음"
           : "일부 기록 조회 실패",
-      icon: "✓",
+      icon: "checklist",
       tone:
         "from-emerald-500 to-emerald-400",
       href:
@@ -360,7 +362,7 @@ export default function CaregiverDashboardPage() {
           : "-",
       description:
         "최종 승인 케어 계획 기준",
-      icon: "◷",
+      icon: "workHours",
       tone:
         "from-amber-400 to-yellow-400",
       href:
@@ -396,7 +398,7 @@ export default function CaregiverDashboardPage() {
               href="/caregiver/schedule"
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#ead7c8] bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
             >
-              <span>▦</span>
+              <AppIcon name="schedule" size={17}/>
               내 스케줄
             </Link>
 
@@ -404,7 +406,7 @@ export default function CaregiverDashboardPage() {
               href="/caregiver/care-records"
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
             >
-              <span>✎</span>
+              <AppIcon name="records" size={17}/>
               오늘 기록 작성
             </Link>
           </div>
@@ -443,8 +445,8 @@ export default function CaregiverDashboardPage() {
                 <p className="mt-2 text-xs font-semibold opacity-90">{metric.description}</p>
               </div>
 
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/30 text-lg font-bold">
-                {metric.icon}
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/25 text-white">
+                <AppIcon name={metric.icon} size={21} strokeWidth={2}/>
               </span>
             </div>
           </Link>

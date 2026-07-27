@@ -317,10 +317,8 @@ export default function CaregiverDashboardPage() {
             )
           : "일정 정보를 불러오는 중",
       icon: "▦",
-      tone:
-        "from-blue-500 to-blue-400",
-      href:
-        "/caregiver/schedule",
+      tone: "from-blue-500 to-blue-400",
+      href: "/caregiver/schedule?view=day",
     },
     {
       title:
@@ -453,7 +451,7 @@ export default function CaregiverDashboardPage() {
         ))}
       </section>
 
-      <section className="mb-6 grid gap-6 xl:grid-cols-[1.4fr_0.8fr]">
+      <section className="mb-6 grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
         <TodaySchedulePanel
           state={
             loadState.patients
@@ -524,7 +522,7 @@ function TodaySchedulePanel({
         </div>
 
         <Link
-          href="/caregiver/schedule"
+          href="/caregiver/schedule?view=day"
           className="shrink-0 text-sm font-semibold text-slate-500 transition hover:text-[#b85c3d]"
         >
           전체 보기 ›

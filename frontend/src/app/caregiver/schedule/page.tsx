@@ -69,6 +69,21 @@ export default function CaregiverSchedulePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const [selectedEvent, setSelectedEvent] = useState<ScheduleEvent | null>(null);
+  
+  useEffect(() => {
+    const requestedView =
+      new URLSearchParams(
+        window.location.search
+      ).get("view");
+
+    if (
+      requestedView === "month" ||
+      requestedView === "week" ||
+      requestedView === "day"
+    ) {
+      setView(requestedView);
+    }
+  }, []);
 
   useEffect(() => {
     let isMounted = true;

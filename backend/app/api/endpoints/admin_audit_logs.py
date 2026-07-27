@@ -44,6 +44,7 @@ def _to_audit_log_read(audit_log: AuditLog) -> AuditLogRead:
         actor_user_id=audit_log.actor_user_id,
         actor_name=audit_log.actor.name if audit_log.actor else None,
         actor_role=audit_log.actor_role,
+        actor_account_role=audit_log.actor.role if audit_log.actor else None,
         action=audit_log.action,
         target_type=audit_log.target_type,
         target_id=audit_log.target_id,

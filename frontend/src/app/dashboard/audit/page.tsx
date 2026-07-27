@@ -9,6 +9,7 @@ type AuditLog = {
   actor_user_id: string | null;
   actor_name: string | null;
   actor_role: string;
+  actor_account_role: string | null;
   action: string;
   target_type: string;
   target_id: string | null;
@@ -65,6 +66,8 @@ const actionLabels: Record<string, string> = {
 
 const roleLabels: Record<string, string> = {
   ADMIN: "관리자",
+  GUARDIAN: "보호자",
+  CAREGIVER: "간병인",
   USER: "사용자",
   SYSTEM: "시스템",
 };
@@ -151,10 +154,24 @@ function roleBadgeClass(role: string) {
   if (role === "ADMIN") {
     return "border-red-200 bg-red-50 text-red-700";
   }
-  if (role === "USER") {
+  if (role === "GUARDIAN" || role === "USER") {
     return "border-blue-200 bg-blue-50 text-blue-700";
   }
+  if (role === "CAREGIVER") {
+    return "border-emerald-200 bg-emerald-50 text-emerald-700";
+  }
   return "border-slate-200 bg-slate-50 text-slate-700";
+}
+
+function actorDisplayRole(auditLog: AuditLog) {
+  return auditLog.actor_account_role ?? auditLog.actor_role;
+}
+
+function actorDisplayName(auditLog: AuditLog) {
+  if (auditLog.actor_name) {
+    return auditLog.actor_name;
+  }
+  return auditLog.actor_role === "SYSTEM" ? "시스템" : "알 수 없음";
 }
 
 function actionBadgeClass(action: string) {
@@ -415,18 +432,19 @@ export default function AdminAuditPage() {
                     </td>
                     <td className="px-4 py-4 align-top">
                       <div className="space-y-1">
-                        <div className="font-semibold text-slate-900">
-                          {auditLog.actor_name ?? "알 수 없음"}
+                        <div className="flex flex-wrap items-center gap-1 font-semibold text-slate-900">
+                          <span>{actorDisplayName(auditLog)}</span>
+                          <span className="text-slate-400">/</span>
+                          <span
+                            title={`감사 역할: ${auditLog.actor_role}`}
+                            className={`inline-flex rounded-md border px-2 py-1 text-xs font-semibold ${roleBadgeClass(
+                              actorDisplayRole(auditLog)
+                            )}`}
+                          >
+                            {roleLabels[actorDisplayRole(auditLog)] ??
+                              actorDisplayRole(auditLog)}
+                          </span>
                         </div>
-                        <span
-                          title={auditLog.actor_role}
-                          className={`inline-flex rounded-md border px-2 py-1 text-xs font-semibold ${roleBadgeClass(
-                            auditLog.actor_role
-                          )}`}
-                        >
-                          {roleLabels[auditLog.actor_role] ??
-                            auditLog.actor_role}
-                        </span>
                         <div className="text-xs text-slate-500">
                           {shortId(auditLog.actor_user_id)}
                         </div>

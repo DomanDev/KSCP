@@ -151,6 +151,7 @@ def test_admin_can_list_audit_logs_with_pagination_and_filters(
     assert len(data["items"]) == 1
     assert data["items"][0]["id"] == str(approved_log.id)
     assert data["items"][0]["actor_name"] == "Audit Admin"
+    assert data["items"][0]["actor_account_role"] == UserRole.ADMIN.value
     assert data["items"][0]["target_user_name"] == "Audit Target User"
     assert (
         data["items"][0]["action"]
@@ -195,6 +196,7 @@ def test_admin_can_filter_audit_logs_by_actor_and_target_user(
     assert len(data["items"]) == 1
     assert data["items"][0]["actor_user_id"] == str(user.id)
     assert data["items"][0]["actor_name"] == "Audit User"
+    assert data["items"][0]["actor_account_role"] == UserRole.GUARDIAN.value
     assert data["items"][0]["target_user_id"] == str(user.id)
     assert data["items"][0]["target_user_name"] == "Audit User"
 
@@ -301,6 +303,7 @@ def test_admin_can_get_audit_log_detail(admin_audit_log_context) -> None:
     assert data["id"] == str(approved_log.id)
     assert data["actor_user_id"] == str(approved_log.actor_user_id)
     assert data["actor_name"] == "Audit Admin"
+    assert data["actor_account_role"] == UserRole.ADMIN.value
     assert data["target_user_id"] == str(approved_log.target_user_id)
     assert data["target_user_name"] == "Audit Target User"
     assert data["request_id"] == "req-admin-approval"

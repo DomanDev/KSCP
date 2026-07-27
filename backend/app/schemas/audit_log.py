@@ -10,6 +10,7 @@ class AuditLogRead(BaseModel):
     actor_user_id: UUID | None
     actor_name: str | None = None
     actor_role: str
+    actor_account_role: str | None = None
     action: str
     target_type: str
     target_id: UUID | None

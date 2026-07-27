@@ -26,6 +26,7 @@ const caregiverMenuItems: {
   { label: "대시보드", href: "/caregiver", icon: "home" },
   { label: "배정 요청", href: "/caregiver/requests", icon: "requests" },
   { label: "환자관리", href: "/caregiver/patients", icon: "patients" },
+  { label: "케어 계획", href: "/caregiver/care-plans", icon: "schedule" },
   { label: "돌봄 기록", href: "/caregiver/care-records", icon: "records" },
   { label: "내 스케줄", href: "/caregiver/schedule", icon: "schedule" },
   { label: "체크리스트", href: "/caregiver/checklist", icon: "checklist" },

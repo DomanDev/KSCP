@@ -14,6 +14,7 @@ type SidebarIconName =
   | "patients"
   | "records"
   | "schedule"
+  | "carePlan"
   | "checklist"
   | "profile"
   | "messages";
@@ -26,7 +27,7 @@ const caregiverMenuItems: {
   { label: "대시보드", href: "/caregiver", icon: "home" },
   { label: "배정 요청", href: "/caregiver/requests", icon: "requests" },
   { label: "환자관리", href: "/caregiver/patients", icon: "patients" },
-  { label: "케어 계획", href: "/caregiver/care-plans", icon: "schedule" },
+  { label: "케어 계획", href: "/caregiver/care-plans", icon: "carePlan" },
   { label: "돌봄 기록", href: "/caregiver/care-records", icon: "records" },
   { label: "내 스케줄", href: "/caregiver/schedule", icon: "schedule" },
   { label: "체크리스트", href: "/caregiver/checklist", icon: "checklist" },
@@ -99,6 +100,19 @@ function SidebarIcon({
         <path d="M8 13h2" />
         <path d="M14 13h2" />
         <path d="M8 17h2" />
+      </IconSvg>
+    ),
+    carePlan: (
+      <IconSvg>
+        <rect
+          x="5"
+          y="4"
+          width="14"
+          height="17"
+          rx="2"
+        />
+        <path d="M9 4.5V3h6v1.5" />
+        <path d="M12 17.5s-4-2.4-4-5.2a2.2 2.2 0 0 1 4-1.4 2.2 2.2 0 0 1 4 1.4c0 2.8-4 5.2-4 5.2Z" />
       </IconSvg>
     ),
     checklist: (

@@ -84,9 +84,13 @@ export default function CaregiverCarePlansPage() {
 
         setSelectedPatientId(
           (current) =>
-            current ||
-            result[0]?.patient.patient_id ||
-            ""
+            result.some(
+              (row) =>
+                row.patient.patient_id ===
+                current
+            )
+              ? current
+              : ""
         );
       } catch (error) {
         console.error(error);
@@ -125,14 +129,19 @@ export default function CaregiverCarePlansPage() {
   );
 
   const selectedRow = useMemo(
-    () =>
-      sortedRows.find(
-        (row) =>
-          row.patient.patient_id ===
-          selectedPatientId
-      ) ??
-      sortedRows[0] ??
-      null,
+    () => {
+      if (!selectedPatientId) {
+        return null;
+      }
+
+      return (
+        sortedRows.find(
+          (row) =>
+            row.patient.patient_id ===
+            selectedPatientId
+        ) ?? null
+      );
+    },
     [
       selectedPatientId,
       sortedRows,
@@ -190,11 +199,19 @@ export default function CaregiverCarePlansPage() {
             }
           />
 
-          {selectedRow && (
+          {selectedRow ? (
             <CarePlanContent
               row={selectedRow}
               orderedWeeklySchedule={
                 orderedWeeklySchedule
+              }
+            />
+          ) : (
+            <PageStateMessage
+              text={
+                "환자를 선택하면 해당 환자의 "
+                + "최종 승인 케어 계획이 "
+                + "표시됩니다."
               }
             />
           )}
@@ -216,86 +233,71 @@ function PatientSelector({
   ) => void;
 }) {
   return (
-    <section className="rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm">
+    <section className="rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm sm:p-6">
       <div>
         <h2 className="text-lg font-bold text-slate-900">
-          배정 환자
+          환자 선택
         </h2>
 
         <p className="mt-1 text-sm text-slate-500">
-          케어 계획을 확인할 환자를
-          선택해 주세요.
+          최종 승인 케어 계획을 확인할 환자를 선택해 주세요.
         </p>
       </div>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {rows.map((row) => {
-          const isSelected =
-            row.patient.patient_id ===
-            selectedPatientId;
+      <label className="mt-5 block max-w-xl">
+        <div className="relative">
+          <select
+            value={selectedPatientId}
+            onChange={(event) =>
+              onSelect(
+                event.target.value
+              )
+            }
+            className="w-full appearance-none rounded-xl border border-[#ddcdbd] bg-white px-4 py-3.5 pr-11 text-sm font-semibold text-slate-700 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/10"
+          >
+            <option value="">
+              환자 선택
+            </option>
 
-          return (
-            <button
-              key={
-                row.patient.assignment_id
-              }
-              type="button"
-              onClick={() =>
-                onSelect(
-                  row.patient.patient_id
-                )
-              }
-              className={`rounded-2xl border px-5 py-4 text-left transition ${
-                isSelected
-                  ? (
-                      "border-[#b85c3d] " +
-                      "bg-[#fff1e8] " +
-                      "shadow-sm"
-                    )
-                  : (
-                      "border-[#ead7c8] " +
-                      "bg-white " +
-                      "hover:border-[#b85c3d] " +
-                      "hover:bg-[#fffaf6]"
-                    )
-              }`}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="truncate text-lg font-bold text-slate-900">
-                    {
-                      row.patient
-                        .patient_name
-                    }
-                  </p>
-
-                  <p className="mt-1 text-xs text-slate-400">
-                    {formatPeriod(
-                      row.patient
-                        .assignment_start_date,
-                      row.patient
-                        .assignment_end_date
-                    )}
-                  </p>
-                </div>
-
-                <StatusBadge
-                  status={
+            {rows.map((row) => (
+              <option
+                key={
+                  row.patient
+                    .assignment_id
+                }
+                value={
+                  row.patient
+                    .patient_id
+                }
+              >
+                {
+                  row.patient
+                    .patient_name
+                }
+                {" · "}
+                {
+                  STATUS_LABELS[
                     row.patient
                       .assignment_status
-                  }
-                />
-              </div>
+                  ]
+                }
+              </option>
+            ))}
+          </select>
 
-              <p className="mt-3 text-xs font-semibold text-slate-500">
-                {row.schedule
-                  ? "최종 승인 케어 계획 있음"
-                  : "조회 가능한 케어 계획 없음"}
-              </p>
-            </button>
-          );
-        })}
-      </div>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm text-[#b85c3d]"
+          >
+            ▼
+          </span>
+        </div>
+      </label>
+
+      <p className="mt-3 text-xs text-slate-400">
+        &nbsp;&nbsp;현재 확인 가능한 배정 환자{" "}
+        {rows.length}명
+      </p>
     </section>
   );
 }

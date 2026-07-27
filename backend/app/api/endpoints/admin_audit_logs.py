@@ -2,11 +2,11 @@ from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_admin
-from app.models.audit_log import AuditActorRole, AuditLog, AuditLogAction, AuditTargetType
+from app.models.audit_log import AuditLog, AuditLogAction, AuditTargetType
 from app.models.user import User
 from app.schemas.audit_log import AuditLogListResponse, AuditLogRead
 from app.services.audit_service import AuditService
@@ -59,7 +59,6 @@ def _to_audit_log_read(audit_log: AuditLog) -> AuditLogRead:
 
 @router.get("", response_model=AuditLogListResponse)
 def list_audit_logs(
-    request: Request,
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=100),
     action: str | None = None,
@@ -74,7 +73,7 @@ def list_audit_logs(
     ),
     sort_order: Literal["asc", "desc"] = Query(default="desc"),
     db: Session = Depends(get_db),
-    current_admin: User = Depends(require_admin),
+    _current_admin: User = Depends(require_admin),
 ) -> AuditLogListResponse:
     snapshot_at = created_to or datetime.now(timezone.utc)
     parsed_action = _parse_action(action)
@@ -104,21 +103,6 @@ def list_audit_logs(
         created_from=created_from,
         created_to=snapshot_at,
     )
-    AuditService.create_audit_log(
-        db,
-        actor_user_id=current_admin.id,
-        actor_role=AuditActorRole.ADMIN,
-        action=AuditLogAction.ADMIN_VIEWED_AUDIT_LOG,
-        target_type=AuditTargetType.SYSTEM,
-        target_id=None,
-        target_user_id=None,
-        metadata={
-            "endpoint": "list_audit_logs",
-            "success": True,
-            "count": len(audit_logs),
-        },
-        request=request,
-    )
     return AuditLogListResponse(
         items=[_to_audit_log_read(audit_log) for audit_log in audit_logs],
         total=total,
@@ -131,9 +115,8 @@ def list_audit_logs(
 @router.get("/{audit_log_id}", response_model=AuditLogRead)
 def get_audit_log_detail(
     audit_log_id: UUID,
-    request: Request,
     db: Session = Depends(get_db),
-    current_admin: User = Depends(require_admin),
+    _current_admin: User = Depends(require_admin),
 ) -> AuditLogRead:
     audit_log = AuditService.get_audit_log_by_id(db, audit_log_id)
     if audit_log is None:
@@ -141,15 +124,4 @@ def get_audit_log_detail(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Audit log not found.",
         )
-    AuditService.create_audit_log(
-        db,
-        actor_user_id=current_admin.id,
-        actor_role=AuditActorRole.ADMIN,
-        action=AuditLogAction.ADMIN_VIEWED_AUDIT_LOG,
-        target_type=AuditTargetType.SYSTEM,
-        target_id=audit_log_id,
-        target_user_id=None,
-        metadata={"endpoint": "get_audit_log", "success": True},
-        request=request,
-    )
     return _to_audit_log_read(audit_log)

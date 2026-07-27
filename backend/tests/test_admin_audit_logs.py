@@ -127,7 +127,6 @@ def test_admin_can_list_audit_logs_with_pagination_and_filters(
     admin_audit_log_context,
 ) -> None:
     db = admin_audit_log_context["db"]
-    admin = admin_audit_log_context["admin"]
     approved_log = admin_audit_log_context["approved_log"]
     request_id = f"test-view-audit-list-{uuid.uuid4()}"
 
@@ -172,18 +171,7 @@ def test_admin_can_list_audit_logs_with_pagination_and_filters(
         )
         .first()
     )
-    assert view_log is not None
-    assert view_log.actor_user_id == admin.id
-    assert view_log.actor_role == AuditActorRole.ADMIN.value
-    assert view_log.target_type == AuditTargetType.SYSTEM.value
-    assert view_log.target_id is None
-    assert view_log.target_user_id is None
-    assert view_log.event_metadata == {
-        "endpoint": "list_audit_logs",
-        "success": True,
-        "count": 1,
-    }
-    assert_audit_log_response_is_safe({"metadata": view_log.event_metadata})
+    assert view_log is None
 
 
 def test_admin_can_filter_audit_logs_by_actor_and_target_user(
@@ -300,7 +288,6 @@ def test_audit_log_total_and_snapshot_are_stable_across_pages(
 
 def test_admin_can_get_audit_log_detail(admin_audit_log_context) -> None:
     db = admin_audit_log_context["db"]
-    admin = admin_audit_log_context["admin"]
     approved_log = admin_audit_log_context["approved_log"]
     request_id = f"test-view-audit-detail-{uuid.uuid4()}"
 
@@ -330,14 +317,7 @@ def test_admin_can_get_audit_log_detail(admin_audit_log_context) -> None:
         )
         .first()
     )
-    assert view_log is not None
-    assert view_log.actor_user_id == admin.id
-    assert view_log.actor_role == AuditActorRole.ADMIN.value
-    assert view_log.target_type == AuditTargetType.SYSTEM.value
-    assert view_log.target_id == approved_log.id
-    assert view_log.target_user_id is None
-    assert view_log.event_metadata == {"endpoint": "get_audit_log", "success": True}
-    assert_audit_log_response_is_safe({"metadata": view_log.event_metadata})
+    assert view_log is None
 
 
 def test_missing_audit_log_detail_returns_404(admin_audit_log_context) -> None:

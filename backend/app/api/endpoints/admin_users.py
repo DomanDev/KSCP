@@ -1,10 +1,11 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_admin
+from app.models.audit_log import AuditActorRole, AuditLogAction, AuditTargetType
 from app.models.user import User, UserRole
 from app.schemas.user import (
     AdminPasswordResetRead,
@@ -14,6 +15,7 @@ from app.schemas.user import (
     AdminUserUpdate,
 )
 from app.services.admin_user_service import AdminUserService
+from app.services.audit_service import AuditService
 
 router = APIRouter()
 
@@ -87,6 +89,7 @@ def get_admin_user(
 def update_admin_user(
     user_id: UUID,
     user_in: AdminUserUpdate,
+    request: Request,
     db: Session = Depends(get_db),
     current_admin: User = Depends(require_admin),
 ) -> AdminUserRead:
@@ -94,12 +97,14 @@ def update_admin_user(
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
 
+    update_data = user_in.model_dump(exclude_unset=True)
+    was_active = user.is_active
     try:
         updated = AdminUserService.update_user(
             db,
             user=user,
             current_admin=current_admin,
-            update_data=user_in.model_dump(exclude_unset=True),
+            update_data=update_data,
         )
     except IntegrityError:
         db.rollback()
@@ -110,6 +115,24 @@ def update_admin_user(
     except ValueError as exc:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+    if was_active and updated.is_active is False:
+        AuditService.create_audit_log(
+            db,
+            actor_user_id=current_admin.id,
+            actor_role=AuditActorRole.ADMIN,
+            action=AuditLogAction.USER_ACCOUNT_DISABLED,
+            target_type=AuditTargetType.USER,
+            target_id=updated.id,
+            target_user_id=updated.id,
+            metadata={
+                "endpoint": "update_admin_user",
+                "success": True,
+                "status_before": "ACTIVE",
+                "status_after": "INACTIVE",
+            },
+            request=request,
+        )
 
     return AdminUserService.build_user_read(db, updated)
 

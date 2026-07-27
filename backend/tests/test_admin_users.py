@@ -187,6 +187,24 @@ def test_admin_can_create_and_update_managed_user(admin_users_context) -> None:
     db = SessionLocal()
     try:
         created_user = db.query(User).filter(User.email == email).one()
+        disabled_log = (
+            db.query(AuditLog)
+            .filter(
+                AuditLog.action == AuditLogAction.USER_ACCOUNT_DISABLED.value,
+                AuditLog.actor_user_id == admin_users_context["admin"].id,
+                AuditLog.target_user_id == created_user.id,
+            )
+            .one()
+        )
+        assert disabled_log.actor_role == AuditActorRole.ADMIN.value
+        assert disabled_log.target_type == AuditTargetType.USER.value
+        assert disabled_log.target_id == created_user.id
+        assert disabled_log.event_metadata == {
+            "endpoint": "update_admin_user",
+            "success": True,
+            "status_before": "ACTIVE",
+            "status_after": "INACTIVE",
+        }
         db.query(Caregiver).filter(Caregiver.user_id == created_user.id).delete(
             synchronize_session=False
         )

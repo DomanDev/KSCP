@@ -18,6 +18,7 @@ from app.api.endpoints import (
     admin_patients,
     admin_revenue,
     admin_report_revisions,
+    admin_survey_responses,
     admin_users,
     auth,
     caregiver_match_requests,
@@ -97,6 +98,11 @@ app.include_router(
     admin_audit_logs.router,
     prefix="/api/admin/audit-logs",
     tags=["Admin Audit Logs"],
+)
+app.include_router(
+    admin_survey_responses.router,
+    prefix="/api/admin/survey-responses",
+    tags=["Admin Survey Responses"],
 )
 app.include_router(
     admin_patients.router,

@@ -127,6 +127,10 @@ class SurveyService:
         )
 
     @staticmethod
+    def get_response_by_id(db: Session, response_id: UUID) -> SurveyResponse | None:
+        return db.query(SurveyResponse).filter(SurveyResponse.id == response_id).first()
+
+    @staticmethod
     def _validate_answer_value(question: SurveyQuestion, value: Any) -> str | None:
         question_type = question.question_type
 

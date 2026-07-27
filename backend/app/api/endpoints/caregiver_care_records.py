@@ -33,6 +33,11 @@ from app.services.care_record_service import (
     CareRecordService,
 )
 
+from app.schemas.care_record import (
+    CareRecordRead,
+    CareRecordUpsert,
+    ScheduleChecklistUpsert,
+)
 
 router = APIRouter()
 
@@ -270,6 +275,123 @@ def upsert_my_daily_care_record(
         )
     )
 
+@router.put(
+    "/daily/schedule-checklist",
+    response_model=CareRecordRead,
+)
+def upsert_my_daily_schedule_checklist(
+    checklist_in: (
+        ScheduleChecklistUpsert
+    ),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_caregiver
+    ),
+) -> CareRecordRead:
+    caregiver = (
+        get_current_caregiver_or_404(
+            db,
+            current_user,
+        )
+    )
+
+    assignment = (
+        CareRecordService
+        .get_assignment_for_caregiver(
+            db,
+            assignment_id=(
+                checklist_in
+                .assignment_id
+            ),
+            caregiver_id=(
+                caregiver.id
+            ),
+        )
+    )
+
+    if assignment is None:
+        raise HTTPException(
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+            ),
+            detail=(
+                "Assignment not found."
+            ),
+        )
+
+    if (
+        assignment.status
+        != CaregiverAssignmentStatus
+        .ACTIVE.value
+    ):
+        raise HTTPException(
+            status_code=(
+                status.HTTP_409_CONFLICT
+            ),
+            detail=(
+                "돌봄 진행 중인 배정에서만 "
+                "체크리스트를 저장할 수 "
+                "있습니다."
+            ),
+        )
+
+    if not (
+        assignment.start_date
+        <= checklist_in.care_date
+        <= assignment.end_date
+    ):
+        raise HTTPException(
+            status_code=(
+                status.HTTP_409_CONFLICT
+            ),
+            detail=(
+                "배정 기간에 포함되지 않은 "
+                "날짜입니다."
+            ),
+        )
+
+    if (
+        checklist_in.care_date
+        != get_service_today()
+    ):
+        raise HTTPException(
+            status_code=(
+                status.HTTP_409_CONFLICT
+            ),
+            detail=(
+                "오늘의 체크리스트만 "
+                "저장할 수 있습니다."
+            ),
+        )
+
+    if (
+        assignment.report_revision_id
+        != checklist_in
+        .report_revision_id
+    ):
+        raise HTTPException(
+            status_code=(
+                status.HTTP_409_CONFLICT
+            ),
+            detail=(
+                "최종 승인 케어 계획이 "
+                "변경되었습니다. 화면을 "
+                "새로고침해 주세요."
+            ),
+        )
+
+    return (
+        CareRecordService
+        .upsert_daily_schedule_checklist(
+            db,
+            assignment=assignment,
+            caregiver_id=(
+                caregiver.id
+            ),
+            payload=checklist_in,
+        )
+    )
+    
 @router.get(
     "/{record_id}",
     response_model=CareRecordRead,

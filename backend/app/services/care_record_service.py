@@ -9,6 +9,7 @@ from app.models.caregiver_assignment import (
 )
 from app.schemas.care_record import (
     CareRecordUpsert,
+    ScheduleChecklistUpsert,
 )
 
 
@@ -90,6 +91,81 @@ class CareRecordService:
 
         return record
 
+    @staticmethod
+    def upsert_daily_schedule_checklist(
+        db: Session,
+        *,
+        assignment: CaregiverAssignment,
+        caregiver_id: UUID,
+        payload: ScheduleChecklistUpsert,
+    ) -> CareRecord:
+        record = (
+            CareRecordService
+            .get_daily_record(
+                db,
+                assignment_id=(
+                    assignment.id
+                ),
+                care_date=(
+                    payload.care_date
+                ),
+                caregiver_id=(
+                    caregiver_id
+                ),
+            )
+        )
+
+        if record is None:
+            record = CareRecord(
+                assignment_id=(
+                    assignment.id
+                ),
+                patient_id=(
+                    assignment.patient_id
+                ),
+                caregiver_id=(
+                    caregiver_id
+                ),
+                care_date=(
+                    payload.care_date
+                ),
+            )
+
+            db.add(record)
+
+        item_ids = list(
+            dict.fromkeys(
+                payload.item_ids
+            )
+        )
+
+        item_id_set = set(
+            item_ids
+        )
+
+        checked_item_ids = [
+            item_id
+            for item_id in dict.fromkeys(
+                payload.checked_item_ids
+            )
+            if item_id in item_id_set
+        ]
+
+        record.schedule_checklist = {
+            "report_revision_id": str(
+                payload.report_revision_id
+            ),
+            "item_ids": item_ids,
+            "checked_item_ids": (
+                checked_item_ids
+            ),
+        }
+
+        db.commit()
+        db.refresh(record)
+
+        return record
+    
     @staticmethod
     def list_records(
         db: Session,

@@ -249,8 +249,17 @@ export type CareRecordResponse =
     id: string;
     patient_id: string;
     caregiver_id: string;
+    schedule_checklist: Record<string, unknown>;
     created_at: string;
     updated_at: string;
+  };
+
+  export type ScheduleChecklistUpsertPayload = {
+    assignment_id: string;
+    care_date: string;
+    report_revision_id: string;
+    item_ids: string[];
+    checked_item_ids: string[];
   };
 
   export async function getDailyCareRecord(
@@ -284,6 +293,26 @@ export async function upsertDailyCareRecord(
   );
 }
 
+export async function upsertDailyScheduleChecklist(
+  payload:
+    ScheduleChecklistUpsertPayload
+) {
+  return apiClient<
+    CareRecordResponse
+  >(
+    (
+      "/api/caregivers/" +
+      "care-records/daily/" +
+      "schedule-checklist"
+    ),
+    {
+      method: "PUT",
+      body: JSON.stringify(
+        payload
+      ),
+    }
+  );
+}
 export async function getMyCaregiverProfile() {
   return apiClient<
     CaregiverProfileResponse

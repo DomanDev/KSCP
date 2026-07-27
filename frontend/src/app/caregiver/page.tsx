@@ -7,7 +7,9 @@ import {
   useMemo,
   useState,
 } from "react";
-
+import {
+  getScheduleChecklistProgress,
+} from "./_lib/checklist";
 import { AppIcon, type AppIconName } from "@/components/icons/AppIcon";
 
 import {
@@ -64,8 +66,6 @@ type TodayChecklistSummary = {
   total: number;
   rate: number;
 };
-
-const DAILY_CHECKLIST_ITEM_COUNT = 10;
 
 const initialLoadState: DashboardLoadState = {
   profile: "loading",
@@ -347,7 +347,7 @@ export default function CaregiverDashboardPage() {
       tone:
         "from-emerald-500 to-emerald-400",
       href:
-        "/caregiver/care-records",
+        "/caregiver/checklist",
     },
     {
       title: "금주 근무시간",
@@ -403,7 +403,7 @@ export default function CaregiverDashboardPage() {
             </Link>
 
             <Link
-              href="/caregiver/care-records"
+              href="/caregiver/checklist"
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
             >
               <AppIcon name="records" size={17}/>
@@ -632,10 +632,10 @@ function TodayChecklistPanel({
         </div>
 
         <Link
-          href="/caregiver/care-records"
+          href="/caregiver/checklist"
           className="shrink-0 text-sm font-semibold text-slate-500 transition hover:text-[#b85c3d]"
         >
-          기록 작성 ›
+          전체 보기 ›
         </Link>
       </div>
 
@@ -682,17 +682,10 @@ function TodayChecklistPanel({
         ) : (
           rows.slice(0, 4).map(
             (item) => {
-              const completed =
-                getCompletedChecklistCount(
+              const progress =
+                getScheduleChecklistProgress(
+                  item.row,
                   item.record
-                );
-
-              const rate =
-                Math.round(
-                  (
-                    completed /
-                    DAILY_CHECKLIST_ITEM_COUNT
-                  ) * 100
                 );
 
               return (
@@ -703,20 +696,11 @@ function TodayChecklistPanel({
                   }
                   href={
                     (
-                      "/caregiver/" +
-                      "care-records" +
-                      `?assignmentId=${encodeURIComponent(
-                        item.row
-                          .patient
-                          .assignment_id
-                      )}` +
-                      `&patientId=${encodeURIComponent(
+                      "/caregiver/checklist" +
+                      `?patientId=${encodeURIComponent(
                         item.row
                           .patient
                           .patient_id
-                      )}` +
-                      `&careDate=${encodeURIComponent(
-                        getKoreaDateKey()
                       )}`
                     )
                   }
@@ -734,16 +718,14 @@ function TodayChecklistPanel({
                     <span className="text-sm font-bold text-[#b85c3d]">
                       {item.loadFailed
                         ? "조회 실패"
-                        : `${rate}%`}
+                        : `${progress.rate}%`}
                     </span>
                   </div>
 
                   <p className="mt-2 text-xs text-slate-400">
-                    {completed}개 완료 ·{" "}
-                    {
-                      DAILY_CHECKLIST_ITEM_COUNT -
-                      completed
-                    }
+                    {progress.completed}개 완료 ·{" "}
+                      {progress.total -
+                        progress.completed}
                     개 남음
                   </p>
                 </Link>
@@ -1140,19 +1122,26 @@ function getCompletedChecklistCount(
 function buildTodayChecklistSummary(
   rows: TodayCareRecordRow[]
 ): TodayChecklistSummary {
-  const total =
-    rows.length *
-    DAILY_CHECKLIST_ITEM_COUNT;
+  let completed = 0;
+  let total = 0;
 
-  const completed =
-    rows.reduce(
-      (sum, item) =>
-        sum +
-        getCompletedChecklistCount(
-          item.record
-        ),
-      0
-    );
+  rows.forEach((item) => {
+    if (item.loadFailed) {
+      return;
+    }
+
+    const progress =
+      getScheduleChecklistProgress(
+        item.row,
+        item.record
+      );
+
+    completed +=
+      progress.completed;
+
+    total +=
+      progress.total;
+  });
 
   return {
     completed,

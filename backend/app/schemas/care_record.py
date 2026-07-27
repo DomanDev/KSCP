@@ -4,6 +4,24 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+class ScheduleChecklistUpsert(
+    BaseModel
+):
+    assignment_id: UUID
+    care_date: date
+    report_revision_id: UUID
+
+    item_ids: list[str] = Field(
+        default_factory=list,
+        max_length=200,
+    )
+
+    checked_item_ids: list[
+        str
+    ] = Field(
+        default_factory=list,
+        max_length=200,
+    )
 
 class CareRecordUpsert(BaseModel):
     assignment_id: UUID
@@ -38,6 +56,10 @@ class CareRecordRead(BaseModel):
     care_date: date
 
     checklist: dict[str, Any]
+    schedule_checklist: dict[
+        str,
+        Any,
+    ]
     observation: dict[str, Any]
     meals: dict[str, Any]
     bowel_sleep: dict[str, Any]

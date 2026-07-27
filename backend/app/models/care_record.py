@@ -74,6 +74,14 @@ class CareRecord(Base):
         default=dict,
     )
 
+    schedule_checklist: Mapped[
+        dict[str, Any]
+    ] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+    )
+
     observation: Mapped[dict[str, Any]] = mapped_column(
         JSONB,
         nullable=False,

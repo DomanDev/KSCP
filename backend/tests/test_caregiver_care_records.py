@@ -386,18 +386,12 @@ def care_record_context():
             ),
             "caregiver_headers": {
                 "Authorization": (
-                    "Bearer "
-                    f"{create_access_token(
-                        caregiver_user.id
-                    )}"
+                    f"Bearer {create_access_token(caregiver_user.id)}"
                 )
             },
             "other_headers": {
                 "Authorization": (
-                    "Bearer "
-                    f"{create_access_token(
-                        other_caregiver_user.id
-                    )}"
+                    f"Bearer {create_access_token(other_caregiver_user.id)}"
                 )
             },
         }

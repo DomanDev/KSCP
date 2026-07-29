@@ -754,6 +754,14 @@ export default function GuardianPatientDetailPage() {
               ▣ 스케줄 관리
             </Link>
             <Link
+              href={
+                `/guardian/patients/${patient.id}/survey`
+              }
+              className="whitespace-nowrap rounded-xl border border-[#ead7c8] bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:text-[#b85c3d]"
+            >
+              ▤ 설문 정보
+            </Link>
+            <Link
               href={`/guardian/patients/${patient.id}/edit`}
               className="whitespace-nowrap rounded-xl border border-[#ead7c8] bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:text-[#b85c3d]"
             >

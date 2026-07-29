@@ -70,9 +70,12 @@ def create_ai_request(
     survey_response = (
         db.query(SurveyResponse)
         .filter(
-            SurveyResponse.id == response_id,
-            SurveyResponse.user_id == current_user.id,
+            SurveyResponse.id
+            == response_id,
+            SurveyResponse.user_id
+            == current_user.id,
         )
+        .with_for_update()
         .first()
     )
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import {
   getAgeText,
@@ -10,6 +10,7 @@ import {
   getAssignedPatientSurveySummary,
   getAssignmentSchedule,
   getCaregiverApiErrorMessage,
+  getCareRecordsForPatient,
   getGenderText,
   getKoreaDateKey,
   getProfileText,
@@ -17,6 +18,7 @@ import {
   isKoreaTodayWithinPeriod,
   startAcceptedAssignment,
   type CaregiverPatientSurveySummary,
+  type CareRecordResponse,
   type AssignedPatientResponse,
   type AssignmentSchedule,
   type ScheduleTask,
@@ -45,6 +47,20 @@ const statusLabel: Record<string, string> = {
   ACCEPTED: "수락됨",
   ACTIVE: "진행중",
 };
+
+const careRecordCategoryLabel:
+  Record<string, string> = {
+    "physical-care": "신체 돌봄",
+    "mobility-support": "이동 지원",
+    "meal-nutrition": "식사 · 영양",
+    "daily-living": "생활 가사",
+    "exercise-assist": "운동 보조",
+    "emotional-care": "정서 돌봄",
+    "cognitive-activity": "인지 활동",
+    "safety-management": "안전 관리",
+    "medication-reminder": "복약 알림",
+    "sleep-care": "수면 돌봄",
+  };
 
 const mapProviders = [
   {
@@ -113,16 +129,41 @@ export default function CaregiverPatientDetailPage() {
     setSurveyErrorMessage,
   ] = useState("");
 
+  const [
+    careRecords,
+    setCareRecords,
+  ] = useState<CareRecordResponse[]>(
+    []
+  );
+
+  const [
+    isCareRecordsLoading,
+    setIsCareRecordsLoading,
+  ] = useState(true);
+
+  const [
+    careRecordsErrorMessage,
+    setCareRecordsErrorMessage,
+  ] = useState("");
+
   useEffect(() => {
     let isMounted = true;
 
     async function loadPatient() {
       try {
         setIsLoading(true);
+        setIsCareRecordsLoading(true);
+
         setErrorMessage("");
         setScheduleMessage("");
+        setCareRecordsErrorMessage("");
 
-        const patientResult = await getAssignedPatient(params.patientId);
+        setCareRecords([]);
+
+        const patientResult =
+          await getAssignedPatient(
+            params.patientId
+          );
 
         if (!isMounted) {
           return;
@@ -130,19 +171,82 @@ export default function CaregiverPatientDetailPage() {
 
         setPatient(patientResult);
 
-        try {
-          const scheduleResult = await getAssignmentSchedule(patientResult.assignment_id);
+        const [
+          scheduleResult,
+          careRecordsResult,
+        ] = await Promise.allSettled([
+          getAssignmentSchedule(
+            patientResult.assignment_id
+          ),
 
-          if (isMounted) {
-            setSchedule(scheduleResult);
-          }
-        } catch (error) {
-          console.error(error);
+          getCareRecordsForPatient(
+            patientResult.patient_id
+          ),
+        ]);
 
-          if (isMounted) {
-            setSchedule(null);
-            setScheduleMessage("승인된 AI 케어 스케줄을 불러오지 못했습니다.");
-          }
+        if (!isMounted) {
+          return;
+        }
+
+        if (
+          scheduleResult.status ===
+          "fulfilled"
+        ) {
+          setSchedule(
+            scheduleResult.value
+          );
+        } else {
+          console.error(
+            scheduleResult.reason
+          );
+
+          setSchedule(null);
+
+          setScheduleMessage(
+            "승인된 AI 케어 스케줄을 불러오지 못했습니다."
+          );
+        }
+
+        if (
+          careRecordsResult.status ===
+          "fulfilled"
+        ) {
+          const sortedRecords = [
+            ...careRecordsResult.value,
+          ].sort(
+            (first, second) => {
+              const dateDifference =
+                second.care_date.localeCompare(
+                  first.care_date
+                );
+
+              if (
+                dateDifference !== 0
+              ) {
+                return dateDifference;
+              }
+
+              return (
+                second.updated_at.localeCompare(
+                  first.updated_at
+                )
+              );
+            }
+          );
+
+          setCareRecords(
+            sortedRecords
+          );
+        } else {
+          console.error(
+            careRecordsResult.reason
+          );
+
+          setCareRecords([]);
+
+          setCareRecordsErrorMessage(
+            "케어 기록을 불러오지 못했습니다."
+          );
         }
       } catch (error) {
         console.error(error);
@@ -150,11 +254,16 @@ export default function CaregiverPatientDetailPage() {
         if (isMounted) {
           setPatient(null);
           setSchedule(null);
-          setErrorMessage("담당 환자 정보를 불러오지 못했습니다.");
+          setCareRecords([]);
+
+          setErrorMessage(
+            "담당 환자 정보를 불러오지 못했습니다."
+          );
         }
       } finally {
         if (isMounted) {
           setIsLoading(false);
+          setIsCareRecordsLoading(false);
         }
       }
     }
@@ -495,13 +604,61 @@ export default function CaregiverPatientDetailPage() {
         ))}
       </nav>
 
-      {activeTab === "timeline" && <TimelineTab />}
-      {activeTab === "info" && <PatientInfoTab patient={patient} />}
-      {activeTab === "today-care" && <TodayCareTab schedule={schedule} />}
-      {activeTab === "care-records" && <CareRecordsTab />}
-      {activeTab === "shared-memo" && <SharedMemoTab />}
-      {activeTab === "senior-care" && <SeniorCareTab />}
-      {activeTab === "ai-guide" && <AiGuideTab schedule={schedule} />}
+      {activeTab === "timeline" && (
+        <TimelineTab
+          patientId={
+            patient.patient_id
+          }
+          records={careRecords}
+          isLoading={
+            isCareRecordsLoading
+          }
+          errorMessage={
+            careRecordsErrorMessage
+          }
+        />
+      )}
+
+      {activeTab === "info" && (
+        <PatientInfoTab
+          patient={patient}
+        />
+      )}
+
+      {activeTab === "today-care" && (
+        <TodayCareTab
+          schedule={schedule}
+        />
+      )}
+
+      {activeTab === "care-records" && (
+        <CareRecordsTab
+          patientId={
+            patient.patient_id
+          }
+          records={careRecords}
+          isLoading={
+            isCareRecordsLoading
+          }
+          errorMessage={
+            careRecordsErrorMessage
+          }
+        />
+      )}
+
+      {activeTab === "shared-memo" && (
+        <SharedMemoTab />
+      )}
+
+      {activeTab === "senior-care" && (
+        <SeniorCareTab />
+      )}
+
+      {activeTab === "ai-guide" && (
+        <AiGuideTab
+          schedule={schedule}
+        />
+      )}
 
       {isSurveyModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
@@ -664,12 +821,127 @@ function ContactLine({
   );
 }
 
-function TimelineTab() {
+function TimelineTab({
+  patientId,
+  records,
+  isLoading,
+  errorMessage,
+}: {
+  patientId: string;
+  records: CareRecordResponse[];
+  isLoading: boolean;
+  errorMessage: string;
+}) {
   return (
     <section className="rounded-3xl border border-[#ead7c8] bg-white shadow-sm">
-      <SectionHeader title="케어 히스토리 타임라인" />
+      <SectionHeader
+        title="케어 히스토리 타임라인"
+        count={records.length}
+      />
+
       <div className="p-5">
-        <EmptyState text="케어 타임라인 API 연동 후 기록이 표시됩니다." />
+        {isLoading ? (
+          <EmptyState text="케어 타임라인을 불러오는 중입니다." />
+        ) : errorMessage ? (
+          <div className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-700">
+            {errorMessage}
+          </div>
+        ) : records.length === 0 ? (
+          <EmptyState text="아직 작성된 케어 기록이 없습니다." />
+        ) : (
+          <div className="relative space-y-5 before:absolute before:bottom-5 before:left-[19px] before:top-5 before:w-px before:bg-[#ead7c8]">
+            {records.map(
+              (record) => {
+                const scheduleCount =
+                  getScheduleChecklistCounts(
+                    record
+                  );
+
+                const checkedItems =
+                  getCheckedCareItems(
+                    record
+                  );
+
+                return (
+                  <article
+                    key={record.id}
+                    className="relative flex gap-4"
+                  >
+                    <div className="relative z-10 mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-4 border-white bg-[#b85c3d] text-sm font-bold text-white shadow-sm">
+                      ✓
+                    </div>
+
+                    <div className="min-w-0 flex-1 rounded-2xl border border-[#ead7c8] bg-[#fffaf6] p-4">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div>
+                          <p className="text-xs font-semibold text-[#b85c3d]">
+                            {formatCareDate(
+                              record.care_date
+                            )}
+                          </p>
+
+                          <h3 className="mt-1 font-bold text-slate-900">
+                            일일 돌봄 기록
+                          </h3>
+                        </div>
+
+                        <span className="text-xs text-slate-400">
+                          수정{" "}
+                          {formatDateTime(
+                            record.updated_at
+                          )}
+                        </span>
+                      </div>
+
+                      <p className="mt-3 text-sm leading-6 text-slate-600">
+                        {getCareRecordSummary(
+                          record
+                        )}
+                      </p>
+
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-700">
+                          스케줄{" "}
+                          {scheduleCount.completed}/
+                          {scheduleCount.total}
+                        </span>
+
+                        <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700">
+                          돌봄 체크{" "}
+                          {checkedItems.length}개
+                        </span>
+
+                        {record.observation
+                          .bodyTemperature && (
+                          <span className="rounded-md border border-orange-200 bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-700">
+                            체온{" "}
+                            {
+                              record
+                                .observation
+                                .bodyTemperature
+                            }
+                            ℃
+                          </span>
+                        )}
+                      </div>
+
+                      <Link
+                        href={
+                          `/caregiver/patients/${patientId}` +
+                          `?tab=care-records` +
+                          `#care-record-${record.id}`
+                        }
+                        className="mt-4 inline-flex text-sm font-semibold text-[#b85c3d] hover:underline"
+                      >
+                        기록 상세 보기 →
+                      </Link>
+                    </div>
+                  </article>
+                );
+              }
+            )}
+          </div>
+        )}
       </div>
     </section>
   );
@@ -751,18 +1023,56 @@ function TodayCareTab({ schedule }: { schedule: AssignmentSchedule | null }) {
         </div>
       </article>
 
-      <article className="rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm">
-        <h2 className="font-bold text-slate-900">오늘 케어 항목</h2>
-        <div className="mt-4 space-y-3">
+      <details className="group/today-care overflow-hidden rounded-3xl border border-[#ead7c8] bg-white shadow-sm">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 bg-[#fffaf6] px-5 py-4 transition hover:bg-[#fff4e9] [&::-webkit-details-marker]:hidden">
+          <div className="flex min-w-0 items-center gap-3">
+            <h2 className="font-bold text-slate-900">
+              오늘 케어 항목
+            </h2>
+
+            <span className="inline-flex min-w-7 items-center justify-center rounded-md border border-[#ead7c8] bg-white px-2 py-0.5 text-xs font-bold text-slate-600">
+              {todayTasks.length}
+            </span>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="text-xs font-semibold text-[#b85c3d]">
+              <span className="group-open/today-care:hidden">
+                펼치기
+              </span>
+
+              <span className="hidden group-open/today-care:inline">
+                접기
+              </span>
+            </span>
+
+            <span
+              aria-hidden="true"
+              className="text-lg text-[#b85c3d] transition-transform duration-200 group-open/today-care:rotate-180"
+            >
+              ⌄
+            </span>
+          </div>
+        </summary>
+
+        <div className="border-t border-[#ead7c8] p-5">
           {todayTasks.length === 0 ? (
             <EmptyState text="오늘 표시할 케어 항목이 없습니다." />
           ) : (
-            todayTasks.map((task, index) => (
-              <TaskCard key={`${task.time}-${task.title}-${index}`} task={task} index={index} />
-            ))
+            <div className="space-y-3">
+              {todayTasks.map(
+                (task, index) => (
+                  <TaskCard
+                    key={`${task.time}-${task.title}-${index}`}
+                    task={task}
+                    index={index}
+                  />
+                )
+              )}
+            </div>
           )}
         </div>
-      </article>
+      </details>
     </section>
   );
 }
@@ -789,15 +1099,624 @@ function TaskCard({ task, index }: { task: ScheduleTask; index: number }) {
   );
 }
 
-function CareRecordsTab() {
+function CareRecordsTab({
+  patientId,
+  records,
+  isLoading,
+  errorMessage,
+}: {
+  patientId: string;
+  records: CareRecordResponse[];
+  isLoading: boolean;
+  errorMessage: string;
+}) {
   return (
     <section className="rounded-3xl border border-[#ead7c8] bg-white shadow-sm">
-      <SectionHeader title="케어 히스토리" />
+      <SectionHeader
+        title="케어 히스토리"
+        count={records.length}
+      />
+
       <div className="p-5">
-        <EmptyState text="케어 기록 API 연동 후 최근 기록이 표시됩니다." />
+        {isLoading ? (
+          <EmptyState text="케어 기록을 불러오는 중입니다." />
+        ) : errorMessage ? (
+          <div className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-700">
+            {errorMessage}
+          </div>
+        ) : records.length === 0 ? (
+          <EmptyState text="아직 작성된 케어 기록이 없습니다." />
+        ) : (
+          <div className="space-y-5">
+            {records.map(
+              (
+                record,
+                index
+              ) => (
+                <CareRecordCard
+                  key={record.id}
+                  patientId={
+                    patientId
+                  }
+                  record={record}
+                  defaultOpen={false}
+                />
+              )
+            )}
+          </div>
+        )}
       </div>
     </section>
   );
+}
+
+function CareRecordCard({
+  patientId,
+  record,
+  defaultOpen,
+}: {
+  patientId: string;
+  record: CareRecordResponse;
+  defaultOpen: boolean;
+}) {
+  const checkedItems =
+    getCheckedCareItems(
+      record
+    );
+
+  const scheduleCount =
+    getScheduleChecklistCounts(
+      record
+    );
+
+  const mealEntries =
+    Object.entries(
+      record.meals ?? {}
+    );
+
+  return (
+    <details
+      id={`care-record-${record.id}`}
+      open={defaultOpen}
+      className="group scroll-mt-24 overflow-hidden rounded-2xl border border-[#ead7c8] bg-white"
+    >
+      <summary className="flex cursor-pointer list-none flex-col gap-4 bg-[#fffaf6] px-5 py-4 transition hover:bg-[#fff4e9] sm:flex-row sm:items-center sm:justify-between [&::-webkit-details-marker]:hidden">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs font-semibold text-[#b85c3d]">
+              {formatCareDate(
+                record.care_date
+              )}
+            </p>
+
+            <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-700">
+              스케줄{" "}
+              {scheduleCount.completed}/
+              {scheduleCount.total}
+            </span>
+
+            <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700">
+              돌봄 체크{" "}
+              {checkedItems.length}개
+            </span>
+          </div>
+
+          <h3 className="mt-2 font-bold text-slate-900">
+            일일 돌봄 기록
+          </h3>
+
+          <p className="mt-2 line-clamp-1 text-sm text-slate-500">
+            {getCareRecordSummary(
+              record
+            )}
+          </p>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-3">
+          <span className="hidden text-xs text-slate-400 sm:inline">
+            수정{" "}
+            {formatDateTime(
+              record.updated_at
+            )}
+          </span>
+
+          <span className="text-sm font-semibold text-[#b85c3d]">
+            <span className="group-open:hidden">
+              펼쳐보기
+            </span>
+
+            <span className="hidden group-open:inline">
+              접기
+            </span>
+          </span>
+
+          <span
+            aria-hidden="true"
+            className="text-xl text-[#b85c3d] transition-transform duration-200 group-open:rotate-180"
+          >
+            ⌄
+          </span>
+        </div>
+      </summary>
+
+      <div className="border-t border-[#ead7c8] p-5">
+        <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-slate-400 sm:hidden">
+            마지막 수정{" "}
+            {formatDateTime(
+              record.updated_at
+            )}
+          </p>
+
+          <Link
+            href={
+              "/caregiver/care-records" +
+              `?assignmentId=${encodeURIComponent(
+                record.assignment_id
+              )}` +
+              `&patientId=${encodeURIComponent(
+                patientId
+              )}` +
+              `&careDate=${encodeURIComponent(
+                record.care_date
+              )}`
+            }
+            className="inline-flex w-fit justify-center rounded-xl border border-[#ddcdbd] bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
+          >
+            기록 수정
+          </Link>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <RecordMetric
+            label="스케줄 체크"
+            value={
+              `${scheduleCount.completed}/` +
+              `${scheduleCount.total}`
+            }
+          />
+
+          <RecordMetric
+            label="돌봄 체크"
+            value={`${checkedItems.length}개`}
+          />
+
+          <RecordMetric
+            label="활력"
+            value={
+              record.observation
+                .energy || "-"
+            }
+          />
+
+          <RecordMetric
+            label="체온"
+            value={
+              record.observation
+                .bodyTemperature
+                ? (
+                    record.observation
+                      .bodyTemperature +
+                    "℃"
+                  )
+                : "-"
+            }
+          />
+        </div>
+
+        <div className="mt-5 grid gap-4 xl:grid-cols-2">
+          <CollapsibleRecordSection
+            title="전반적 관찰"
+          >
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <InfoRow
+                label="활력"
+                value={
+                  record.observation
+                    .energy || "-"
+                }
+              />
+
+              <InfoRow
+                label="식욕"
+                value={
+                  record.observation
+                    .appetite || "-"
+                }
+              />
+
+              <InfoRow
+                label="기분"
+                value={
+                  record.observation
+                    .mood || "-"
+                }
+              />
+
+              <InfoRow
+                label="의사소통"
+                value={
+                  record.observation
+                    .communication || "-"
+                }
+              />
+            </div>
+          </CollapsibleRecordSection>
+
+          <CollapsibleRecordSection
+            title="배변 · 수면"
+          >
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <InfoRow
+                label="배변 횟수"
+                value={
+                  record.bowel_sleep
+                    .bowelCount || "-"
+                }
+              />
+
+              <InfoRow
+                label="배변 상태"
+                value={
+                  record.bowel_sleep
+                    .bowelType || "-"
+                }
+              />
+
+              <InfoRow
+                label="수면 시간"
+                value={
+                  record.bowel_sleep
+                    .sleepHours || "-"
+                }
+              />
+
+              <InfoRow
+                label="수면 상태"
+                value={
+                  record.bowel_sleep
+                    .sleepQuality || "-"
+                }
+              />
+            </div>
+          </CollapsibleRecordSection>
+        </div>
+
+        <CollapsibleRecordSection
+          title="완료한 돌봄 항목"
+          count={
+            checkedItems.length
+          }
+        >
+          {checkedItems.length === 0 ? (
+            <p className="text-sm text-slate-400">
+              별도로 체크된 돌봄 항목이 없습니다.
+            </p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {checkedItems.map(
+                ([key, item]) => (
+                  <CareItemDetail
+                    key={key}
+                    title={
+                      careRecordCategoryLabel[
+                        key
+                      ] ?? key
+                    }
+                    note={
+                      item.note
+                    }
+                  />
+                )
+              )}
+            </div>
+          )}
+        </CollapsibleRecordSection>
+
+        <CollapsibleRecordSection
+          title="식사 · 수분"
+          count={
+            mealEntries.length
+          }
+        >
+          {mealEntries.length === 0 ? (
+            <p className="text-sm text-slate-400">
+              등록된 식사 기록이 없습니다.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {mealEntries.map(
+                ([mealName, meal]) => (
+                  <details
+                    key={mealName}
+                    className="group/meal overflow-hidden rounded-xl border border-[#ead7c8] bg-[#fffaf6]"
+                  >
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm [&::-webkit-details-marker]:hidden">
+                      <div>
+                        <p className="font-bold text-slate-800">
+                          {mealName}
+                        </p>
+
+                        <p className="mt-1 text-xs text-slate-500">
+                          섭취량{" "}
+                          {meal.intake || "-"}
+                          {" · "}
+                          수분{" "}
+                          {meal.water
+                            ? `${meal.water}ml`
+                            : "-"}
+                        </p>
+                      </div>
+
+                      <span className="text-lg text-[#b85c3d] transition-transform group-open/meal:rotate-180">
+                        ⌄
+                      </span>
+                    </summary>
+
+                    <div className="border-t border-[#ead7c8] px-4 py-3">
+                      <p className="text-sm leading-6 text-slate-600">
+                        {meal.memo?.trim() ||
+                          "등록된 식사 메모가 없습니다."}
+                      </p>
+                    </div>
+                  </details>
+                )
+              )}
+            </div>
+          )}
+        </CollapsibleRecordSection>
+
+        <CollapsibleRecordSection
+          title="관찰 및 인수인계"
+        >
+          <div className="space-y-3">
+            <HandoverBox
+              label="관찰 메모"
+              value={
+                record.handover
+                  .observationMemo
+              }
+            />
+
+            <HandoverBox
+              label="다음 돌봄 메모"
+              value={
+                record.handover
+                  .nextCareMemo
+              }
+            />
+          </div>
+        </CollapsibleRecordSection>
+      </div>
+    </details>
+  );
+}
+
+function RecordMetric({
+  label,
+  value,
+}: {
+  label: string;
+  value: string;
+}) {
+  return (
+    <div className="rounded-xl border border-[#ead7c8] bg-[#fffaf6] px-4 py-3 text-center">
+      <p className="text-xs text-slate-400">
+        {label}
+      </p>
+
+      <p className="mt-1 font-bold text-slate-800">
+        {value}
+      </p>
+    </div>
+  );
+}
+
+
+function CollapsibleRecordSection({
+  title,
+  count,
+  children,
+}: {
+  title: string;
+  count?: number;
+  children: ReactNode;
+}) {
+  return (
+    <details className="group/section mt-5 overflow-hidden rounded-2xl border border-[#ead7c8] bg-white">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 bg-[#fffaf6] px-4 py-3 transition hover:bg-[#fff4e9] [&::-webkit-details-marker]:hidden">
+        <div className="flex items-center gap-2">
+          <h4 className="font-bold text-slate-900">
+            {title}
+          </h4>
+
+          {typeof count ===
+            "number" && (
+            <span className="rounded-md border border-[#ead7c8] bg-white px-2 py-0.5 text-xs font-bold text-slate-500">
+              {count}
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold text-[#b85c3d]">
+            <span className="group-open/section:hidden">
+              펼치기
+            </span>
+
+            <span className="hidden group-open/section:inline">
+              접기
+            </span>
+          </span>
+
+          <span className="text-lg text-[#b85c3d] transition-transform duration-200 group-open/section:rotate-180">
+            ⌄
+          </span>
+        </div>
+      </summary>
+
+      <div className="border-t border-[#ead7c8] p-4">
+        {children}
+      </div>
+    </details>
+  );
+}
+
+function CareItemDetail({
+  title,
+  note,
+}: {
+  title: string;
+  note: string;
+}) {
+  return (
+    <details className="group/item overflow-hidden rounded-xl border border-emerald-200 bg-emerald-50">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+        <p className="text-sm font-bold text-emerald-800">
+          ✓ {title}
+        </p>
+
+        <span className="text-lg text-emerald-700 transition-transform duration-200 group-open/item:rotate-180">
+          ⌄
+        </span>
+      </summary>
+
+      <div className="border-t border-emerald-200 px-4 py-3">
+        <p className="text-sm leading-6 text-emerald-800">
+          {note?.trim() ||
+            "등록된 항목 메모가 없습니다."}
+        </p>
+      </div>
+    </details>
+  );
+}
+
+function HandoverBox({
+  label,
+  value,
+}: {
+  label: string;
+  value: string;
+}) {
+  return (
+    <div className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3">
+      <p className="text-xs font-semibold text-blue-600">
+        {label}
+      </p>
+
+      <p className="mt-2 text-sm leading-6 text-slate-700">
+        {value?.trim() ||
+          "등록된 내용이 없습니다."}
+      </p>
+    </div>
+  );
+}
+
+
+function getCheckedCareItems(
+  record: CareRecordResponse
+) {
+  return Object.entries(
+    record.checklist ?? {}
+  ).filter(
+    ([, item]) =>
+      item.checked
+  );
+}
+
+
+function getScheduleChecklistCounts(
+  record: CareRecordResponse
+) {
+  const raw =
+    record.schedule_checklist ??
+    {};
+
+  const itemIds =
+    getStringValues(
+      raw.item_ids
+    );
+
+  const checkedIds =
+    new Set(
+      getStringValues(
+        raw.checked_item_ids
+      )
+    );
+
+  const completed =
+    itemIds.filter(
+      (itemId) =>
+        checkedIds.has(itemId)
+    ).length;
+
+  return {
+    total: itemIds.length,
+    completed,
+  };
+}
+
+
+function getCareRecordSummary(
+  record: CareRecordResponse
+) {
+  return (
+    record.handover
+      .observationMemo?.trim() ||
+    record.handover
+      .nextCareMemo?.trim() ||
+    "특이사항 없이 돌봄 기록이 저장되었습니다."
+  );
+}
+
+
+function getStringValues(
+  value: unknown
+) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return Array.from(
+    new Set(
+      value.filter(
+        (
+          item
+        ): item is string =>
+          typeof item ===
+            "string" &&
+          item.trim().length > 0
+      )
+    )
+  );
+}
+
+
+function formatCareDate(
+  value: string
+) {
+  const date =
+    new Date(
+      `${value}T00:00:00`
+    );
+
+  if (
+    Number.isNaN(
+      date.getTime()
+    )
+  ) {
+    return value;
+  }
+
+  return new Intl.DateTimeFormat(
+    "ko-KR",
+    {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+      weekday: "short",
+    }
+  ).format(date);
 }
 
 function SharedMemoTab() {

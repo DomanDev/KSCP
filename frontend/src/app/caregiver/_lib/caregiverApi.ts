@@ -279,13 +279,29 @@ export async function getDailyCareRecord(
     );
   }
 
-  export async function getCareRecordsForDate(
+export async function getCareRecordsForDate(
   careDate: string
 ) {
   const params =
     new URLSearchParams({
       date_from: careDate,
       date_to: careDate,
+      limit: "100",
+    });
+
+  return apiClient<
+    CareRecordResponse[]
+  >(
+    `/api/caregivers/care-records?${params.toString()}`
+  );
+}
+
+export async function getCareRecordsForPatient(
+  patientId: string
+) {
+  const params =
+    new URLSearchParams({
+      patient_id: patientId,
       limit: "100",
     });
 

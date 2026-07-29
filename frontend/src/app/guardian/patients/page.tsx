@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { apiClient } from "@/lib/apiClient";
+import { ApiError, apiClient } from "@/lib/apiClient";
 
 type ViewMode = "card" | "list";
 
@@ -30,6 +30,7 @@ type PatientListItem = {
   gender: string;
   condition: string;
   address: string;
+  careStatus: string;
   status: string;
   progress: string;
   relation: string;
@@ -78,6 +79,7 @@ function mapPatientToListItem(patient: PatientApiResponse): PatientListItem {
     gender: patient.gender ?? "-",
     condition: patient.diagnosis || "진단 정보 없음",
     address: patient.address || "주소 정보 없음",
+    careStatus: patient.care_status,
     status: getCareStatusText(patient.care_status),
     progress: "25%",
     relation: patient.relation || "-",
@@ -115,6 +117,8 @@ export default function GuardianPatientsPage() {
   const [patients, setPatients] = useState<PatientListItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
+  const [deletingPatientId,setDeletingPatientId,] = useState<string | null>(null);
+  const [actionMessage,setActionMessage,] = useState("");
 
   useEffect(() => {
     async function fetchPatients() {
@@ -133,7 +137,115 @@ export default function GuardianPatientsPage() {
     }
 
     void fetchPatients();
-  }, []);
+    }, []);
+      const handleDeletePatient =
+      async (
+        patient: PatientListItem
+      ) => {
+        if (
+          deletingPatientId !== null
+        ) {
+          return;
+        }
+
+        const confirmed =
+          window.confirm(
+            [
+              `${patient.name} 환자를 삭제하시겠습니까?`,
+              "",
+              "환자 정보와 연결된 설문 정보가 함께 삭제될 수 있습니다.",
+              "삭제 후에는 복구할 수 없습니다.",
+            ].join("\n")
+          );
+
+        if (!confirmed) {
+          return;
+        }
+
+        try {
+          setDeletingPatientId(
+            patient.id
+          );
+
+          setActionMessage("");
+          setErrorMessage("");
+
+          await apiClient<void>(
+            `/api/patients/${patient.id}`,
+            {
+              method: "DELETE",
+            }
+          );
+
+          setPatients(
+            (current) =>
+              current.filter(
+                (item) =>
+                  item.id !==
+                  patient.id
+              )
+          );
+
+          setActionMessage(
+            `${patient.name} 환자 정보를 삭제했습니다.`
+          );
+        } catch (error) {
+          console.error(
+            "[GUARDIAN_PATIENT_DELETE_FAILED]",
+            {
+              status:
+                error instanceof
+                  ApiError
+                  ? error.status
+                  : "UNKNOWN",
+            }
+          );
+
+          if (
+            error instanceof ApiError &&
+            error.status === 409
+          ) {
+            window.alert(
+              error.message ||
+                (
+                  "간병인 매칭 또는 " +
+                  "돌봄 기록이 있는 환자는 " +
+                  "삭제할 수 없습니다."
+                )
+            );
+
+            return;
+          }
+
+          if (
+            error instanceof ApiError &&
+            error.status === 404
+          ) {
+            setPatients(
+              (current) =>
+                current.filter(
+                  (item) =>
+                    item.id !==
+                    patient.id
+                )
+            );
+
+            window.alert(
+              "이미 삭제되었거나 조회할 수 없는 환자입니다."
+            );
+
+            return;
+          }
+
+          window.alert(
+            "환자 정보를 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요."
+          );
+        } finally {
+          setDeletingPatientId(
+            null
+          );
+        }
+      };
 
   const filteredPatients = useMemo(() => {
     const keyword = searchTerm.trim().toLowerCase();
@@ -184,6 +296,12 @@ export default function GuardianPatientsPage() {
       {errorMessage && (
         <section className="mb-5 rounded-3xl border border-red-200 bg-red-50 p-5 text-sm font-semibold text-red-600">
           {errorMessage}
+        </section>
+      )}
+
+      {actionMessage && (
+        <section className="mb-5 rounded-3xl border border-emerald-200 bg-emerald-50 p-5 text-sm font-semibold text-emerald-700">
+          {actionMessage}
         </section>
       )}
 
@@ -278,7 +396,16 @@ export default function GuardianPatientsPage() {
                   </div>
                 </div>
 
-                <PatientOptionMenu patientId={patient.id} />
+                <PatientOptionMenu
+                  patient={patient}
+                  isDeleting={
+                    deletingPatientId ===
+                    patient.id
+                  }
+                  onDelete={
+                    handleDeletePatient
+                  }
+                />
               </div>
 
               <div className="mt-5">
@@ -449,9 +576,20 @@ export default function GuardianPatientsPage() {
 
                       <button
                         type="button"
-                        className="rounded-lg border border-[#ead7c8] bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-red-50 hover:text-red-500"
+                        onClick={() =>
+                          void handleDeletePatient(
+                            patient
+                          )
+                        }
+                        disabled={
+                          deletingPatientId !== null
+                        }
+                        className="rounded-lg border border-[#ead7c8] bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-red-50 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        ▢ 삭제
+                        {deletingPatientId ===
+                        patient.id
+                          ? "삭제 중..."
+                          : "▢ 삭제"}
                       </button>
                     </div>
                   </td>
@@ -469,7 +607,17 @@ export default function GuardianPatientsPage() {
   );
 }
 
-function PatientOptionMenu({ patientId }: { patientId: string }) {
+function PatientOptionMenu({
+  patient,
+  isDeleting,
+  onDelete,
+}: {
+  patient: PatientListItem;
+  isDeleting: boolean;
+  onDelete: (
+    patient: PatientListItem
+  ) => Promise<void>;
+}) {
   return (
     <div className="group relative shrink-0">
       <button
@@ -482,14 +630,20 @@ function PatientOptionMenu({ patientId }: { patientId: string }) {
 
       <div className="absolute right-0 top-9 z-30 hidden w-36 overflow-hidden rounded-2xl border border-[#ead7c8] bg-white shadow-lg group-hover:block">
         <Link
-          href={`/guardian/patients/${patientId}`}
+          href={
+            `/guardian/patients/` +
+            patient.id
+          }
           className="block px-4 py-3 text-sm font-medium text-slate-700 hover:bg-[#fff8f3] hover:text-[#b85c3d]"
         >
           상세보기
         </Link>
 
         <Link
-          href={`/guardian/patients/${patientId}/edit`}
+          href={
+            `/guardian/patients/` +
+            `${patient.id}/edit`
+          }
           className="block px-4 py-3 text-sm font-medium text-slate-700 hover:bg-[#fff8f3] hover:text-[#b85c3d]"
         >
           정보 수정
@@ -497,9 +651,15 @@ function PatientOptionMenu({ patientId }: { patientId: string }) {
 
         <button
           type="button"
-          className="block w-full px-4 py-3 text-left text-sm font-medium text-red-500 hover:bg-red-50"
+          onClick={() =>
+            void onDelete(patient)
+          }
+          disabled={isDeleting}
+          className="block w-full px-4 py-3 text-left text-sm font-medium text-red-500 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          삭제
+          {isDeleting
+            ? "삭제 중..."
+            : "삭제"}
         </button>
       </div>
     </div>

@@ -62,6 +62,8 @@ const careRecordCategoryLabel:
     "sleep-care": "수면 돌봄",
   };
 
+const TIMELINE_PAGE_SIZE = 5;
+
 const mapProviders = [
   {
     label: "네이버 지도",
@@ -832,8 +834,71 @@ function TimelineTab({
   isLoading: boolean;
   errorMessage: string;
 }) {
+  const [
+    visibleCount,
+    setVisibleCount,
+  ] = useState(
+    TIMELINE_PAGE_SIZE
+  );
+
+  useEffect(() => {
+    setVisibleCount(
+      TIMELINE_PAGE_SIZE
+    );
+  }, [
+    patientId,
+    records.length,
+  ]);
+
+  const visibleRecords =
+    records.slice(
+      0,
+      visibleCount
+    );
+
+  const hasMoreRecords =
+    visibleCount <
+    records.length;
+
+  const canCollapse =
+    visibleCount >
+    TIMELINE_PAGE_SIZE;
+
+  function showMoreRecords() {
+    setVisibleCount(
+      (current) =>
+        Math.min(
+          current +
+            TIMELINE_PAGE_SIZE,
+          records.length
+        )
+    );
+  }
+
+  function collapseRecords() {
+    setVisibleCount(
+      TIMELINE_PAGE_SIZE
+    );
+
+    window.requestAnimationFrame(
+      () => {
+        document
+          .getElementById(
+            "care-timeline-top"
+          )
+          ?.scrollIntoView({
+            behavior: "smooth",
+            block: "start",
+          });
+      }
+    );
+  }
+
   return (
-    <section className="rounded-3xl border border-[#ead7c8] bg-white shadow-sm">
+    <section
+      id="care-timeline-top"
+      className="scroll-mt-24 rounded-3xl border border-[#ead7c8] bg-white shadow-sm"
+    >
       <SectionHeader
         title="케어 히스토리 타임라인"
         count={records.length}
@@ -846,101 +911,175 @@ function TimelineTab({
           <div className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-700">
             {errorMessage}
           </div>
-        ) : records.length === 0 ? (
+        ) : records.length ===
+          0 ? (
           <EmptyState text="아직 작성된 케어 기록이 없습니다." />
         ) : (
-          <div className="relative space-y-5 before:absolute before:bottom-5 before:left-[19px] before:top-5 before:w-px before:bg-[#ead7c8]">
-            {records.map(
-              (record) => {
-                const scheduleCount =
-                  getScheduleChecklistCounts(
-                    record
-                  );
+          <>
+            <div className="mb-4 flex flex-col gap-2 rounded-2xl bg-[#fffaf6] px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-slate-500">
+                전체{" "}
+                <strong className="text-slate-800">
+                  {records.length}건
+                </strong>
+                중 최근{" "}
+                <strong className="text-[#b85c3d]">
+                  {
+                    visibleRecords.length
+                  }
+                  건
+                </strong>
+                을 표시합니다.
+              </p>
 
-                const checkedItems =
-                  getCheckedCareItems(
-                    record
-                  );
+              <Link
+                href={
+                  `/caregiver/patients/${patientId}` +
+                  "?tab=care-records"
+                }
+                className="w-fit text-sm font-semibold text-[#b85c3d] hover:underline"
+              >
+                전체 케어 기록 보기 →
+              </Link>
+            </div>
 
-                return (
-                  <article
-                    key={record.id}
-                    className="relative flex gap-4"
-                  >
-                    <div className="relative z-10 mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-4 border-white bg-[#b85c3d] text-sm font-bold text-white shadow-sm">
-                      ✓
-                    </div>
+            <div className="relative space-y-4 before:absolute before:bottom-5 before:left-[19px] before:top-5 before:w-px before:bg-[#ead7c8]">
+              {visibleRecords.map(
+                (record) => {
+                  const scheduleCount =
+                    getScheduleChecklistCounts(
+                      record
+                    );
 
-                    <div className="min-w-0 flex-1 rounded-2xl border border-[#ead7c8] bg-[#fffaf6] p-4">
-                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                        <div>
-                          <p className="text-xs font-semibold text-[#b85c3d]">
-                            {formatCareDate(
-                              record.care_date
+                  const checkedItems =
+                    getCheckedCareItems(
+                      record
+                    );
+
+                  return (
+                    <article
+                      key={record.id}
+                      className="relative flex gap-4"
+                    >
+                      <div className="relative z-10 mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-4 border-white bg-[#b85c3d] text-sm font-bold text-white shadow-sm">
+                        ✓
+                      </div>
+
+                      <div className="min-w-0 flex-1 rounded-2xl border border-[#ead7c8] bg-white p-4 transition hover:border-[#d9bda8] hover:bg-[#fffaf6]">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                          <div>
+                            <p className="text-xs font-semibold text-[#b85c3d]">
+                              {formatCareDate(
+                                record.care_date
+                              )}
+                            </p>
+
+                            <h3 className="mt-1 font-bold text-slate-900">
+                              일일 돌봄 기록
+                            </h3>
+                          </div>
+
+                          <span className="text-xs text-slate-400">
+                            수정{" "}
+                            {formatDateTime(
+                              record.updated_at
                             )}
-                          </p>
-
-                          <h3 className="mt-1 font-bold text-slate-900">
-                            일일 돌봄 기록
-                          </h3>
+                          </span>
                         </div>
 
-                        <span className="text-xs text-slate-400">
-                          수정{" "}
-                          {formatDateTime(
-                            record.updated_at
+                        <p className="mt-3 line-clamp-2 text-sm leading-6 text-slate-600">
+                          {getCareRecordSummary(
+                            record
                           )}
-                        </span>
-                      </div>
+                        </p>
 
-                      <p className="mt-3 text-sm leading-6 text-slate-600">
-                        {getCareRecordSummary(
-                          record
-                        )}
-                      </p>
-
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-700">
-                          스케줄{" "}
-                          {scheduleCount.completed}/
-                          {scheduleCount.total}
-                        </span>
-
-                        <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700">
-                          돌봄 체크{" "}
-                          {checkedItems.length}개
-                        </span>
-
-                        {record.observation
-                          .bodyTemperature && (
-                          <span className="rounded-md border border-orange-200 bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-700">
-                            체온{" "}
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-700">
+                            스케줄{" "}
                             {
-                              record
-                                .observation
-                                .bodyTemperature
+                              scheduleCount.completed
                             }
-                            ℃
+                            /
+                            {
+                              scheduleCount.total
+                            }
                           </span>
-                        )}
-                      </div>
 
-                      <Link
-                        href={
-                          `/caregiver/patients/${patientId}` +
-                          `?tab=care-records` +
-                          `#care-record-${record.id}`
-                        }
-                        className="mt-4 inline-flex text-sm font-semibold text-[#b85c3d] hover:underline"
-                      >
-                        기록 상세 보기 →
-                      </Link>
-                    </div>
-                  </article>
-                );
-              }
+                          <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700">
+                            돌봄 체크{" "}
+                            {
+                              checkedItems.length
+                            }
+                            개
+                          </span>
+
+                          {record
+                            .observation
+                            .bodyTemperature && (
+                            <span className="rounded-md border border-orange-200 bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-700">
+                              체온{" "}
+                              {
+                                record
+                                  .observation
+                                  .bodyTemperature
+                              }
+                              ℃
+                            </span>
+                          )}
+                        </div>
+
+                        <Link
+                          href={
+                            `/caregiver/patients/${patientId}` +
+                            "?tab=care-records" +
+                            `#care-record-${record.id}`
+                          }
+                          className="mt-4 inline-flex text-sm font-semibold text-[#b85c3d] hover:underline"
+                        >
+                          기록 상세 보기 →
+                        </Link>
+                      </div>
+                    </article>
+                  );
+                }
+              )}
+            </div>
+
+            {(hasMoreRecords ||
+              canCollapse) && (
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3 border-t border-[#f0e2d6] pt-5">
+                {hasMoreRecords && (
+                  <button
+                    type="button"
+                    onClick={
+                      showMoreRecords
+                    }
+                    className="inline-flex items-center justify-center rounded-xl border border-[#ddcdbd] bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:bg-[#fff8f3] hover:text-[#b85c3d]"
+                  >
+                    이전 기록{" "}
+                    {Math.min(
+                      TIMELINE_PAGE_SIZE,
+                      records.length -
+                        visibleCount
+                    )}
+                    건 더보기
+                  </button>
+                )}
+
+                {canCollapse && (
+                  <button
+                    type="button"
+                    onClick={
+                      collapseRecords
+                    }
+                    className="inline-flex items-center justify-center rounded-xl bg-[#b85c3d] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
+                  >
+                    최근 기록만 보기
+                  </button>
+                )}
+              </div>
             )}
-          </div>
+          </>
         )}
       </div>
     </section>

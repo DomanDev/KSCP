@@ -22,10 +22,6 @@ from app.models.caregiver_assignment import (
     CaregiverAssignmentStatus,
 )
 from app.models.user import User
-from app.schemas.care_record import (
-    CareRecordRead,
-    CareRecordUpsert,
-)
 from app.services.caregiver_service import (
     CaregiverService,
 )

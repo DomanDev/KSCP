@@ -23,6 +23,7 @@ from app.api.endpoints import (
     auth,
     caregiver_match_requests,
     caregivers,
+    patient_registration_drafts,
     patients,
     results,
     survey_responses,
@@ -67,6 +68,7 @@ app.include_router(
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
 app.include_router(users.router, prefix="/api/users", tags=["Users"])
 app.include_router(patients.router, prefix="/api/patients", tags=["Patients"])
+app.include_router(patient_registration_drafts.router, prefix="/api/patient-registration-drafts", tags=["Patient Registration Drafts"])
 app.include_router(caregivers.router, prefix="/api/caregivers", tags=["Caregivers"])
 app.include_router(surveys.router, prefix="/api/surveys", tags=["Surveys"])
 app.include_router(

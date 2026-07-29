@@ -2,8 +2,22 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import { apiClient } from "@/lib/apiClient";
+import {
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+
+import {
+  ApiError,
+  apiClient,
+} from "@/lib/apiClient";
+
+import {
+  deletePatientRegistrationDraft,
+  getPatientRegistrationDraft,
+  upsertPatientRegistrationDraft,
+} from "../../_lib/patientRegistrationDraftApi";
 
 type StepId =
   | "basic"
@@ -363,6 +377,146 @@ export default function GuardianPatientNewPage() {
   const [form, setForm] = useState<FormState>(initialForm);
   const [showErrors, setShowErrors] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [
+    isDraftLoading,
+    setIsDraftLoading,
+  ] = useState(true);
+
+  const [
+    isDraftSaving,
+    setIsDraftSaving,
+  ] = useState(false);
+
+  const [
+    draftMessage,
+    setDraftMessage,
+  ] = useState("");
+
+  const [
+    draftErrorMessage,
+    setDraftErrorMessage,
+  ] = useState("");
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    async function loadDraft() {
+      try {
+        setIsDraftLoading(true);
+        setDraftErrorMessage("");
+
+        const draft =
+          await getPatientRegistrationDraft();
+
+        if (isCancelled) {
+          return;
+        }
+
+        const shouldRestore =
+          window.confirm(
+            "이전에 작성하던 환자 등록 내용이 있습니다.\n불러오시겠습니까?"
+          );
+
+        if (shouldRestore) {
+          setForm(
+            normalizeDraftFormData(
+              draft.form_data
+            )
+          );
+
+          setCurrentStep(
+            clampDraftStep(
+              draft.current_step
+            )
+          );
+
+          setShowErrors(false);
+
+          setDraftMessage(
+            "임시 저장한 내용을 불러왔습니다."
+          );
+
+          scrollModalToTop();
+
+          return;
+        }
+
+        const shouldDelete =
+          window.confirm(
+            "저장된 임시 내용을 삭제하시겠습니까?\n취소하면 서버에 그대로 유지됩니다."
+          );
+
+        if (!shouldDelete) {
+          setDraftMessage(
+            "저장된 임시 내용은 서버에 유지됩니다."
+          );
+
+          return;
+        }
+
+        try {
+          await deletePatientRegistrationDraft();
+
+          if (!isCancelled) {
+            setDraftMessage(
+              "저장된 임시 내용을 삭제했습니다."
+            );
+          }
+        } catch (error) {
+          console.error(
+            "[PATIENT_REGISTRATION_DRAFT_DELETE_FAILED]",
+            {
+              status:
+                getApiErrorStatus(
+                  error
+                ),
+            }
+          );
+
+          if (!isCancelled) {
+            setDraftErrorMessage(
+              "임시 저장 내용을 삭제하지 못했습니다."
+            );
+          }
+        }
+      } catch (error) {
+        if (
+          error instanceof ApiError &&
+          error.status === 404
+        ) {
+          return;
+        }
+
+        console.error(
+          "[PATIENT_REGISTRATION_DRAFT_LOAD_FAILED]",
+          {
+            status:
+              getApiErrorStatus(
+                error
+              ),
+          }
+        );
+
+        if (!isCancelled) {
+          setDraftErrorMessage(
+            "임시 저장 내용을 불러오지 못했습니다."
+          );
+        }
+      } finally {
+        if (!isCancelled) {
+          setIsDraftLoading(
+            false
+          );
+        }
+      }
+    }
+
+    void loadDraft();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
 
   const currentStepData = steps[currentStep];
   const progress = Math.round(((currentStep + 1) / steps.length) * 100);
@@ -457,15 +611,73 @@ export default function GuardianPatientNewPage() {
     }));
   };
 
-  const handlePrevious = () => {
-    if (currentStep === 0) return;
+    const handlePrevious = () => {
+      if (
+        currentStep === 0 ||
+        isDraftLoading ||
+        isDraftSaving ||
+        isSubmitting
+      ) {
+        return;
+      }
 
-    setCurrentStep((prev) => prev - 1);
-    setShowErrors(false);
-    scrollModalToTop();
-  };
+      setCurrentStep(
+        (prev) => prev - 1
+      );
 
-  const handleSubmit = async () => {
+      setShowErrors(false);
+      scrollModalToTop();
+    };
+
+    const handleSaveDraft =
+      async () => {
+        if (
+          isDraftLoading ||
+          isDraftSaving ||
+          isSubmitting
+        ) {
+          return;
+        }
+
+        try {
+          setIsDraftSaving(true);
+          setDraftMessage("");
+          setDraftErrorMessage("");
+
+          await (
+            upsertPatientRegistrationDraft(
+              {
+                survey_id: null,
+                form_data: form,
+                current_step:
+                  currentStep,
+              }
+            )
+          );
+
+          setDraftMessage(
+            "현재 작성 내용을 임시 저장했습니다."
+          );
+        } catch (error) {
+          console.error(
+            "[PATIENT_REGISTRATION_DRAFT_SAVE_FAILED]",
+            {
+              status:
+                getApiErrorStatus(
+                  error
+                ),
+            }
+          );
+
+          setDraftErrorMessage(
+            "임시 저장에 실패했습니다. 잠시 후 다시 시도해 주세요."
+          );
+        } finally {
+          setIsDraftSaving(false);
+        }
+      };
+
+    const handleSubmit = async () => {
     setIsSubmitting(true);
 
     let createdPatientId: string | null = null;
@@ -517,10 +729,59 @@ export default function GuardianPatientNewPage() {
         }),
       });
 
-      alert("환자 등록과 설문 저장이 완료되었습니다.");
-      router.push("/guardian/patients");
-    } catch (error) {
-      console.error(error);
+      let draftCleanupFailed =
+        false;
+
+      try {
+        await (
+          deletePatientRegistrationDraft()
+        );
+      } catch (error) {
+        if (
+          !(
+            error instanceof
+              ApiError &&
+            error.status === 404
+          )
+        ) {
+          draftCleanupFailed =
+            true;
+
+          console.error(
+            "[PATIENT_REGISTRATION_DRAFT_CLEANUP_FAILED]",
+            {
+              status:
+                getApiErrorStatus(
+                  error
+                ),
+            }
+          );
+        }
+      }
+
+      alert(
+        draftCleanupFailed
+          ? (
+              "환자 등록과 설문 저장은 완료되었지만 임시 저장 정리에 실패했습니다."
+            )
+          : (
+              "환자 등록과 설문 저장이 완료되었습니다."
+            )
+      );
+
+      router.push(
+        "/guardian/patients"
+      );
+        } catch (error) {
+          console.error(
+            "[PATIENT_REGISTRATION_SUBMIT_FAILED]",
+            {
+              status:
+                getApiErrorStatus(
+                  error
+                ),
+            }
+          );
 
       /*
       * 환자 생성 후 설문 저장에 실패한 경우,
@@ -716,27 +977,70 @@ export default function GuardianPatientNewPage() {
               )}
             </div>
 
-            <div className="mt-8 flex items-center justify-between border-t border-[#ead7c8] pt-5">
+            <div className="mt-8 grid gap-3 border-t border-[#ead7c8] pt-5 sm:grid-cols-[auto_1fr_auto] sm:items-center">
               <button
                 type="button"
                 onClick={handlePrevious}
-                disabled={currentStep === 0}
+                disabled={
+                  currentStep === 0 ||
+                  isDraftLoading ||
+                  isDraftSaving ||
+                  isSubmitting
+                }
                 className="rounded-xl border border-[#ead7c8] bg-white px-5 py-2 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 ← 이전
               </button>
 
-              <span className="text-sm text-slate-400">
-                단계 {currentStep + 1} / {steps.length}
-              </span>
+              <div className="flex flex-col items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    void handleSaveDraft()
+                  }
+                  disabled={
+                    isDraftLoading ||
+                    isDraftSaving ||
+                    isSubmitting
+                  }
+                  className="rounded-xl border border-[#738178] bg-white px-5 py-2 text-sm font-semibold text-[#526158] transition hover:bg-[#f3eee7] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isDraftLoading
+                    ? "임시 저장 확인 중..."
+                    : isDraftSaving
+                      ? "임시 저장 중..."
+                      : "임시 저장"}
+                </button>
+
+                <span className="text-sm text-slate-400">
+                  단계 {currentStep + 1} / {steps.length}
+                </span>
+
+                {draftMessage && (
+                  <p className="text-center text-xs font-medium text-emerald-600">
+                    {draftMessage}
+                  </p>
+                )}
+
+                {draftErrorMessage && (
+                  <p className="text-center text-xs font-medium text-red-500">
+                    {draftErrorMessage}
+                  </p>
+                )}
+              </div>
 
               <button
                 type="button"
                 onClick={handleNext}
-                disabled={isSubmitting}
+                disabled={
+                  isDraftLoading ||
+                  isDraftSaving ||
+                  isSubmitting
+                }
                 className="rounded-xl bg-[#b85c3d] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {currentStep === steps.length - 1
+                {currentStep ===
+                steps.length - 1
                   ? isSubmitting
                     ? "등록 중..."
                     : "등록 완료"
@@ -2468,4 +2772,187 @@ function toIsoDate(value: string) {
   }
 
   return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+}
+
+function cloneInitialForm():
+  FormState {
+  return {
+    ...initialForm,
+
+    safetyDevices: [],
+    heatingCooling: [],
+    medicationTime: [],
+    specialTreatments: [],
+    riskBehaviors: [],
+    workDays: [],
+    mealSupport: [],
+    excludedTasks: [],
+
+    adl: {
+      ...defaultAdl,
+    },
+
+    iadl: {
+      ...defaultIadl,
+    },
+  };
+}
+
+
+function normalizeDraftFormData(
+  value: unknown
+): FormState {
+  const normalized =
+    cloneInitialForm();
+
+  if (!isRecord(value)) {
+    return normalized;
+  }
+
+  const normalizedRecord =
+    normalized as unknown as Record<
+      string,
+      unknown
+    >;
+
+  const defaultRecord =
+    initialForm as unknown as Record<
+      string,
+      unknown
+    >;
+
+  Object.keys(
+    defaultRecord
+  ).forEach((key) => {
+    if (
+      key === "adl" ||
+      key === "iadl"
+    ) {
+      return;
+    }
+
+    const defaultValue =
+      defaultRecord[key];
+
+    const candidate =
+      value[key];
+
+    if (
+      typeof defaultValue ===
+        "string" &&
+      typeof candidate ===
+        "string"
+    ) {
+      normalizedRecord[key] =
+        candidate;
+
+      return;
+    }
+
+    if (
+      Array.isArray(
+        defaultValue
+      ) &&
+      Array.isArray(
+        candidate
+      )
+    ) {
+      normalizedRecord[key] =
+        candidate.filter(
+          (
+            item
+          ): item is string =>
+            typeof item ===
+              "string"
+        );
+    }
+  });
+
+  normalized.adl =
+    normalizeAssistanceRecord(
+      value.adl,
+      defaultAdl
+    );
+
+  normalized.iadl =
+    normalizeAssistanceRecord(
+      value.iadl,
+      defaultIadl
+    );
+
+  return normalized;
+}
+
+
+function normalizeAssistanceRecord(
+  value: unknown,
+  defaults: Record<
+    string,
+    string
+  >
+) {
+  const normalized = {
+    ...defaults,
+  };
+
+  if (!isRecord(value)) {
+    return normalized;
+  }
+
+  Object.keys(
+    defaults
+  ).forEach((key) => {
+    const candidate =
+      value[key];
+
+    if (
+      typeof candidate ===
+      "string"
+    ) {
+      normalized[key] =
+        candidate;
+    }
+  });
+
+  return normalized;
+}
+
+
+function clampDraftStep(
+  value: number
+) {
+  if (
+    !Number.isInteger(value)
+  ) {
+    return 0;
+  }
+
+  return Math.min(
+    Math.max(value, 0),
+    steps.length - 1
+  );
+}
+
+
+function isRecord(
+  value: unknown
+): value is Record<
+  string,
+  unknown
+> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value)
+  );
+}
+
+
+function getApiErrorStatus(
+  error: unknown
+) {
+  return error instanceof
+    ApiError
+    ? error.status
+    : "UNKNOWN";
 }

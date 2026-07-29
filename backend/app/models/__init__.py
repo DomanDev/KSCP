@@ -23,6 +23,9 @@ from app.models.survey import (
     SurveyResponseStatus,
 )
 from app.models.patient import Patient
+from app.models.patient_registration_draft import (
+    PatientRegistrationDraft,
+)
 from app.models.caregiver_match_request import (
     CaregiverMatchRequest,
     CaregiverMatchRequestStatus,
@@ -47,6 +50,7 @@ __all__ = [
     "NotificationStatus",
     "NotificationType",
     "Patient",
+    "PatientRegistrationDraft",
     "ReportRevision",
     "ReportRevisionStatus",
     "Survey",

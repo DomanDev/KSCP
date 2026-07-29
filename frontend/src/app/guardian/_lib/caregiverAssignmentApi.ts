@@ -213,22 +213,47 @@ export function getAssignmentStatusBadgeClass(
   );
 }
 
+export function getAssignmentStageIndex(
+  status: string
+) {
+  switch (
+    status.trim().toUpperCase()
+  ) {
+    case "REQUESTED":
+      return 1;
+
+    case "ACCEPTED":
+    case "ASSIGNED":
+      return 2;
+
+    case "ACTIVE":
+      return 3;
+
+    case "COMPLETED":
+    case "DISCHARGED":
+      return 4;
+
+    case "REGISTERED":
+    case "REJECTED":
+    case "CANCELLED":
+    case "INACTIVE":
+    default:
+      return 0;
+  }
+}
+
+
 export function getAssignmentProgress(
   status: string
 ) {
-  const progress:
-    Record<string, string> = {
-      REGISTERED: "25%",
-      REQUESTED: "50%",
-      ACCEPTED: "75%",
-      ASSIGNED: "75%",
-      ACTIVE: "100%",
-      COMPLETED: "100%",
-      REJECTED: "25%",
-      CANCELLED: "25%",
-    };
+  const stageIndex =
+    getAssignmentStageIndex(
+      status
+    );
 
-  return progress[status] ?? "25%";
+  return `${(
+    stageIndex + 1
+  ) * 20}%`;
 }
 
 export function formatAssignmentHourlyRate(

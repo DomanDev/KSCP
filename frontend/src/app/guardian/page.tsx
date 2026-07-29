@@ -6,12 +6,10 @@ import {
   useMemo,
   useState,
 } from "react";
-
 import { apiClient } from "@/lib/apiClient";
 import {
   formatAssignmentHourlyRate,
   formatAssignmentPeriod,
-  getAssignmentProgress,
   getAssignmentStatusBadgeClass,
   getAssignmentStatusLabel,
   getCurrentPatientAssignment,
@@ -19,6 +17,8 @@ import {
   getPatientAssignments,
   type GuardianCaregiverAssignment,
 } from "./_lib/caregiverAssignmentApi";
+import CareProgressSteps
+  from "./_components/CareProgressSteps";
 
 type PatientApiResponse = {
   id: string;
@@ -98,7 +98,6 @@ type DashboardPatient = {
   careStatus: string;
   status: string;
   statusClassName: string;
-  progress: string;
 
   assignment:
     GuardianCaregiverAssignment
@@ -601,36 +600,12 @@ export default function GuardianPage() {
                       </div>
                     </div>
 
-                    <div className="mt-6 rounded-2xl bg-[#fffaf6] p-4">
-                      <div className="mb-3 flex items-center justify-between text-sm">
-                        <span className="text-slate-500">
-                          케어 진행 상태
-                        </span>
-
-                        <span className="font-semibold text-blue-600">
-                          {
-                            patient.progress
-                          }
-                        </span>
-                      </div>
-
-                      <div className="h-2 rounded-full bg-slate-100">
-                        <div
-                          className="h-2 rounded-full bg-blue-500"
-                          style={{
-                            width:
-                              patient.progress,
-                          }}
-                        />
-                      </div>
-
-                      <div className="mt-5 flex items-center justify-between text-sm text-slate-500">
-                        <span>등록</span>
-                        <span>요청</span>
-                        <span>수락</span>
-                        <span>진행</span>
-                        <span>기록</span>
-                      </div>
+                    <div className="mt-6">
+                      <CareProgressSteps
+                        status={
+                          patient.careStatus
+                        }
+                      />
                     </div>
 
                     {patient.assignment ? (
@@ -953,11 +928,6 @@ function mapPatientToDashboardItem(
 
     statusClassName:
       getAssignmentStatusBadgeClass(
-        careStatus
-      ),
-
-    progress:
-      getAssignmentProgress(
         careStatus
       ),
 

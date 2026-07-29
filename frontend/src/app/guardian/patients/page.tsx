@@ -14,6 +14,8 @@ import {
   getPatientAssignments,
   type GuardianCaregiverAssignment,
 } from "../_lib/caregiverAssignmentApi";
+import CareProgressSteps
+  from "../_components/CareProgressSteps";
 
 type ViewMode = "card" | "list";
 
@@ -522,19 +524,11 @@ export default function GuardianPatientsPage() {
               </div>
 
               <div className="mt-5">
-                <div className="mb-2 flex items-center justify-between text-sm">
-                  <span className="text-slate-500">케어 진행도</span>
-                  <span className="font-semibold text-blue-600">
-                    {patient.progress}
-                  </span>
-                </div>
-
-                <div className="h-2 rounded-full bg-slate-100">
-                  <div
-                    className="h-2 rounded-full bg-gradient-to-r from-blue-500 to-emerald-500"
-                    style={{ width: patient.progress }}
-                  />
-                </div>
+                <CareProgressSteps
+                  status={
+                    patient.careStatus
+                  }
+                />
               </div>
 
               <div className="mt-5">
@@ -655,7 +649,7 @@ export default function GuardianPatientsPage() {
         </section>
       ) : (
         <section className="overflow-x-auto rounded-3xl border border-[#ead7c8] bg-white shadow-sm">
-          <table className="w-full min-w-[960px] text-center text-sm">
+          <table className="w-full min-w-[1240px] text-center text-sm">
             <thead className="bg-slate-50 text-center text-slate-500">
               <tr>
                 <th className="px-5 py-4 text-center font-semibold">
@@ -673,7 +667,9 @@ export default function GuardianPatientsPage() {
                 <th className="px-5 py-4 text-center font-semibold">
                   케어 상태
                 </th>
-
+                <th className="px-5 py-4 text-center font-semibold">
+                  케어 진행
+                </th>
                 <th className="px-5 py-4 text-center font-semibold">
                   간병인
                 </th>
@@ -728,6 +724,15 @@ export default function GuardianPatientsPage() {
                       >
                         {patient.status}
                       </span>
+                    </td>
+
+                    <td className="px-5 py-4 text-center">
+                      <CareProgressSteps
+                        status={
+                          patient.careStatus
+                        }
+                        compact
+                      />
                     </td>
 
                     <td className="px-5 py-4 text-center">

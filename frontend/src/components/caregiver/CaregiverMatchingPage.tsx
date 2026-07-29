@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { apiClient } from "@/lib/apiClient";
+import {
+  useSearchParams,
+} from "next/navigation";
 
 type PageMode = "guardian" | "admin";
 
@@ -13,6 +16,7 @@ type PatientOption = {
   label: string;
   guardianName?: string | null;
 };
+
 
 type Caregiver = {
   id: string;
@@ -158,7 +162,13 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [isWorking, setIsWorking] = useState(false);
   const [message, setMessage] = useState("");
+  const searchParams =
+    useSearchParams();
 
+  const requestedPatientId =
+    searchParams.get(
+      "patientId"
+    );
   const detailCaregiver = caregivers.find((caregiver) => caregiver.id === detailCaregiverId);
   const selectedApprovedResult = useMemo(() => {
     if (isAdmin || !selectedPatientId) {
@@ -298,6 +308,35 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
     // 최초 로딩만 수행합니다. 이후 새로고침 버튼/액션 후 reload로 갱신합니다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (
+      isAdmin ||
+      !requestedPatientId ||
+      selectedPatientId ||
+      patients.length === 0
+    ) {
+      return;
+    }
+
+    const patientExists =
+      patients.some(
+        (patient) =>
+          patient.id ===
+          requestedPatientId
+      );
+
+    if (patientExists) {
+      setSelectedPatientId(
+        requestedPatientId
+      );
+    }
+  }, [
+    isAdmin,
+    patients,
+    requestedPatientId,
+    selectedPatientId,
+  ]);
 
   async function handleAssign() {
     if (isAdmin || isWorking) {

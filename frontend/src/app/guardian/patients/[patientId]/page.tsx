@@ -20,6 +20,18 @@ import {
   type SeniorTestId,
 } from "../../_lib/seniorCare";
 
+import {
+  formatAssignmentHourlyRate,
+  formatAssignmentPeriod,
+  getAssignmentStatusBadgeClass,
+  getAssignmentStatusLabel,
+  getCurrentPatientAssignment,
+  getGuardianCaregiverAssignments,
+  getPatientAssignments,
+  isConfirmedAssignmentStatus,
+  type GuardianCaregiverAssignment,
+} from "../../_lib/caregiverAssignmentApi";
+
 type PatientTab =
   | "timeline"
   | "ai-schedule"
@@ -35,7 +47,6 @@ type MemoCategory = "일반" | "요청" | "질문" | "관찰" | "중요";
 type Caregiver = {
   id: string;
   name: string;
-  phone: string;
   wage: string;
   status: string;
 };
@@ -132,6 +143,8 @@ type Patient = {
   address: string;
   relation: string;
   caregiver: Caregiver | null;
+  currentAssignment: GuardianCaregiverAssignment | null;
+  assignments: GuardianCaregiverAssignment[];
   medications: Medication[];
   emergencyContacts: EmergencyContact[];
   timeline: TimelineItem[];
@@ -139,6 +152,7 @@ type Patient = {
   careRecords: CareRecord[];
   memos: SharedMemo[];
   seniorTests: SeniorTest[];
+  
 };
 
 type PatientApiResponse = {
@@ -177,9 +191,32 @@ const memoCategories: MemoCategory[] = [
 
 function mapPatientToDetailItem(
   patient: PatientApiResponse,
-  resultRows: UserResultApiResponse[]
+  resultRows:
+    UserResultApiResponse[],
+  assignmentRows:
+    GuardianCaregiverAssignment[]
 ): Patient {
   const profile = patient.profile ?? {};
+
+  const patientAssignments =
+    getPatientAssignments(
+      assignmentRows,
+      patient.id
+    );
+
+  const currentAssignment =
+    getCurrentPatientAssignment(
+      assignmentRows,
+      patient.id
+    );
+
+  const confirmedAssignment =
+    currentAssignment &&
+    isConfirmedAssignmentStatus(
+      currentAssignment.status
+    )
+      ? currentAssignment
+      : null;
 
   return {
     id: patient.id,
@@ -200,7 +237,35 @@ function mapPatientToDetailItem(
     ),
     address: patient.address || "주소 정보 없음",
     relation: patient.relation || "-",
-    caregiver: null,
+    caregiver:
+      confirmedAssignment
+        ? {
+            id:
+              confirmedAssignment
+                .caregiver_id,
+
+            name:
+              confirmedAssignment
+                .caregiver_name ??
+              "간병인 이름 없음",
+
+            wage:
+              formatAssignmentHourlyRate(
+                confirmedAssignment
+                  .hourly_rate
+              ),
+
+            status:
+              getAssignmentStatusLabel(
+                confirmedAssignment
+                  .status
+              ),
+          }
+        : null,
+
+    currentAssignment,
+    assignments:
+      patientAssignments,
     medications: [],
     emergencyContacts: patient.phone
       ? [
@@ -494,14 +559,30 @@ export default function GuardianPatientDetailPage() {
           setIsLoading(true);
           setErrorMessage("");
 
-          const [result, resultRows] = await Promise.all([
-            apiClient<PatientApiResponse>(
+          const [
+            result,
+            resultRows,
+            assignmentRows,
+          ] = await Promise.all([
+            apiClient<
+              PatientApiResponse
+            >(
               `/api/patients/${params.patientId}`
             ),
-            apiClient<UserResultApiResponse[]>("/api/results/me"),
+
+            apiClient<
+              UserResultApiResponse[]
+            >("/api/results/me"),
+
+            getGuardianCaregiverAssignments(),
           ]);
 
-          const mappedPatient = mapPatientToDetailItem(result, resultRows);
+          const mappedPatient =
+            mapPatientToDetailItem(
+              result,
+              resultRows,
+              assignmentRows
+            );
 
           setPatient(mappedPatient);
           setMemos(mappedPatient.memos);
@@ -782,11 +863,13 @@ export default function GuardianPatientDetailPage() {
       <section className="mb-5 grid gap-5 xl:grid-cols-[1.4fr_1fr]">
         <div className="rounded-3xl border border-[#ead7c8] bg-white shadow-sm">
           <div className="border-b border-[#ead7c8] px-5 py-4">
-            <h2 className="font-bold text-slate-800">담당 간병인</h2>
+            <h2 className="font-bold text-slate-800">
+              간병인 배정 현황
+            </h2>
           </div>
 
           <div className="p-5">
-            {patient.caregiver ? (
+            {patient.currentAssignment ? (
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-4">
                   <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-blue-500 text-xl font-bold text-white">
@@ -796,37 +879,107 @@ export default function GuardianPatientDetailPage() {
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="font-bold text-slate-800">
-                        {patient.caregiver.name}
+                        {patient.currentAssignment
+                          .caregiver_name ??
+                          "간병인 이름 없음"}
                       </p>
 
-                      <span className="rounded-md border border-green-200 bg-green-50 px-2 py-1 text-xs font-semibold text-green-600">
-                        {patient.caregiver.status}
+                      <span
+                        className={
+                          `rounded-md border px-2 py-1 text-xs font-semibold ` +
+                          getAssignmentStatusBadgeClass(
+                            patient
+                              .currentAssignment
+                              .status
+                          )
+                        }
+                      >
+                        {getAssignmentStatusLabel(
+                          patient
+                            .currentAssignment
+                            .status
+                        )}
                       </span>
                     </div>
 
-                    <p className="mt-1 text-sm text-slate-500">
-                      {patient.caregiver.wage}
+                    <p className="mt-2 text-sm text-slate-500">
+                      {formatAssignmentHourlyRate(
+                        patient
+                          .currentAssignment
+                          .hourly_rate
+                      )}
                     </p>
+
+                    <p className="mt-1 text-xs text-slate-400">
+                      {formatAssignmentPeriod(
+                        patient
+                          .currentAssignment
+                          .start_date,
+                        patient
+                          .currentAssignment
+                          .end_date
+                      )}
+                    </p>
+
+                    {patient.assignments.filter(
+                      (assignment) =>
+                        assignment.status ===
+                        "REQUESTED"
+                    ).length > 1 && (
+                      <p className="mt-2 text-xs font-semibold text-yellow-700">
+                        현재 수락 대기 요청이
+                        {" "}
+                        {
+                          patient.assignments
+                            .filter(
+                              (assignment) =>
+                                assignment
+                                  .status ===
+                                "REQUESTED"
+                            ).length
+                        }
+                        건 있습니다.
+                      </p>
+                    )}
                   </div>
                 </div>
 
-                <a
-                  href={`tel:${patient.caregiver.phone}`}
-                  className="w-fit rounded-xl border border-[#ead7c8] bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:text-[#b85c3d]"
+                <Link
+                  href={
+                    `/guardian/caregivers?patientId=` +
+                    patient.id
+                  }
+                  className="w-fit rounded-xl border border-[#ead7c8] bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
                 >
-                  전화
-                </a>
+                  배정 요청 관리
+                </Link>
               </div>
             ) : (
               <div className="py-8 text-center">
-                <p className="text-5xl text-slate-200">▱</p>
-
-                <p className="mt-4 text-sm text-slate-500">
-                  배정된 간병인이 없습니다.
+                <p className="text-5xl text-slate-200">
+                  ▱
                 </p>
 
+                <p className="mt-4 text-sm text-slate-500">
+                  현재 진행 중인 간병인 배정이 없습니다.
+                </p>
+
+                {patient.assignments[0] && (
+                  <p className="mt-2 text-xs text-slate-400">
+                    최근 요청 상태:
+                    {" "}
+                    {getAssignmentStatusLabel(
+                      patient.assignments[0]
+                        .status
+                    )}
+                  </p>
+                )}
+
                 <Link
-                  href={`/guardian/caregivers?patientId=${patient.id}`}
+                  href={
+                    `/guardian/caregivers?patientId=` +
+                    patient.id
+                  }
                   className="mt-4 inline-flex rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
                 >
                   ♡ 간병인 찾기
@@ -875,6 +1028,113 @@ export default function GuardianPatientDetailPage() {
           </div>
         </div>
       </section>
+
+      {patient.assignments.length > 0 && (
+        <section className="mb-5 rounded-3xl border border-[#ead7c8] bg-white shadow-sm">
+          <div className="flex flex-col gap-3 border-b border-[#ead7c8] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <h2 className="font-bold text-slate-800">
+              최근 간병인 배정 요청
+            </h2>
+
+            <Link
+              href={
+                `/guardian/caregivers?patientId=` +
+                patient.id
+              }
+              className="text-sm font-semibold text-[#b85c3d]"
+            >
+              전체 요청 현황 →
+            </Link>
+          </div>
+
+          <div className="overflow-x-auto p-5">
+            <table className="w-full min-w-[760px] text-sm">
+              <thead className="bg-slate-50 text-center text-slate-600">
+                <tr>
+                  <th className="px-3 py-3 font-semibold">
+                    간병인
+                  </th>
+
+                  <th className="px-3 py-3 font-semibold">
+                    상태
+                  </th>
+
+                  <th className="px-3 py-3 font-semibold">
+                    배정 기간
+                  </th>
+
+                  <th className="px-3 py-3 font-semibold">
+                    요청 시급
+                  </th>
+
+                  <th className="px-3 py-3 font-semibold">
+                    메모
+                  </th>
+                </tr>
+              </thead>
+
+              <tbody className="divide-y divide-[#f0e2d6]">
+                {patient.assignments
+                  .slice(0, 5)
+                  .map(
+                    (assignment) => (
+                      <tr
+                        key={
+                          assignment.id
+                        }
+                        className="text-center"
+                      >
+                        <td className="px-3 py-4 font-semibold text-slate-800">
+                          {assignment
+                            .caregiver_name ??
+                            "이름 없음"}
+                        </td>
+
+                        <td className="px-3 py-4">
+                          <span
+                            className={
+                              `rounded-md border px-2 py-1 text-xs font-semibold ` +
+                              getAssignmentStatusBadgeClass(
+                                assignment
+                                  .status
+                              )
+                            }
+                          >
+                            {getAssignmentStatusLabel(
+                              assignment
+                                .status
+                            )}
+                          </span>
+                        </td>
+
+                        <td className="whitespace-nowrap px-3 py-4 text-slate-600">
+                          {formatAssignmentPeriod(
+                            assignment
+                              .start_date,
+                            assignment
+                              .end_date
+                          )}
+                        </td>
+
+                        <td className="whitespace-nowrap px-3 py-4 text-slate-700">
+                          {formatAssignmentHourlyRate(
+                            assignment
+                              .hourly_rate
+                          )}
+                        </td>
+
+                        <td className="max-w-xs truncate px-3 py-4 text-slate-600">
+                          {assignment.memo ||
+                            "-"}
+                        </td>
+                      </tr>
+                    )
+                  )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {patient.caregiver && (
         <section className="mb-5 rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm">

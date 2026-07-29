@@ -254,7 +254,7 @@ export type CareRecordResponse =
     updated_at: string;
   };
 
-  export type ScheduleChecklistUpsertPayload = {
+export type ScheduleChecklistUpsertPayload = {
     assignment_id: string;
     care_date: string;
     report_revision_id: string;
@@ -262,20 +262,37 @@ export type CareRecordResponse =
     checked_item_ids: string[];
   };
 
-  export async function getDailyCareRecord(
-  assignmentId: string,
+export async function getDailyCareRecord(
+    assignmentId: string,
+    careDate: string
+  ) {
+    const params =
+      new URLSearchParams({
+        assignment_id: assignmentId,
+        care_date: careDate,
+      });
+
+    return apiClient<
+      CareRecordResponse
+    >(
+      `/api/caregivers/care-records/daily?${params.toString()}`
+    );
+  }
+
+  export async function getCareRecordsForDate(
   careDate: string
 ) {
   const params =
     new URLSearchParams({
-      assignment_id: assignmentId,
-      care_date: careDate,
+      date_from: careDate,
+      date_to: careDate,
+      limit: "100",
     });
 
   return apiClient<
-    CareRecordResponse
+    CareRecordResponse[]
   >(
-    `/api/caregivers/care-records/daily?${params.toString()}`
+    `/api/caregivers/care-records?${params.toString()}`
   );
 }
 

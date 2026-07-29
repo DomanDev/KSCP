@@ -5,10 +5,13 @@ import {
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
-
+import {
+  getScheduleChecklistProgress,
+} from "../_lib/checklist";
 import {
   getAgeText,
   getCaregiverApiErrorMessage,
+  getCareRecordsForDate,
   getGenderText,
   getKoreaDateKey,
   getProfileText,
@@ -17,6 +20,7 @@ import {
   loadAssignedPatientsWithSchedules,
   startAcceptedAssignment,
   type AssignedPatientWithSchedule,
+  type CareRecordResponse,
 } from "../_lib/caregiverApi";
 
 const statusLabel: Record<string, string> = {
@@ -38,6 +42,13 @@ export default function CaregiverPatientsPage() {
   ] = useState<
     AssignedPatientWithSchedule[]
   >([]);
+
+  const [
+    todayRecordsByAssignmentId,
+    setTodayRecordsByAssignmentId,
+  ] = useState<
+    Record<string, CareRecordResponse>
+  >({});
 
   const [
     isLoading,
@@ -72,13 +83,59 @@ export default function CaregiverPatientsPage() {
         const result =
           await loadAssignedPatientsWithSchedules();
 
+        let nextRecordsByAssignmentId:
+          Record<string, CareRecordResponse> =
+            {};
+
+        try {
+          const records =
+            await getCareRecordsForDate(
+              getKoreaDateKey()
+            );
+
+          nextRecordsByAssignmentId =
+            records.reduce<
+              Record<
+                string,
+                CareRecordResponse
+              >
+            >(
+              (
+                recordMap,
+                record
+              ) => {
+                recordMap[
+                  record.assignment_id
+                ] = record;
+
+                return recordMap;
+              },
+              {}
+            );
+        } catch (recordError) {
+          console.error(
+            "[CAREGIVER_PATIENT_PROGRESS_LOAD_FAILED]",
+            recordError
+          );
+        }
+
         if (isMounted) {
           setRows(result);
+
+          setTodayRecordsByAssignmentId(
+            nextRecordsByAssignmentId
+          );
         }
       } catch (error) {
         console.error(error);
 
         if (isMounted) {
+          setRows([]);
+
+          setTodayRecordsByAssignmentId(
+            {}
+          );
+
           setErrorMessage(
             "담당 환자를 불러오지 못했습니다."
           );
@@ -252,6 +309,11 @@ export default function CaregiverPatientsPage() {
                   .patient_id
               }
               row={row}
+              record={
+                todayRecordsByAssignmentId[
+                  row.patient.assignment_id
+                ] ?? null
+              }
               isWorking={
                 workingAssignmentId ===
                 row.patient
@@ -296,12 +358,14 @@ export default function CaregiverPatientsPage() {
 
 function PatientCard({
   row,
+  record,
   isWorking,
   onOpen,
   onStartCare,
   onWriteRecord,
 }: {
   row: AssignedPatientWithSchedule;
+  record: CareRecordResponse | null;
   isWorking: boolean;
   onOpen: () => void;
   onStartCare: () => void;
@@ -313,12 +377,25 @@ function PatientCard({
       patient.assignment_start_date,
       patient.assignment_end_date
     );
-  const todayTasks = getTodayScheduleTasks(row.schedule);
-  const totalScheduleCount = todayTasks.length;
-  const completedScheduleCount = 0;
-  const progress = totalScheduleCount > 0
-    ? Math.round((completedScheduleCount / totalScheduleCount) * 100)
-    : 0;
+  const todayTasks =
+    getTodayScheduleTasks(
+      row.schedule
+    );
+
+  const checklistProgress =
+    getScheduleChecklistProgress(
+      row,
+      record
+    );
+
+  const totalScheduleCount =
+    checklistProgress.total;
+
+  const completedScheduleCount =
+    checklistProgress.completed;
+
+  const progress =
+    checklistProgress.rate;
   const statusText = statusLabel[patient.assignment_status] ?? patient.assignment_status;
   const borderTone = patient.assignment_status === "ACCEPTED" ? "border-t-green-400" : "border-t-blue-500";
   const buildingInfo = getProfileText(

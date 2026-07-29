@@ -430,6 +430,11 @@ export default function GuardianPatientSurveyPage() {
     setErrorMessage,
   ] = useState("");
 
+  const [
+    activeSectionIndex,
+    setActiveSectionIndex,
+    ] = useState(0);
+
   useEffect(() => {
     let isCancelled = false;
 
@@ -519,6 +524,48 @@ export default function GuardianPatientSurveyPage() {
   const answers =
     detail.survey_response.answers ?? {};
 
+    const activeSection =
+    sections[activeSectionIndex];
+
+    const isFirstSection =
+    activeSectionIndex === 0;
+
+    const isLastSection =
+    activeSectionIndex ===
+    sections.length - 1;
+
+    const handlePreviousSection =
+    () => {
+        setActiveSectionIndex(
+        (current) =>
+            Math.max(
+            current - 1,
+            0
+            )
+        );
+
+        window.scrollTo({
+        top: 0,
+        behavior: "smooth",
+        });
+    };
+
+    const handleNextSection =
+    () => {
+        setActiveSectionIndex(
+        (current) =>
+            Math.min(
+            current + 1,
+            sections.length - 1
+            )
+        );
+
+        window.scrollTo({
+        top: 0,
+        behavior: "smooth",
+        });
+    };
+
   return (
     <>
       <div className="mb-5">
@@ -570,10 +617,52 @@ export default function GuardianPatientSurveyPage() {
       </header>
 
       <div className="space-y-5">
-        {sections.map(
-          (section) => {
-            const rows =
-                section.fields.map(
+        {activeSection && (
+            <section className="rounded-[28px] border border-[#ead7c8] bg-white p-6 shadow-sm">
+                <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+                <h2 className="text-lg font-bold text-slate-900">
+                    {activeSection.title}
+                </h2>
+
+                <div className="flex items-center gap-2">
+                    <button
+                    type="button"
+                    onClick={
+                        handlePreviousSection
+                    }
+                    disabled={
+                        isFirstSection
+                    }
+                    aria-label="이전 설문 항목"
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-[#ddcdbd] bg-white text-xl font-bold text-slate-600 transition hover:border-[#b85c3d] hover:bg-[#fff8f3] hover:text-[#b85c3d] disabled:cursor-not-allowed disabled:opacity-30"
+                    >
+                    ‹
+                    </button>
+
+                    <span className="min-w-16 text-center text-sm font-semibold text-slate-500">
+                    {activeSectionIndex + 1}
+                    {" / "}
+                    {sections.length}
+                    </span>
+
+                    <button
+                    type="button"
+                    onClick={
+                        handleNextSection
+                    }
+                    disabled={
+                        isLastSection
+                    }
+                    aria-label="다음 설문 항목"
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-[#ddcdbd] bg-white text-xl font-bold text-slate-600 transition hover:border-[#b85c3d] hover:bg-[#fff8f3] hover:text-[#b85c3d] disabled:cursor-not-allowed disabled:opacity-30"
+                    >
+                    ›
+                    </button>
+                </div>
+                </div>
+
+                <div className="grid gap-4 md:grid-cols-2">
+                {activeSection.fields.map(
                     (field) => {
                     const rawValue =
                         resolveSurveyValue(
@@ -582,60 +671,37 @@ export default function GuardianPatientSurveyPage() {
                         field.key
                         );
 
-                    return {
-                        ...field,
-                        value:
+                    const value =
                         formatSurveyValue(
-                            rawValue,
-                            field.kind
-                        ),
-                    };
-                    }
-                );
+                        rawValue,
+                        field.kind
+                        );
 
-            return (
-              <section
-                key={section.title}
-                className="rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm sm:p-6"
-              >
-                <h2 className="text-lg font-bold text-slate-900">
-                  {section.title}
-                </h2>
-
-                {rows.length > 0 ? (
-                  <dl className="mt-5 grid gap-4 md:grid-cols-2">
-                    {rows.map(
-                      (row) => (
+                    return (
                         <div
-                          key={row.key}
-                          className="rounded-2xl bg-[#faf7f3] p-4"
+                        key={field.key}
+                        className="min-h-[80px] rounded-2xl bg-[#f8f5f1] px-4 py-4"
                         >
-                          <dt className="text-xs font-semibold text-slate-500">
-                            {row.label}
-                          </dt>
+                        <dt className="text-xs font-semibold text-[#49647a]">
+                            {field.label}
+                        </dt>
 
-                          <dd
+                        <dd
                             className={`mt-2 whitespace-pre-line text-sm leading-6 ${
-                                row.value === "미입력"
+                            value === "미입력"
                                 ? "text-slate-400"
                                 : "text-slate-800"
                             }`}
-                            >
-                            {row.value}
-                            </dd>
+                        >
+                            {value}
+                        </dd>
                         </div>
-                      )
-                    )}
-                  </dl>
-                ) : (
-                  <p className="mt-4 text-sm text-slate-400">
-                    저장된 항목이 없습니다.
-                  </p>
+                    );
+                    }
                 )}
-              </section>
-            );
-          }
-        )}
+                </div>
+            </section>
+            )}
       </div>
     </>
   );

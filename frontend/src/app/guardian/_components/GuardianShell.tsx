@@ -6,15 +6,22 @@ import { useEffect, useState, type ReactNode } from "react";
 import { getMe, logout, type UserRole } from "@/lib/auth";
 import NotificationBell
   from "@/components/notifications/NotificationBell";
+import {
+  AppIcon,
+  type AppIconName,
+} from "@/components/icons/AppIcon";
 
 type GuardianSidebarIconName =
-  | "home"
-  | "patients"
-  | "aiSchedule"
-  | "caregivers"
-  | "billing"
-  | "healthTest"
-  | "messages";
+  Extract<
+    AppIconName,
+    | "home"
+    | "patients"
+    | "aiSchedule"
+    | "caregivers"
+    | "billing"
+    | "healthTest"
+    | "messages"
+  >;
 
 const guardianMenuItems: {
   label: string;
@@ -43,106 +50,6 @@ const roleDescriptionMap: Record<UserRole, string> = {
   GUARDIAN: "가족 돌봄 관리 계정",
   CAREGIVER: "간병 업무 관리 계정",
 };
-
-function IconSvg({ children }: { children: ReactNode }) {
-  return (
-    <svg
-      className="h-[17px] w-[17px] text-current"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {children}
-    </svg>
-  );
-}
-
-function SidebarIcon({ name }: { name: GuardianSidebarIconName }) {
-  const iconMap: Record<GuardianSidebarIconName, ReactNode> = {
-    home: (
-      <IconSvg>
-        <path d="M3 10.5 12 3l9 7.5" />
-        <path d="M5.5 9.5V20h13V9.5" />
-        <path d="M9.5 20v-6h5v6" />
-      </IconSvg>
-    ),
-    patients: (
-      <IconSvg>
-        <circle cx="9" cy="7.5" r="3.5" />
-        <path d="M3.5 20a5.5 5.5 0 0 1 11 0" />
-        <path d="M16 10.5a3 3 0 1 0-1.4-5.65" />
-        <path d="M15.5 15.5A5 5 0 0 1 20.5 20" />
-      </IconSvg>
-    ),
-    aiSchedule: (
-      <IconSvg>
-        <rect x="4" y="5" width="16" height="15" rx="2" />
-        <path d="M8 3.5v3" />
-        <path d="M16 3.5v3" />
-        <path d="M4 9h16" />
-        <path d="M9 14.5h6" />
-        <path d="M12 11.5v6" />
-      </IconSvg>
-    ),
-    caregivers: (
-      <IconSvg>
-        <circle cx="12" cy="7.5" r="3.5" />
-        <path d="M5.5 20a6.5 6.5 0 0 1 13 0" />
-        <path d="M18.5 6.5 20 8l2-3" />
-      </IconSvg>
-    ),
-    billing: (
-      <IconSvg>
-        <path d="M7 3.5h10a2 2 0 0 1 2 2v15l-3-1.5-3 1.5-3-1.5-3 1.5v-15a2 2 0 0 1 2-2Z" />
-        <path d="M9.5 8h5" />
-        <path d="M9.5 12h5" />
-        <path d="M9.5 16h3" />
-      </IconSvg>
-    ),
-    healthTest: (
-      <IconSvg>
-        <path d="M20.5 7.5c0 5-8.5 10.5-8.5 10.5S3.5 12.5 3.5 7.5A4.5 4.5 0 0 1 12 5a4.5 4.5 0 0 1 8.5 2.5Z" />
-        <path d="M8 11h2.2l1.1-2.2 1.7 4.4 1.2-2.2H16" />
-      </IconSvg>
-    ),
-    messages: (
-      <IconSvg>
-        <path d="M5 5.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-5 3v-13a2 2 0 0 1 2-2Z" />
-        <path d="M8.5 10h7" />
-        <path d="M8.5 13.5h4.5" />
-      </IconSvg>
-    ),
-  };
-
-  return (
-    <span className="flex h-5 w-5 shrink-0 items-center justify-center text-current transition">
-      {iconMap[name]}
-    </span>
-  );
-}
-
-function BellIcon() {
-  return (
-    <IconSvg>
-      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
-      <path d="M10 21h4" />
-    </IconSvg>
-  );
-}
-
-function LogoutIcon() {
-  return (
-    <IconSvg>
-      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-      <path d="M16 17l5-5-5-5" />
-      <path d="M21 12H9" />
-    </IconSvg>
-  );
-}
 
 export default function GuardianShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -249,7 +156,13 @@ export default function GuardianShell({ children }: { children: ReactNode }) {
                         : "text-slate-500 hover:bg-[#f3eee7] hover:text-slate-700"
                     }`}
                   >
-                    <SidebarIcon name={item.icon} />
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center text-current transition">
+                      <AppIcon
+                        name={item.icon}
+                        size={17}
+                        strokeWidth={2}
+                      />
+                    </span>
                     {!isCollapsed && <span className="whitespace-nowrap text-current">{item.label}</span>}
                   </Link>
                 </li>
@@ -292,7 +205,11 @@ export default function GuardianShell({ children }: { children: ReactNode }) {
               isCollapsed ? "px-2" : "px-4"
             }`}
           >
-            <LogoutIcon />
+            <AppIcon
+              name="logout"
+              size={17}
+              strokeWidth={2}
+            />
             {!isCollapsed && <span>로그아웃</span>}
           </button>
         </div>

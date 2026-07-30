@@ -8,14 +8,17 @@ export type AppIconName =
   | "patients"
   | "records"
   | "schedule"
+  | "aiSchedule"
+  | "caregivers"
   | "carePlan"
   | "checklist"
   | "profile"
   | "messages"
   | "workHours"
+  | "billing"
+  | "healthTest"
   | "bell"
-  | "logout"
-  | "billing";
+  | "logout";
 
 type AppIconProps = {
   name: AppIconName;
@@ -62,6 +65,18 @@ const iconMap: Record<
     </>
   ),
 
+  caregivers: (
+    <>
+      <circle
+        cx="12"
+        cy="7.5"
+        r="3.5"
+      />
+      <path d="M5.5 20a6.5 6.5 0 0 1 13 0" />
+      <path d="M18.5 6.5 20 8l2-3" />
+    </>
+  ),
+
   records: (
     <>
       <path d="M6 3.5h8l4 4V20.5H6z" />
@@ -87,6 +102,23 @@ const iconMap: Record<
       <path d="M8 13h2" />
       <path d="M14 13h2" />
       <path d="M8 17h2" />
+    </>
+  ),
+
+  aiSchedule: (
+    <>
+      <rect
+        x="4"
+        y="5"
+        width="16"
+        height="15"
+        rx="2"
+      />
+      <path d="M8 3.5v3" />
+      <path d="M16 3.5v3" />
+      <path d="M4 9h16" />
+      <path d="M9 14.5h6" />
+      <path d="M12 11.5v6" />
     </>
   ),
 
@@ -178,6 +210,13 @@ const iconMap: Record<
       <path d="M9.5 8h5" />
       <path d="M9.5 12h5" />
       <path d="M9.5 16h3" />
+    </>
+  ),
+
+  healthTest: (
+    <>
+      <path d="M20.5 7.5c0 5-8.5 10.5-8.5 10.5S3.5 12.5 3.5 7.5A4.5 4.5 0 0 1 12 5a4.5 4.5 0 0 1 8.5 2.5Z" />
+      <path d="M8 11h2.2l1.1-2.2 1.7 4.4 1.2-2.2H16" />
     </>
   ),
 };

@@ -143,7 +143,7 @@ const patientActions: Array<{
 }> = [
   {
     label: "AI 케어 스케줄",
-    icon: "carePlan",
+    icon: "aiSchedule",
     getHref: (
       patientId: string
     ) =>
@@ -421,7 +421,7 @@ export default function GuardianPage() {
           href:
             "/guardian/ai-schedule",
           bg: "bg-emerald-500",
-          icon: "carePlan",
+          icon: "aiSchedule",
         },
         {
           title: "수락 대기",
@@ -437,7 +437,7 @@ export default function GuardianPage() {
           href:
             "/guardian/caregivers",
           bg: "bg-yellow-500",
-          icon: "requests",
+          icon: "caregivers",
         },
         {
           title: "총 청구액",
@@ -639,7 +639,7 @@ export default function GuardianPage() {
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="text-[#b85c3d]">
                                 <AppIcon
-                                  name="carePlan"
+                                  name="caregivers"
                                   size={17}
                                   strokeWidth={2}
                                 />

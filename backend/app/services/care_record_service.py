@@ -203,9 +203,8 @@ class CareRecordService:
                         "등록되었습니다."
                     ),
                     description=(
-                        f"{payload.care_date}"
-                        ".isoformat()} 돌봄 기록을 "
-                        "확인할 수 있습니다."
+                        f"{payload.care_date.isoformat()} "
+                        "돌봄 기록을 확인할 수 있습니다."
                     ),
                     action_url=(
                         "/guardian/patients/"
@@ -215,8 +214,7 @@ class CareRecordService:
                     dedupe_key=(
                         "care-record-created:"
                         f"{assignment.id}:"
-                        f"{payload.care_date}"
-                        ".isoformat()}:"
+                        f"{payload.care_date.isoformat()}:"
                         f"{assignment.guardian_id}"
                     ),
                     payload={

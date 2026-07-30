@@ -342,56 +342,45 @@ export default function NotificationInbox({
   async function handleRead(
     notificationId: string
   ) {
-    let shouldUpdate = false;
+    const target =
+      notificationList.items.find(
+        (item) =>
+          item.id === notificationId
+      );
+
+    if (
+      target === undefined
+      || target.is_read
+    ) {
+      return;
+    }
 
     setNotificationList(
-      (previous) => {
-        const target =
-          previous.items.find(
+      (previous) => ({
+        ...previous,
+
+        unread_count:
+          Math.max(
+            0,
+            previous.unread_count - 1
+          ),
+
+        items:
+          previous.items.map(
             (item) =>
               item.id
               === notificationId
-          );
-
-        if (
-          target === undefined
-          || target.is_read
-        ) {
-          return previous;
-        }
-
-        shouldUpdate = true;
-
-        return {
-          ...previous,
-
-          unread_count:
-            Math.max(
-              0,
-              previous.unread_count - 1
-            ),
-
-          items:
-            previous.items.map(
-              (item) =>
-                item.id
-                === notificationId
-                  ? {
-                      ...item,
-                      is_read: true,
-                      read_at:
-                        new Date()
-                          .toISOString(),
-                    }
-                  : item
-            ),
-        };
-      }
+                ? {
+                    ...item,
+                    is_read: true,
+                    read_at:
+                      new Date()
+                        .toISOString(),
+                  }
+                : item
+          ),
+      })
     );
-
-    if (!shouldUpdate) {
-      return;
-    }
 
     try {
       await markInAppNotificationRead(

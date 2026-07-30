@@ -1384,10 +1384,12 @@ class CaregiverService:
     ) -> CaregiverAssignment:
         if (
             assignment.status
-            != CaregiverAssignmentStatus.REQUESTED.value
+            != CaregiverAssignmentStatus
+            .REQUESTED.value
         ):
             raise ValueError(
-                "Only requested assignments can be accepted."
+                "Only requested assignments "
+                "can be accepted."
             )
 
         if (
@@ -1446,17 +1448,26 @@ class CaregiverService:
                 "수락한 다른 환자의 일정과 "
                 "겹쳐 수락할 수 없습니다."
             )
-            
+
         existing_confirmed_assignment = (
-            db.query(CaregiverAssignment)
+            db.query(
+                CaregiverAssignment
+            )
             .filter(
                 CaregiverAssignment.patient_id
                 == assignment.patient_id,
-                CaregiverAssignment.id != assignment.id,
+                CaregiverAssignment.id
+                != assignment.id,
                 CaregiverAssignment.status.in_(
                     [
-                        CaregiverAssignmentStatus.ACCEPTED.value,
-                        CaregiverAssignmentStatus.ACTIVE.value,
+                        (
+                            CaregiverAssignmentStatus
+                            .ACCEPTED.value
+                        ),
+                        (
+                            CaregiverAssignmentStatus
+                            .ACTIVE.value
+                        ),
                     ]
                 ),
             )
@@ -1464,51 +1475,84 @@ class CaregiverService:
             .first()
         )
 
-        if existing_confirmed_assignment is not None:
+        if (
+            existing_confirmed_assignment
+            is not None
+        ):
             raise ValueError(
-                "The patient already has a confirmed caregiver assignment."
+                "The patient already has a "
+                "confirmed caregiver assignment."
             )
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(
+            timezone.utc
+        )
 
         assignment.status = (
-            CaregiverAssignmentStatus.ACCEPTED.value
+            CaregiverAssignmentStatus
+            .ACCEPTED.value
         )
-        assignment.approved_by = caregiver_user.id
+
+        assignment.approved_by = (
+            caregiver_user.id
+        )
+
         assignment.approved_at = now
 
-        patient = CaregiverService.get_patient(
-            db,
-            assignment.patient_id,
+        patient = (
+            CaregiverService
+            .get_patient(
+                db,
+                assignment.patient_id,
+            )
         )
 
         if patient is not None:
-            patient.care_status = "ASSIGNED"
-
-        other_pending_assignments = (
-            db.query(CaregiverAssignment)
-            .filter(
-                CaregiverAssignment.patient_id
-                == assignment.patient_id,
-                CaregiverAssignment.id != assignment.id,
-                CaregiverAssignment.status
-                == CaregiverAssignmentStatus.REQUESTED.value,
+            patient.care_status = (
+                "ASSIGNED"
             )
-            .all()
-        )
 
-        for other_assignment in other_pending_assignments:
-            other_assignment.status = (
-                CaregiverAssignmentStatus.CANCELLED.value
-            )
-            other_assignment.cancelled_at = now
-
-            patient_name = (
+        # 다른 대기 배정의 존재 여부와 상관없이
+        # 항상 먼저 환자명을 정의해야 합니다.
+        patient_name = (
             patient.name
             if patient is not None
             else "환자"
         )
 
+        other_pending_assignments = (
+            db.query(
+                CaregiverAssignment
+            )
+            .filter(
+                CaregiverAssignment.patient_id
+                == assignment.patient_id,
+                CaregiverAssignment.id
+                != assignment.id,
+                CaregiverAssignment.status
+                == (
+                    CaregiverAssignmentStatus
+                    .REQUESTED.value
+                ),
+            )
+            .all()
+        )
+
+        # 동일 환자의 다른 대기 요청을
+        # 자동으로 취소합니다.
+        for other_assignment in (
+            other_pending_assignments
+        ):
+            other_assignment.status = (
+                CaregiverAssignmentStatus
+                .CANCELLED.value
+            )
+
+            other_assignment.cancelled_at = (
+                now
+            )
+
+        # 수락 결과를 보호자에게 알립니다.
         (
             InAppNotificationService
             .create_notification(
@@ -1560,23 +1604,22 @@ class CaregiverService:
             )
         )
 
+        # 다른 간병인의 대기 요청이 있었다면
+        # 해당 간병인에게 자동 마감 사실을
+        # 알립니다.
         for other_assignment in (
             other_pending_assignments
         ):
-            other_caregiver = (
-                db.get(
-                    Caregiver,
-                    other_assignment
-                    .caregiver_id,
-                )
+            other_caregiver = db.get(
+                Caregiver,
+                other_assignment
+                .caregiver_id,
             )
 
             if (
-                other_caregiver
-                is None
+                other_caregiver is None
                 or other_caregiver
-                .user_id
-                is None
+                .user_id is None
             ):
                 continue
 
@@ -1603,7 +1646,8 @@ class CaregiverService:
                     ),
                     title=(
                         f"{patient_name} 환자 "
-                        "배정 요청이 마감되었습니다."
+                        "배정 요청이 "
+                        "마감되었습니다."
                     ),
                     description=(
                         "다른 간병인의 수락으로 "
@@ -1632,6 +1676,7 @@ class CaregiverService:
                     },
                 )
             )
+
         db.commit()
         db.refresh(assignment)
 

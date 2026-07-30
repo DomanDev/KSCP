@@ -26,6 +26,14 @@ from app.models.survey import SurveyResponse
 from app.models.user import User
 from app.schemas.caregiver import CaregiverAssignmentRead
 from app.core.service_time import (get_service_today,)
+from app.models.in_app_notification import (
+    InAppNotificationCategory,
+    InAppNotificationPriority,
+    InAppNotificationType,
+)
+from app.services.in_app_notification_service import (
+    InAppNotificationService,
+)
 
 TimeRange = tuple[int, int]
 WeeklyTimeSlots = dict[
@@ -1085,10 +1093,68 @@ class CaregiverService:
             requested_by=requested_by,
         )
         db.add(assignment)
+        db.flush()
+
+        if (
+            caregiver.user_id
+            is not None
+        ):
+            (
+                InAppNotificationService
+                .create_notification(
+                    db,
+                    recipient_user_id=(
+                        caregiver.user_id
+                    ),
+                    actor_user_id=(
+                        guardian_id
+                    ),
+                    notification_type=(
+                        InAppNotificationType
+                        .ASSIGNMENT_REQUESTED
+                    ),
+                    category=(
+                        InAppNotificationCategory
+                        .ASSIGNMENT
+                    ),
+                    priority=(
+                        InAppNotificationPriority
+                        .HIGH
+                    ),
+                    title=(
+                        f"{patient.name} 환자 "
+                        "배정 요청이 도착했습니다."
+                    ),
+                    description=(
+                        f"{start_date.isoformat()}부터 "
+                        f"{end_date.isoformat()}까지의 "
+                        "배정 요청입니다. "
+                        "케어 계획과 근무 조건을 "
+                        "확인한 후 응답해 주세요."
+                    ),
+                    action_url=(
+                        "/caregiver/requests"
+                    ),
+                    dedupe_key=(
+                        "assignment-requested:"
+                        f"{assignment.id}:"
+                        f"{caregiver.user_id}"
+                    ),
+                    payload={
+                        "assignment_id": str(
+                            assignment.id
+                        ),
+                        "patient_id": str(
+                            patient.id
+                        ),
+                    },
+                )
+            )
+
         db.commit()
         db.refresh(assignment)
-        return assignment
 
+        return assignment
     @staticmethod
     def get_assignment(
         db: Session,
@@ -1437,6 +1503,135 @@ class CaregiverService:
             )
             other_assignment.cancelled_at = now
 
+            patient_name = (
+            patient.name
+            if patient is not None
+            else "환자"
+        )
+
+        (
+            InAppNotificationService
+            .create_notification(
+                db,
+                recipient_user_id=(
+                    assignment.guardian_id
+                ),
+                actor_user_id=(
+                    caregiver_user.id
+                ),
+                notification_type=(
+                    InAppNotificationType
+                    .ASSIGNMENT_ACCEPTED
+                ),
+                category=(
+                    InAppNotificationCategory
+                    .ASSIGNMENT
+                ),
+                priority=(
+                    InAppNotificationPriority
+                    .HIGH
+                ),
+                title=(
+                    f"{locked_caregiver.name} "
+                    f"간병인이 {patient_name} "
+                    "환자 배정을 수락했습니다."
+                ),
+                description=(
+                    "간병인 배정이 확정되었습니다. "
+                    "배정 기간과 최종 케어 계획을 "
+                    "확인해 주세요."
+                ),
+                action_url=(
+                    "/guardian/caregivers"
+                ),
+                dedupe_key=(
+                    "assignment-accepted:"
+                    f"{assignment.id}:"
+                    f"{assignment.guardian_id}"
+                ),
+                payload={
+                    "assignment_id": str(
+                        assignment.id
+                    ),
+                    "patient_id": str(
+                        assignment.patient_id
+                    ),
+                },
+            )
+        )
+
+        for other_assignment in (
+            other_pending_assignments
+        ):
+            other_caregiver = (
+                db.get(
+                    Caregiver,
+                    other_assignment
+                    .caregiver_id,
+                )
+            )
+
+            if (
+                other_caregiver
+                is None
+                or other_caregiver
+                .user_id
+                is None
+            ):
+                continue
+
+            (
+                InAppNotificationService
+                .create_notification(
+                    db,
+                    recipient_user_id=(
+                        other_caregiver
+                        .user_id
+                    ),
+                    actor_user_id=None,
+                    notification_type=(
+                        InAppNotificationType
+                        .ASSIGNMENT_CANCELLED
+                    ),
+                    category=(
+                        InAppNotificationCategory
+                        .ASSIGNMENT
+                    ),
+                    priority=(
+                        InAppNotificationPriority
+                        .NORMAL
+                    ),
+                    title=(
+                        f"{patient_name} 환자 "
+                        "배정 요청이 마감되었습니다."
+                    ),
+                    description=(
+                        "다른 간병인의 수락으로 "
+                        "해당 배정 요청이 자동으로 "
+                        "종료되었습니다."
+                    ),
+                    action_url=(
+                        "/caregiver/requests"
+                    ),
+                    dedupe_key=(
+                        "assignment-auto-closed:"
+                        f"{other_assignment.id}:"
+                        f"{other_caregiver.user_id}"
+                    ),
+                    payload={
+                        "assignment_id": str(
+                            other_assignment.id
+                        ),
+                        "patient_id": str(
+                            assignment.patient_id
+                        ),
+                        "reason": (
+                            "OTHER_CAREGIVER_"
+                            "ACCEPTED"
+                        ),
+                    },
+                )
+            )
         db.commit()
         db.refresh(assignment)
 
@@ -1581,6 +1776,57 @@ class CaregiverService:
 
         patient.care_status = "ACTIVE"
 
+        (
+            InAppNotificationService
+            .create_notification(
+                db,
+                recipient_user_id=(
+                    assignment.guardian_id
+                ),
+                actor_user_id=(
+                    locked_caregiver.user_id
+                ),
+                notification_type=(
+                    InAppNotificationType
+                    .ASSIGNMENT_STARTED
+                ),
+                category=(
+                    InAppNotificationCategory
+                    .ASSIGNMENT
+                ),
+                priority=(
+                    InAppNotificationPriority
+                    .NORMAL
+                ),
+                title=(
+                    f"{locked_caregiver.name} "
+                    f"간병인이 {patient.name} "
+                    "환자 돌봄을 시작했습니다."
+                ),
+                description=(
+                    "배정 상태가 돌봄 진행 중으로 "
+                    "변경되었습니다."
+                ),
+                action_url=(
+                    "/guardian/patients/"
+                    f"{patient.id}"
+                ),
+                dedupe_key=(
+                    "assignment-started:"
+                    f"{assignment.id}:"
+                    f"{assignment.guardian_id}"
+                ),
+                payload={
+                    "assignment_id": str(
+                        assignment.id
+                    ),
+                    "patient_id": str(
+                        patient.id
+                    ),
+                },
+            )
+        )
+
         db.commit()
         db.refresh(assignment)
 
@@ -1611,6 +1857,82 @@ class CaregiverService:
         # MVP에서는 처리 주체와 시각 필드를 재사용합니다.
         assignment.cancelled_by = caregiver_user.id
         assignment.cancelled_at = now
+
+        patient = db.get(
+            Patient,
+            assignment.patient_id,
+        )
+
+        caregiver = (
+            db.query(Caregiver)
+            .filter(
+                Caregiver.user_id
+                == caregiver_user.id
+            )
+            .first()
+        )
+
+        patient_name = (
+            patient.name
+            if patient is not None
+            else "환자"
+        )
+
+        caregiver_name = (
+            caregiver.name
+            if caregiver is not None
+            else "간병인"
+        )
+
+        (
+            InAppNotificationService
+            .create_notification(
+                db,
+                recipient_user_id=(
+                    assignment.guardian_id
+                ),
+                actor_user_id=(
+                    caregiver_user.id
+                ),
+                notification_type=(
+                    InAppNotificationType
+                    .ASSIGNMENT_REJECTED
+                ),
+                category=(
+                    InAppNotificationCategory
+                    .ASSIGNMENT
+                ),
+                priority=(
+                    InAppNotificationPriority
+                    .HIGH
+                ),
+                title=(
+                    f"{caregiver_name} 간병인이 "
+                    f"{patient_name} 환자 "
+                    "배정 요청을 거절했습니다."
+                ),
+                description=(
+                    "다른 간병인을 선택해 "
+                    "새 배정 요청을 진행해 주세요."
+                ),
+                action_url=(
+                    "/guardian/caregivers"
+                ),
+                dedupe_key=(
+                    "assignment-rejected:"
+                    f"{assignment.id}:"
+                    f"{assignment.guardian_id}"
+                ),
+                payload={
+                    "assignment_id": str(
+                        assignment.id
+                    ),
+                    "patient_id": str(
+                        assignment.patient_id
+                    ),
+                },
+            )
+        )
 
         db.commit()
         db.refresh(assignment)
@@ -1786,6 +2108,92 @@ class CaregiverService:
             else:
                 patient.care_status = "REGISTERED"
 
+
+        notification_patient = (
+            patient
+            if patient is not None
+            else db.get(
+                Patient,
+                assignment.patient_id,
+            )
+        )
+
+        notification_caregiver = (
+            db.get(
+                Caregiver,
+                assignment.caregiver_id,
+            )
+        )
+
+        if (
+            notification_caregiver
+            is not None
+            and notification_caregiver
+            .user_id
+            is not None
+        ):
+            patient_name = (
+                notification_patient.name
+                if notification_patient
+                is not None
+                else "환자"
+            )
+
+            (
+                InAppNotificationService
+                .create_notification(
+                    db,
+                    recipient_user_id=(
+                        notification_caregiver
+                        .user_id
+                    ),
+                    actor_user_id=(
+                        guardian.id
+                    ),
+                    notification_type=(
+                        InAppNotificationType
+                        .ASSIGNMENT_CANCELLED
+                    ),
+                    category=(
+                        InAppNotificationCategory
+                        .ASSIGNMENT
+                    ),
+                    priority=(
+                        InAppNotificationPriority
+                        .HIGH
+                    ),
+                    title=(
+                        f"{patient_name} 환자 "
+                        "배정이 취소되었습니다."
+                    ),
+                    description=(
+                        "보호자가 배정을 "
+                        "취소했습니다. 예정된 "
+                        "근무 일정을 확인해 주세요."
+                    ),
+                    action_url=(
+                        "/caregiver/requests"
+                    ),
+                    dedupe_key=(
+                        "assignment-guardian-"
+                        "cancelled:"
+                        f"{assignment.id}:"
+                        f"{notification_caregiver.user_id}"
+                    ),
+                    payload={
+                        "assignment_id": str(
+                            assignment.id
+                        ),
+                        "patient_id": str(
+                            assignment.patient_id
+                        ),
+                        "reason": (
+                            "GUARDIAN_CANCELLED"
+                        ),
+                    },
+                )
+            )
+
         db.commit()
         db.refresh(assignment)
 
@@ -1898,6 +2306,146 @@ class CaregiverService:
                 patient.care_status = (
                     "REGISTERED"
                 )
+
+        notification_patient = (
+            patient
+            if patient is not None
+            else db.get(
+                Patient,
+                assignment.patient_id,
+            )
+        )
+
+        notification_caregiver = (
+            db.get(
+                Caregiver,
+                assignment.caregiver_id,
+            )
+        )
+
+        patient_name = (
+            notification_patient.name
+            if notification_patient
+            is not None
+            else "환자"
+        )
+
+        (
+            InAppNotificationService
+            .create_notification(
+                db,
+                recipient_user_id=(
+                    assignment.guardian_id
+                ),
+                actor_user_id=(
+                    admin.id
+                ),
+                notification_type=(
+                    InAppNotificationType
+                    .ASSIGNMENT_CANCELLED
+                ),
+                category=(
+                    InAppNotificationCategory
+                    .ASSIGNMENT
+                ),
+                priority=(
+                    InAppNotificationPriority
+                    .HIGH
+                ),
+                title=(
+                    f"{patient_name} 환자 "
+                    "배정이 관리자에 의해 "
+                    "취소되었습니다."
+                ),
+                description=(
+                    "배정 현황을 확인하고 "
+                    "필요한 경우 새 간병인 "
+                    "배정을 진행해 주세요."
+                ),
+                action_url=(
+                    "/guardian/caregivers"
+                ),
+                dedupe_key=(
+                    "assignment-admin-"
+                    "cancelled-guardian:"
+                    f"{assignment.id}:"
+                    f"{assignment.guardian_id}"
+                ),
+                payload={
+                    "assignment_id": str(
+                        assignment.id
+                    ),
+                    "patient_id": str(
+                        assignment.patient_id
+                    ),
+                    "reason": (
+                        "ADMIN_CANCELLED"
+                    ),
+                },
+            )
+        )
+
+        if (
+            notification_caregiver
+            is not None
+            and notification_caregiver
+            .user_id
+            is not None
+        ):
+            (
+                InAppNotificationService
+                .create_notification(
+                    db,
+                    recipient_user_id=(
+                        notification_caregiver
+                        .user_id
+                    ),
+                    actor_user_id=(
+                        admin.id
+                    ),
+                    notification_type=(
+                        InAppNotificationType
+                        .ASSIGNMENT_CANCELLED
+                    ),
+                    category=(
+                        InAppNotificationCategory
+                        .ASSIGNMENT
+                    ),
+                    priority=(
+                        InAppNotificationPriority
+                        .HIGH
+                    ),
+                    title=(
+                        f"{patient_name} 환자 "
+                        "배정이 관리자에 의해 "
+                        "취소되었습니다."
+                    ),
+                    description=(
+                        "예정된 근무와 환자 목록을 "
+                        "다시 확인해 주세요."
+                    ),
+                    action_url=(
+                        "/caregiver/requests"
+                    ),
+                    dedupe_key=(
+                        "assignment-admin-"
+                        "cancelled-caregiver:"
+                        f"{assignment.id}:"
+                        f"{notification_caregiver.user_id}"
+                    ),
+                    payload={
+                        "assignment_id": str(
+                            assignment.id
+                        ),
+                        "patient_id": str(
+                            assignment.patient_id
+                        ),
+                        "reason": (
+                            "ADMIN_CANCELLED"
+                        ),
+                    },
+                )
+            )
 
         db.commit()
         db.refresh(assignment)

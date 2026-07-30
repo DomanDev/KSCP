@@ -17,6 +17,18 @@ from app.services.audit_service import AuditService
 from app.services.notification_service import NotificationService
 from app.services.report_revision_service import ReportRevisionService
 from app.models.ai_request import AIRequest, AIRequestStatus
+from app.models.in_app_notification import (
+    InAppNotificationCategory,
+    InAppNotificationPriority,
+    InAppNotificationType,
+)
+from app.models.patient import Patient
+from app.models.survey import (
+    SurveyResponse,
+)
+from app.services.in_app_notification_service import (
+    InAppNotificationService,
+)
 
 router = APIRouter()
 
@@ -209,6 +221,90 @@ def approve_report_revision(
 
         # 최종 승인까지 끝났으므로 보호자의 AI 요청을 완료 처리합니다.
         ai_request.status = AIRequestStatus.COMPLETED.value
+
+        survey_response = db.get(
+            SurveyResponse,
+            revision.survey_response_id,
+        )
+
+        patient = (
+            db.get(
+                Patient,
+                survey_response.patient_id,
+            )
+            if survey_response
+            is not None
+            else None
+        )
+
+        patient_name = (
+            patient.name
+            if patient is not None
+            else "환자"
+        )
+
+        action_url = (
+            "/guardian/ai-schedule"
+            if patient is None
+            else (
+                "/guardian/ai-schedule"
+                f"?patientId={patient.id}"
+            )
+        )
+
+        (
+            InAppNotificationService
+            .create_notification(
+                db,
+                recipient_user_id=(
+                    revision.user_id
+                ),
+                actor_user_id=(
+                    current_admin.id
+                ),
+                notification_type=(
+                    InAppNotificationType
+                    .AI_PLAN_APPROVED
+                ),
+                category=(
+                    InAppNotificationCategory
+                    .AI_PLAN
+                ),
+                priority=(
+                    InAppNotificationPriority
+                    .HIGH
+                ),
+                title=(
+                    f"{patient_name} 환자의 "
+                    "AI 케어 계획이 "
+                    "최종 승인되었습니다."
+                ),
+                description=(
+                    "최종 승인된 케어 계획과 "
+                    "주간 상세 일정을 "
+                    "확인할 수 있습니다."
+                ),
+                action_url=(
+                    action_url
+                ),
+                dedupe_key=(
+                    "ai-plan-approved:"
+                    f"{revision.id}:"
+                    f"{revision.user_id}"
+                ),
+                payload={
+                    "report_revision_id": str(
+                        revision.id
+                    ),
+                    "patient_id": (
+                        str(patient.id)
+                        if patient
+                        is not None
+                        else None
+                    ),
+                },
+            )
+        )
 
         db.commit()
         db.refresh(revision)

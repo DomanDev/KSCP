@@ -11,7 +11,34 @@ from app.schemas.care_record import (
     CareRecordUpsert,
     ScheduleChecklistUpsert,
 )
+from app.models.caregiver import (
+    Caregiver,
+)
+from app.models.in_app_notification import (
+    InAppNotificationCategory,
+    InAppNotificationPriority,
+    InAppNotificationType,
+)
+from app.models.patient import (
+    Patient,
+)
+from app.services.in_app_notification_service import (
+    InAppNotificationService,
+)
 
+def has_substantive_care_detail(
+    record: CareRecord,
+) -> bool:
+    return any(
+        bool(value)
+        for value in (
+            record.checklist,
+            record.observation,
+            record.meals,
+            record.bowel_sleep,
+            record.handover,
+        )
+    )
 
 class CareRecordService:
     @staticmethod
@@ -57,34 +84,158 @@ class CareRecordService:
     def upsert_daily_record(
         db: Session,
         *,
-        assignment: CaregiverAssignment,
+        assignment:
+            CaregiverAssignment,
         caregiver_id: UUID,
         payload: CareRecordUpsert,
     ) -> CareRecord:
         record = (
-            CareRecordService.get_daily_record(
+            CareRecordService
+            .get_daily_record(
                 db,
-                assignment_id=assignment.id,
-                care_date=payload.care_date,
-                caregiver_id=caregiver_id,
+                assignment_id=(
+                    assignment.id
+                ),
+                care_date=(
+                    payload.care_date
+                ),
+                caregiver_id=(
+                    caregiver_id
+                ),
+            )
+        )
+
+        had_substantive_detail = (
+            record is not None
+            and has_substantive_care_detail(
+                record
             )
         )
 
         if record is None:
             record = CareRecord(
-                assignment_id=assignment.id,
-                patient_id=assignment.patient_id,
-                caregiver_id=caregiver_id,
-                care_date=payload.care_date,
+                assignment_id=(
+                    assignment.id
+                ),
+                patient_id=(
+                    assignment.patient_id
+                ),
+                caregiver_id=(
+                    caregiver_id
+                ),
+                care_date=(
+                    payload.care_date
+                ),
             )
 
             db.add(record)
 
-        record.checklist = payload.checklist
-        record.observation = payload.observation
+        record.checklist = (
+            payload.checklist
+        )
+        record.observation = (
+            payload.observation
+        )
         record.meals = payload.meals
-        record.bowel_sleep = payload.bowel_sleep
-        record.handover = payload.handover
+        record.bowel_sleep = (
+            payload.bowel_sleep
+        )
+        record.handover = (
+            payload.handover
+        )
+
+        db.flush()
+
+        has_new_substantive_detail = (
+            has_substantive_care_detail(
+                record
+            )
+        )
+
+        if (
+            not had_substantive_detail
+            and has_new_substantive_detail
+        ):
+            patient = db.get(
+                Patient,
+                assignment.patient_id,
+            )
+
+            caregiver = db.get(
+                Caregiver,
+                caregiver_id,
+            )
+
+            patient_name = (
+                patient.name
+                if patient is not None
+                else "환자"
+            )
+
+            (
+                InAppNotificationService
+                .create_notification(
+                    db,
+                    recipient_user_id=(
+                        assignment.guardian_id
+                    ),
+                    actor_user_id=(
+                        caregiver.user_id
+                        if caregiver
+                        is not None
+                        else None
+                    ),
+                    notification_type=(
+                        InAppNotificationType
+                        .CARE_RECORD_CREATED
+                    ),
+                    category=(
+                        InAppNotificationCategory
+                        .CARE_RECORD
+                    ),
+                    priority=(
+                        InAppNotificationPriority
+                        .NORMAL
+                    ),
+                    title=(
+                        f"{patient_name} 환자의 "
+                        "새 돌봄 기록이 "
+                        "등록되었습니다."
+                    ),
+                    description=(
+                        f"{payload.care_date}"
+                        ".isoformat()} 돌봄 기록을 "
+                        "확인할 수 있습니다."
+                    ),
+                    action_url=(
+                        "/guardian/patients/"
+                        f"{assignment.patient_id}"
+                        "?tab=care-records"
+                    ),
+                    dedupe_key=(
+                        "care-record-created:"
+                        f"{assignment.id}:"
+                        f"{payload.care_date}"
+                        ".isoformat()}:"
+                        f"{assignment.guardian_id}"
+                    ),
+                    payload={
+                        "record_id": str(
+                            record.id
+                        ),
+                        "assignment_id": str(
+                            assignment.id
+                        ),
+                        "patient_id": str(
+                            assignment.patient_id
+                        ),
+                        "care_date": (
+                            payload.care_date
+                            .isoformat()
+                        ),
+                    },
+                )
+            )
 
         db.commit()
         db.refresh(record)

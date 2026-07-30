@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-
 import { logout } from "@/lib/auth";
 import { AppIcon, type AppIconName } from "@/components/icons/AppIcon";
 import { getMyCaregiverProfile } from "../_lib/caregiverApi";
+import NotificationBell from "@/components/notifications/NotificationBell";
 
 const caregiverMenuItems: {
   label: string;
@@ -27,7 +27,6 @@ const caregiverMenuItems: {
 export default function CaregiverShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const [isNotificationOpen, setIsNotificationOpen] = useState(false);
   const [caregiverName, setCaregiverName] = useState("간병인");
 
   useEffect(() => {
@@ -164,47 +163,9 @@ export default function CaregiverShell({ children }: { children: ReactNode }) {
               <option value="en">EN</option>
             </select>
 
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setIsNotificationOpen((prev) => !prev)}
-                className="relative flex h-10 w-10 items-center justify-center rounded-full border border-[#e0cfc0] bg-white text-slate-700 shadow-sm transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
-                aria-label="알림 열기"
-              >
-                <AppIcon name="bell" size={17}/>
-                <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-[#b85c3d] ring-2 ring-white" />
-              </button>
-
-              {isNotificationOpen && (
-                <section className="absolute right-0 mt-3 w-[340px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-3xl border border-[#ead7c8] bg-white shadow-2xl">
-                  <header className="border-b border-[#ead7c8] px-4 py-3">
-                    <h2 className="font-bold text-slate-900">알림</h2>
-                    <p className="mt-1 text-xs text-slate-400">오늘 방문 일정과 기록 요청을 확인합니다.</p>
-                  </header>
-                  <div className="p-3">
-                    <Link
-                      href="/caregiver/messages"
-                      onClick={() => setIsNotificationOpen(false)}
-                      className="block rounded-2xl bg-[#fffaf6] px-4 py-3 transition hover:bg-[#fff1e8]"
-                    >
-                      <p className="text-sm font-bold text-slate-800">오늘 돌봄 기록 작성이 필요합니다.</p>
-                      <p className="mt-1 text-xs leading-5 text-slate-500">
-                        방문 후 돌봄 기록을 작성하면 보호자에게 공유됩니다.
-                      </p>
-                    </Link>
-                  </div>
-                  <footer className="border-t border-[#ead7c8] p-3">
-                    <Link
-                      href="/caregiver/messages"
-                      onClick={() => setIsNotificationOpen(false)}
-                      className="flex w-full items-center justify-center rounded-xl bg-[#b85c3d] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
-                    >
-                      메시지함 전체 보기
-                    </Link>
-                  </footer>
-                </section>
-              )}
-            </div>
+            <NotificationBell
+              allHref="/caregiver/messages"
+            />
 
             <Link
               href="/caregiver/profile"

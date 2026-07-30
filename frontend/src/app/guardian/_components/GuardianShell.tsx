@@ -2,18 +2,10 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-
+import { useEffect, useState, type ReactNode } from "react";
 import { getMe, logout, type UserRole } from "@/lib/auth";
-
-import {
-  GUARDIAN_NOTIFICATION_UPDATED_EVENT,
-  formatNotificationTime,
-  getCategoryClassName,
-  guardianNotifications,
-  readGuardianNotificationReadIds,
-  saveGuardianNotificationReadIds,
-} from "../_lib/guardianNotifications";
+import NotificationBell
+  from "@/components/notifications/NotificationBell";
 
 type GuardianSidebarIconName =
   | "home"
@@ -156,8 +148,6 @@ export default function GuardianShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const [isNotificationOpen, setIsNotificationOpen] = useState(false);
-  const [readIds, setReadIds] = useState<string[]>([]);
   const [currentUser, setCurrentUser] = useState<UserMeResponse | null>(null);
 
   useEffect(() => {
@@ -189,41 +179,6 @@ export default function GuardianShell({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  useEffect(() => {
-    function syncReadIds() {
-      setReadIds(readGuardianNotificationReadIds());
-    }
-
-    syncReadIds();
-
-    window.addEventListener("storage", syncReadIds);
-    window.addEventListener(GUARDIAN_NOTIFICATION_UPDATED_EVENT, syncReadIds);
-
-    return () => {
-      window.removeEventListener("storage", syncReadIds);
-      window.removeEventListener(GUARDIAN_NOTIFICATION_UPDATED_EVENT, syncReadIds);
-    };
-  }, []);
-
-  useEffect(() => {
-    setIsNotificationOpen(false);
-  }, [pathname]);
-
-  const notificationState = useMemo(() => {
-    const readIdSet = new Set(readIds);
-
-    const items = guardianNotifications.map((notification) => ({
-      ...notification,
-      isRead: notification.read || readIdSet.has(notification.id),
-    }));
-
-    return {
-      items,
-      unreadCount: items.filter((notification) => !notification.isRead).length,
-      recentItems: items.slice(0, 5),
-    };
-  }, [readIds]);
-
   const displayName =
     currentUser?.name?.trim() ||
     (currentUser ? getFallbackNameFromEmail(currentUser.email) : "보호자");
@@ -237,16 +192,6 @@ export default function GuardianShell({ children }: { children: ReactNode }) {
   const accountTitle = currentUser ? `${displayName} ${roleLabel}님` : "보호자님";
 
   const profileInitial = getInitial(displayName);
-
-  function markNotificationRead(notificationId: string) {
-    saveGuardianNotificationReadIds(Array.from(new Set([...readIds, notificationId])));
-  }
-
-  function markAllNotificationsRead() {
-    saveGuardianNotificationReadIds(
-      guardianNotifications.map((notification) => notification.id),
-    );
-  }
 
   function handleLogout() {
     logout();
@@ -369,94 +314,10 @@ export default function GuardianShell({ children }: { children: ReactNode }) {
               <option value="en">EN</option>
             </select>
 
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setIsNotificationOpen((previous) => !previous)}
-                className="relative flex h-10 w-10 items-center justify-center rounded-full border border-[#e0cfc0] bg-white text-slate-700 shadow-sm transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
-                aria-label="알림 열기"
-                aria-expanded={isNotificationOpen}
-              >
-                <BellIcon />
-
-                {notificationState.unreadCount > 0 && (
-                  <span className="absolute -right-2 -top-2 min-w-6 rounded-full bg-[#b85c3d] px-1.5 py-0.5 text-xs font-bold text-white">
-                    {notificationState.unreadCount}
-                  </span>
-                )}
-              </button>
-
-              {isNotificationOpen && (
-                <section className="absolute right-0 mt-3 w-[360px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-3xl border border-[#ead7c8] bg-white shadow-2xl">
-                  <header className="flex items-center justify-between border-b border-[#ead7c8] px-4 py-3">
-                    <div>
-                      <h2 className="font-bold text-slate-900">알림</h2>
-
-                      <p className="mt-1 text-xs text-slate-400">
-                        미확인 {notificationState.unreadCount}건
-                      </p>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={markAllNotificationsRead}
-                      className="rounded-lg border border-[#ead7c8] px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
-                    >
-                      모두 읽음
-                    </button>
-                  </header>
-
-                  <div className="max-h-[420px] overflow-y-auto p-2">
-                    {notificationState.recentItems.map((notification) => (
-                      <Link
-                        key={notification.id}
-                        href={notification.href}
-                        onClick={() => {
-                          markNotificationRead(notification.id);
-                          setIsNotificationOpen(false);
-                        }}
-                        className={`block rounded-2xl px-3 py-3 transition hover:bg-[#fff6ef] ${
-                          notification.isRead ? "opacity-75" : "bg-[#fffaf6]"
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <span
-                            className={`rounded-md border px-2 py-1 text-[11px] font-semibold ${getCategoryClassName(
-                              notification.category,
-                            )}`}
-                          >
-                            {notification.category}
-                          </span>
-
-                          <span className="text-xs text-slate-400">
-                            {formatNotificationTime(notification.createdAt)}
-                          </span>
-                        </div>
-
-                        <p className="mt-2 line-clamp-2 text-sm font-bold text-slate-800">
-                          {notification.title}
-                        </p>
-
-                        <p className="mt-1 line-clamp-2 text-xs leading-5 text-slate-500">
-                          {notification.description}
-                        </p>
-                      </Link>
-                    ))}
-                  </div>
-
-                  <footer className="border-t border-[#ead7c8] p-3">
-                    <Link
-                      href="/guardian/messages"
-                      onClick={() => setIsNotificationOpen(false)}
-                      className="flex w-full items-center justify-center rounded-xl bg-[#b85c3d] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
-                    >
-                      메시지함 전체 보기
-                    </Link>
-                  </footer>
-                </section>
-              )}
-            </div>
-
+            <NotificationBell
+              allHref="/guardian/messages"
+            />
+            
             <Link
               href="/guardian/profile"
               className="flex items-center gap-2 rounded-full px-2 py-1 transition hover:bg-[#f3eee7]"

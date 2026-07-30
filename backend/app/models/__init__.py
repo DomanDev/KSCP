@@ -31,6 +31,12 @@ from app.models.caregiver_match_request import (
     CaregiverMatchRequestStatus,
 )
 from app.models.care_record import CareRecord
+from app.models.in_app_notification import (
+    InAppNotification,
+    InAppNotificationCategory,
+    InAppNotificationPriority,
+    InAppNotificationType,
+)
 
 __all__ = [
     "AuditActorRole",
@@ -65,4 +71,8 @@ __all__ = [
     "AIRequest",
     "AIRequestStatus",
     "CareRecord",
+    "InAppNotification",
+    "InAppNotificationCategory",
+    "InAppNotificationPriority",
+    "InAppNotificationType",
 ]

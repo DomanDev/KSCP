@@ -12,6 +12,7 @@ type SidebarIconName =
   | "users"
   | "patients"
   | "assignments"
+  | "notifications"
   | "aiApprovals"
   | "caregiverMatching"
   | "billing"
@@ -30,10 +31,10 @@ const adminMenuItems: SidebarItem[] = [
   { label: "환자 관리", href: "/dashboard/patients", icon: "patients" },
   { label: "배정 관리", href: "/dashboard/assignments", icon: "assignments" },
   { label: "AI 승인", href: "/dashboard/ai-approvals", icon: "aiApprovals" },
-  { label: "--케어기버 배정--", href: "/dashboard/caregiver-matching", icon: "caregiverMatching" },
   { label: "청구", href: "/dashboard/billing", icon: "billing" },
   { label: "매출", href: "/dashboard/revenue", icon: "revenue" },
   { label: "감사", href: "/dashboard/audit", icon: "audit" },
+  {  label: "메시지함",  href: "/dashboard/notifications",  icon: "notifications"},
 ];
 
 export default function Sidebar() {
@@ -211,6 +212,12 @@ function SidebarIcon({ name }: { name: SidebarIconName }) {
         <path d="M8 8h8" />
         <path d="M8 12h5" />
         <path d="m8 16 1.5 1.5L13 14" />
+      </IconSvg>
+    ),
+    notifications: (
+      <IconSvg>
+        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+        <path d="M10 21h4" />
       </IconSvg>
     ),
     aiApprovals: (

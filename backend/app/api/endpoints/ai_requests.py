@@ -13,6 +13,15 @@ from app.models.survey import SurveyResponse
 from app.models.ai_request import AIRequest, AIRequestStatus
 from app.services.ai_report_service import AIReportService
 from app.services.audit_service import AuditService
+from app.models.in_app_notification import (
+    InAppNotificationCategory,
+    InAppNotificationPriority,
+    InAppNotificationType,
+)
+from app.models.patient import Patient
+from app.services.in_app_notification_service import (
+    InAppNotificationService,
+)
 
 router = APIRouter()
 
@@ -143,6 +152,70 @@ def create_ai_request(
         )
 
         db.add(ai_request)
+        db.flush()
+
+        patient = db.get(
+            Patient,
+            survey_response.patient_id,
+        )
+
+        patient_name = (
+            patient.name
+            if patient is not None
+            else "환자"
+        )
+
+        (
+            InAppNotificationService
+            .create_for_active_admins(
+                db,
+                actor_user_id=(
+                    current_user.id
+                ),
+                notification_type=(
+                    InAppNotificationType
+                    .AI_REQUESTED
+                ),
+                category=(
+                    InAppNotificationCategory
+                    .AI_PLAN
+                ),
+                priority=(
+                    InAppNotificationPriority
+                    .HIGH
+                ),
+                title=(
+                    f"{patient_name} 환자의 "
+                    "AI 케어 계획 요청이 "
+                    "접수되었습니다."
+                ),
+                description=(
+                    "새 AI 케어 계획 요청을 "
+                    "확인하고 승인 절차를 "
+                    "진행해 주세요."
+                ),
+                action_url=(
+                    "/dashboard/ai-approvals"
+                ),
+                dedupe_prefix=(
+                    "ai-requested:"
+                    f"{ai_request.id}"
+                ),
+                payload={
+                    "ai_request_id": str(
+                        ai_request.id
+                    ),
+                    "survey_response_id": str(
+                        survey_response.id
+                    ),
+                    "patient_id": str(
+                        survey_response
+                        .patient_id
+                    ),
+                },
+            )
+        )
+
         db.commit()
         db.refresh(ai_request)
 

@@ -20,7 +20,6 @@ export default function AdminCaregiverMatchingPage() {
   );
 }
 
-
 function CaregiverMatchingPageFallback() {
   return (
     <section className="rounded-3xl border border-[#ead7c8] bg-white p-10 text-center shadow-sm">

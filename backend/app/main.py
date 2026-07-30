@@ -30,6 +30,7 @@ from app.api.endpoints import (
     surveys,
     users,
     caregiver_care_records,
+    in_app_notifications,
 )
 from app.core.rate_limit import limiter
 
@@ -63,6 +64,16 @@ app.include_router(
     caregiver_care_records.router,
     prefix="/api/caregivers/care-records",
     tags=["Caregiver Care Records"],
+)
+
+app.include_router(
+    in_app_notifications.router,
+    prefix=(
+        "/api/in-app-notifications"
+    ),
+    tags=[
+        "In-App Notifications"
+    ],
 )
 
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])

@@ -14,7 +14,8 @@ export type AppIconName =
   | "messages"
   | "workHours"
   | "bell"
-  | "logout";
+  | "logout"
+  | "billing";
 
 type AppIconProps = {
   name: AppIconName;
@@ -169,6 +170,14 @@ const iconMap: Record<
 
       <path d="M16 17l5-5-5-5" />
       <path d="M21 12H9" />
+    </>
+  ),
+  billing: (
+    <>
+      <path d="M7 3.5h10a2 2 0 0 1 2 2v15l-3-1.5-3 1.5-3-1.5-3 1.5v-15a2 2 0 0 1 2-2Z" />
+      <path d="M9.5 8h5" />
+      <path d="M9.5 12h5" />
+      <path d="M9.5 16h3" />
     </>
   ),
 };

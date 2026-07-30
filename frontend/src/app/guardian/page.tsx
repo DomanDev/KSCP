@@ -19,6 +19,10 @@ import {
 } from "./_lib/caregiverAssignmentApi";
 import CareProgressSteps
   from "./_components/CareProgressSteps";
+import {
+  AppIcon,
+  type AppIconName,
+} from "@/components/icons/AppIcon";
 
 type PatientApiResponse = {
   id: string;
@@ -116,11 +120,30 @@ type TodayActivity = {
   detail: string;
 };
 
+type GuardianSummaryCard = {
+  title: string;
+  value: string;
+  description: string;
+  href: string;
+  bg: string;
+  icon: AppIconName;
+};
 
-const patientActions = [
+// 청구 백엔드 API 연동 전까지는
+// 실제 금액을 표시하지 않습니다.
+const TEMP_TOTAL_BILLING_AMOUNT:
+  number | null = null;
+
+const patientActions: Array<{
+  label: string;
+  icon: AppIconName;
+  getHref: (
+    patientId: string
+  ) => string;
+}> = [
   {
     label: "AI 케어 스케줄",
-    icon: "▣",
+    icon: "carePlan",
     getHref: (
       patientId: string
     ) =>
@@ -128,7 +151,7 @@ const patientActions = [
   },
   {
     label: "메모",
-    icon: "☵",
+    icon: "messages",
     getHref: (
       patientId: string
     ) =>
@@ -136,7 +159,7 @@ const patientActions = [
   },
   {
     label: "청구",
-    icon: "▤",
+    icon: "billing",
     getHref: (
       patientId: string
     ) =>
@@ -144,7 +167,7 @@ const patientActions = [
   },
   {
     label: "케어 기록",
-    icon: "▥",
+    icon: "records",
     getHref: (
       patientId: string
     ) =>
@@ -369,7 +392,9 @@ export default function GuardianPage() {
 
 
   const summaryCards =
-    useMemo(
+    useMemo<
+      GuardianSummaryCard[]
+    >(
       () => [
         {
           title: "등록 환자",
@@ -379,8 +404,10 @@ export default function GuardianPage() {
                 patientRows.length
               ),
           description: "명",
-          href: "/guardian/patients",
+          href:
+            "/guardian/patients",
           bg: "bg-blue-500",
+          icon: "patients",
         },
         {
           title: "진행중 케어",
@@ -391,8 +418,10 @@ export default function GuardianPage() {
               ),
           description:
             "수락·진행 중",
-          href: "/guardian/patients",
+          href:
+            "/guardian/ai-schedule",
           bg: "bg-emerald-500",
+          icon: "carePlan",
         },
         {
           title: "수락 대기",
@@ -405,22 +434,23 @@ export default function GuardianPage() {
             pendingCount > 0
               ? "건 확인 필요"
               : "없음",
-          href: "/guardian/caregivers",
+          href:
+            "/guardian/caregivers",
           bg: "bg-yellow-500",
+          icon: "requests",
         },
         {
-          title: "오늘 일정",
-          value: isLoading
-            ? "-"
-            : String(
-                todayActivities.length
-              ),
+          title: "총 청구액",
+          value:
+            formatBillingAmount(
+              TEMP_TOTAL_BILLING_AMOUNT
+            ),
           description:
-            todayActivities.length > 0
-              ? "건"
-              : "예정 없음",
-          href: "/guardian/ai-schedule",
-          bg: "bg-purple-500",
+            "청구 연동 예정",
+          href:
+            "/guardian/billing",
+          bg: "bg-violet-500",
+          icon: "billing",
         },
       ],
       [
@@ -428,7 +458,6 @@ export default function GuardianPage() {
         isLoading,
         patientRows.length,
         pendingCount,
-        todayActivities.length,
       ]
     );
 
@@ -492,17 +521,12 @@ export default function GuardianPage() {
                   </p>
                 </div>
 
-                <span className="text-2xl opacity-80">
-                  {card.title ===
-                  "등록 환자"
-                    ? "♙"
-                    : card.title ===
-                        "진행중 케어"
-                      ? "♡"
-                      : card.title ===
-                          "수락 대기"
-                        ? "◷"
-                        : "▣"}
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/25 text-white">
+                  <AppIcon
+                    name={card.icon}
+                    size={21}
+                    strokeWidth={2}
+                  />
                 </span>
               </div>
             </Link>
@@ -614,7 +638,11 @@ export default function GuardianPage() {
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="text-[#b85c3d]">
-                                ♡
+                                <AppIcon
+                                  name="carePlan"
+                                  size={17}
+                                  strokeWidth={2}
+                                />
                               </span>
 
                               <p className="truncate font-bold text-slate-800">
@@ -720,11 +748,11 @@ export default function GuardianPage() {
                                 action.label
                               }
                             >
-                              <span>
-                                {
-                                  action.icon
-                                }
-                              </span>
+                              <AppIcon
+                                name={action.icon}
+                                size={17}
+                                strokeWidth={2}
+                              />
 
                               <span className="pointer-events-none absolute bottom-10 left-1/2 z-20 hidden -translate-x-1/2 whitespace-nowrap rounded-xl border border-[#ead7c8] bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-lg group-hover:block">
                                 {
@@ -747,7 +775,11 @@ export default function GuardianPage() {
           <div className="flex items-center justify-between border-b border-[#ead7c8] px-6 py-4">
             <div className="flex items-center gap-2">
               <span className="text-purple-500">
-                ◷
+                <AppIcon
+                  name="schedule"
+                  size={18}
+                  strokeWidth={2}
+                />
               </span>
 
               <h2 className="font-bold">
@@ -780,9 +812,13 @@ export default function GuardianPage() {
             ) : todayActivities.length ===
               0 ? (
               <div className="rounded-3xl border border-dashed border-[#ead7c8] bg-[#fffaf6] p-10 text-center">
-                <p className="text-4xl text-slate-300">
-                  ▱
-                </p>
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-white text-slate-300">
+                  <AppIcon
+                    name="schedule"
+                    size={28}
+                    strokeWidth={1.8}
+                  />
+                </div>
 
                 <p className="mt-4 text-sm text-slate-500">
                   아직 오늘 활동이
@@ -1331,5 +1367,19 @@ function getPatientInitial(
   return (
     patientName.trim()[0] ||
     "환"
+  );
+}
+
+function formatBillingAmount(
+  amount: number | null
+): string {
+  if (amount === null) {
+    return "-";
+  }
+
+  return (
+    `${new Intl.NumberFormat(
+      "ko-KR"
+    ).format(amount)}원`
   );
 }

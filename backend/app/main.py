@@ -13,6 +13,7 @@ from app.api.endpoints import (
     admin_ai_reports,
     admin_audit_logs,
     admin_caregivers,
+    admin_dashboard,
     admin_invoices,
     admin_notifications,
     admin_patients,
@@ -32,6 +33,7 @@ from app.api.endpoints import (
     caregiver_care_records,
     in_app_notifications,
 )
+
 from app.core.rate_limit import limiter
 
 ENV = settings.environment
@@ -146,6 +148,11 @@ app.include_router(
     admin_users.router,
     prefix="/api/admin/users",
     tags=["Admin Users"],
+)
+app.include_router(
+    admin_dashboard.router,
+    prefix="/api/admin/dashboard",
+    tags=["Admin Dashboard"],
 )
 app.include_router(results.router, prefix="/api/results", tags=["Results"])
 app.include_router(

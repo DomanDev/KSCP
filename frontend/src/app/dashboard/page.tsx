@@ -1,70 +1,308 @@
-import Link from "next/link";
+"use client";
 
-const summaryCards = [
+import Link from "next/link";
+import {
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+
+import {
+  getAdminDashboardSummary,
+  type AdminDashboardSummary,
+} from "./_lib/adminDashboardApi";
+
+
+type SummaryCard = {
+  title: string;
+  value: string;
+  description: string;
+  bg: string;
+  href: string;
+};
+
+
+type OperationMetric = {
+  title: string;
+  value: string;
+  description: string;
+  bg: string;
+  href?: string;
+  isConnected: boolean;
+};
+
+
+const quickActions = [
   {
-    title: "전체 사용자",
-    value: "56",
-    description: "보호자 40 · 간병인 16",
-    bg: "bg-blue-500",
+    label: "AI 스케줄 승인",
+    href:
+      "/dashboard/ai-approvals",
+  },
+  {
+    label: "사용자 관리",
     href: "/dashboard/users",
   },
   {
-    title: "등록 환자",
-    value: "62",
-    description: "전체 62명 중 활성",
-    bg: "bg-purple-500",
-    href: "/dashboard/patients",
+    label: "배정 관리",
+    href:
+      "/dashboard/assignments",
   },
   {
-    title: "활성 배정",
-    value: "60",
-    description: "전체 63건",
-    bg: "bg-emerald-500",
-    href: "/dashboard/assignments",
-  },
-  {
-    title: "미수금 청구서",
-    value: "17",
-    description: "연체 6건 포함",
-    bg: "bg-red-500",
-    href: "/dashboard/billing",
+    label: "알림함",
+    href:
+      "/dashboard/notifications",
   },
 ];
 
-const operationMetrics = [
-  ["AI 스케줄 승인 대기", "10", "bg-violet-50", ""],
-  ["완료된 방문", "1370", "bg-emerald-50", ""],
-  ["방문 결근", "44", "bg-yellow-50", ""],
-  ["감사 로그", "20", "bg-blue-50", ""],
-  ["지원 메시지", "180", "bg-pink-50", ""],
-  ["매출 현황", "매출 보기 ›", "bg-slate-50", "/dashboard/revenue"],
-];
 
 export default function DashboardPage() {
+  const [
+    summary,
+    setSummary,
+  ] = useState<
+    AdminDashboardSummary | null
+  >(null);
+
+  const [
+    isLoading,
+    setIsLoading,
+  ] = useState(true);
+
+  const [
+    errorMessage,
+    setErrorMessage,
+  ] = useState("");
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadDashboard() {
+      try {
+        setIsLoading(true);
+        setErrorMessage("");
+
+        const result =
+          await (
+            getAdminDashboardSummary()
+          );
+
+        if (!isMounted) {
+          return;
+        }
+
+        setSummary(result);
+      } catch (error) {
+        console.error(
+          "[ADMIN_DASHBOARD_"
+          + "LOAD_FAILED]",
+          error
+        );
+
+        if (!isMounted) {
+          return;
+        }
+
+        setSummary(null);
+
+        setErrorMessage(
+          "관리자 운영 현황을 "
+          + "불러오지 못했습니다."
+        );
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    void loadDashboard();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const summaryCards =
+    useMemo<SummaryCard[]>(
+      () => [
+        {
+          title: "전체 사용자",
+          value:
+            summary
+              ? String(
+                  summary.total_users
+                )
+              : "-",
+          description:
+            summary
+              ? (
+                  `보호자 ${summary.guardian_users}`
+                  + ` · 간병인 ${summary.caregiver_users}`
+                  + ` · 관리자 ${summary.admin_users}`
+                )
+              : "사용자 집계",
+          bg: "bg-blue-500",
+          href:
+            "/dashboard/users",
+        },
+        {
+          title: "등록 환자",
+          value:
+            summary
+              ? String(
+                  summary.total_patients
+                )
+              : "-",
+          description:
+            summary
+              ? (
+                  `돌봄 중 `
+                  + `${summary.active_patients}명`
+                )
+              : "환자 집계",
+          bg: "bg-purple-500",
+          href:
+            "/dashboard/patients",
+        },
+        {
+          title: "활성 배정",
+          value:
+            summary
+              ? String(
+                  summary
+                    .active_assignments
+                )
+              : "-",
+          description:
+            summary
+              ? (
+                  `전체 `
+                  + `${summary.total_assignments}건`
+                )
+              : "배정 집계",
+          bg: "bg-emerald-500",
+          href:
+            "/dashboard/assignments",
+        },
+        {
+          title: "미수금 청구서",
+          value: "-",
+          description:
+            "청구 API 연동 예정",
+          bg: "bg-red-500",
+          href:
+            "/dashboard/billing",
+        },
+      ],
+      [summary]
+    );
+
+  const operationMetrics =
+    useMemo<OperationMetric[]>(
+      () => [
+        {
+          title:
+            "AI 스케줄 승인 대기",
+          value:
+            summary
+              ? String(
+                  summary
+                    .pending_ai_requests
+                )
+              : "-",
+          description:
+            "보호자 요청 1차 승인 기준",
+          bg: "bg-violet-50",
+          href:
+            "/dashboard/ai-approvals",
+          isConnected: true,
+        },
+        {
+          title: "완료된 방문",
+          value: "미연동",
+          description:
+            "방문 완료 집계 미구현",
+          bg: "bg-emerald-50",
+          isConnected: false,
+        },
+        {
+          title: "방문 결근",
+          value: "미연동",
+          description:
+            "결근 상태 데이터 미구현",
+          bg: "bg-yellow-50",
+          isConnected: false,
+        },
+        {
+          title: "감사 로그",
+          value:
+            summary
+              ? String(
+                  summary.audit_log_count
+                )
+              : "-",
+          description:
+            "전체 감사 기록 기준",
+          bg: "bg-blue-50",
+          href:
+            "/dashboard/audit",
+          isConnected: true,
+        },
+        {
+          title: "지원 메시지",
+          value: "미연동",
+          description:
+            "고객 지원 기능 미구현",
+          bg: "bg-pink-50",
+          isConnected: false,
+        },
+        {
+          title: "매출 현황",
+          value: "매출 보기 ›",
+          description:
+            "매출 집계 API 미연동",
+          bg: "bg-slate-50",
+          href:
+            "/dashboard/revenue",
+          isConnected: false,
+        },
+      ],
+      [summary]
+    );
+
   return (
     <>
       <header className="mb-8 rounded-3xl border border-[#ead7c8] bg-white p-6 shadow-sm">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm font-semibold text-[#b85c3d]">
               CareAdvisor 관리자
             </p>
-            <h1 className="mt-2 text-3xl font-bold">안녕하세요, 관리자님</h1>
+
+            <h1 className="mt-2 text-3xl font-bold">
+              안녕하세요, 관리자님
+            </h1>
+
             <p className="mt-2 text-sm text-slate-500">
-              전체 돌봄 운영 현황을 한눈에 확인할 수 있습니다.
+              전체 돌봄 운영 현황을
+              한눈에 확인할 수 있습니다.
             </p>
           </div>
 
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             <Link
-              href="/dashboard/ai-approvals"
+              href={
+                "/dashboard/ai-approvals"
+              }
               className="rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
             >
               AI 승인
             </Link>
 
             <Link
-              href="/dashboard/assignments"
+              href={
+                "/dashboard/assignments"
+              }
               className="rounded-xl bg-[#b85c3d] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
             >
               배정 관리
@@ -73,74 +311,158 @@ export default function DashboardPage() {
         </div>
       </header>
 
+      {isLoading && (
+        <section className="mb-5 rounded-2xl border border-blue-200 bg-blue-50 px-5 py-4 text-sm font-semibold text-blue-700">
+          실제 운영 데이터를
+          불러오는 중입니다.
+        </section>
+      )}
+
+      {errorMessage && (
+        <section className="mb-5 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-700">
+          {errorMessage}
+        </section>
+      )}
+
       <section className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-        {summaryCards.map((card) => (
-          <Link
-            key={card.title}
-            href={card.href}
-            className={`rounded-3xl ${card.bg} p-6 text-white shadow-sm transition hover:-translate-y-1 hover:shadow-md`}
-          >
-            <p className="text-sm font-semibold opacity-90">{card.title}</p>
-            <h2 className="mt-4 text-4xl font-bold">{card.value}</h2>
-            <p className="mt-2 text-sm opacity-90">{card.description}</p>
-          </Link>
-        ))}
+        {summaryCards.map(
+          (card) => (
+            <Link
+              key={card.title}
+              href={card.href}
+              className={`rounded-3xl ${card.bg} p-6 text-white shadow-sm transition hover:-translate-y-1 hover:shadow-md`}
+            >
+              <p className="text-sm font-semibold opacity-90">
+                {card.title}
+              </p>
+
+              <h2 className="mt-4 text-4xl font-bold">
+                {card.value}
+              </h2>
+
+              <p className="mt-2 text-sm opacity-90">
+                {card.description}
+              </p>
+            </Link>
+          )
+        )}
       </section>
 
       <section className="mt-6 grid gap-6 xl:grid-cols-[1.5fr_0.8fr]">
         <div className="rounded-3xl border border-[#ead7c8] bg-white p-6 shadow-sm">
-          <h2 className="text-xl font-bold">운영 지표</h2>
+          <div>
+            <h2 className="text-xl font-bold">
+              운영 지표
+            </h2>
+
+            <p className="mt-1 text-sm text-slate-500">
+              연동 가능한 지표부터
+              실제 운영 데이터로 표시합니다.
+            </p>
+          </div>
 
           <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {operationMetrics.map(([title, value, bg, href]) => {
-              const content = (
-                <>
-                  <p className="text-sm text-slate-500">{title}</p>
-                  <p className="mt-3 text-2xl font-bold text-[#b85c3d]">
-                    {value}
-                  </p>
-                </>
-              );
+            {operationMetrics.map(
+              (metric) => {
+                const content = (
+                  <>
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-sm text-slate-500">
+                        {metric.title}
+                      </p>
 
-              if (href) {
+                      <span
+                        className={
+                          "rounded-full px-2 py-1 "
+                          + "text-[11px] font-bold "
+                          + (
+                            metric
+                              .isConnected
+                              ? (
+                                  "bg-emerald-100 "
+                                  + "text-emerald-700"
+                                )
+                              : (
+                                  "bg-slate-200 "
+                                  + "text-slate-500"
+                                )
+                          )
+                        }
+                      >
+                        {metric.isConnected
+                          ? "연동"
+                          : "미연동"}
+                      </span>
+                    </div>
+
+                    <p
+                      className={
+                        "mt-3 font-bold "
+                        + (
+                          metric.value
+                            === "미연동"
+                            ? (
+                                "text-lg "
+                                + "text-slate-400"
+                              )
+                            : (
+                                "text-2xl "
+                                + "text-[#b85c3d]"
+                              )
+                        )
+                      }
+                    >
+                      {metric.value}
+                    </p>
+
+                    <p className="mt-2 text-xs leading-5 text-slate-400">
+                      {metric.description}
+                    </p>
+                  </>
+                );
+
+                if (metric.href) {
+                  return (
+                    <Link
+                      key={metric.title}
+                      href={metric.href}
+                      className={`block rounded-2xl ${metric.bg} p-5 transition hover:-translate-y-0.5 hover:shadow-sm`}
+                    >
+                      {content}
+                    </Link>
+                  );
+                }
+
                 return (
-                  <Link
-                    key={title}
-                    href={href}
-                    className={`block rounded-2xl ${bg} p-5 transition hover:-translate-y-0.5 hover:shadow-sm`}
+                  <div
+                    key={metric.title}
+                    className={`rounded-2xl ${metric.bg} p-5`}
                   >
                     {content}
-                  </Link>
+                  </div>
                 );
               }
-
-              return (
-                <div key={title} className={`rounded-2xl ${bg} p-5`}>
-                  {content}
-                </div>
-              );
-            })}
+            )}
           </div>
         </div>
 
         <div className="rounded-3xl border border-[#ead7c8] bg-white p-6 shadow-sm">
-          <h2 className="text-xl font-bold">빠른 액션</h2>
+          <h2 className="text-xl font-bold">
+            빠른 액션
+          </h2>
 
           <div className="mt-5 space-y-3">
-            {[
-              ["AI 스케줄 승인", "/dashboard/ai-approvals"],
-              ["사용자 관리", "/dashboard/users"],
-              ["매출 리포트", "/dashboard/revenue"],
-              ["고객 지원", "/dashboard/messages"],
-            ].map(([label, href]) => (
-              <Link
-                key={label}
-                href={href}
-                className="block w-full rounded-2xl border border-[#ead7c8] bg-white px-4 py-4 text-left font-semibold text-slate-700 transition hover:bg-[#faf7f0] hover:text-[#b85c3d]"
-              >
-                {label}
-              </Link>
-            ))}
+            {quickActions.map(
+              (action) => (
+                <Link
+                  key={action.label}
+                  href={action.href}
+                  className="block w-full rounded-2xl border border-[#ead7c8] bg-white px-4 py-4 text-left font-semibold text-slate-700 transition hover:bg-[#faf7f0] hover:text-[#b85c3d]"
+                >
+                  {action.label}
+                </Link>
+              )
+            )}
           </div>
         </div>
       </section>

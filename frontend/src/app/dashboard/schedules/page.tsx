@@ -235,7 +235,7 @@ export default function AdminSchedulesPage() {
     <>
       <section className="mb-5 rounded-2xl border border-blue-300 bg-blue-50 px-5 py-3 text-sm font-semibold text-slate-700">
         <span className="mr-2 inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#1f3b2d] text-xs text-white">i</span>
-        관리자 뷰 · 전체 환자/케어코디네이터 스케줄을 확인하고 방문 상태를 처리할 수 있습니다.
+        관리자 뷰 · 전체 환자/간병인 스케줄을 확인하고 방문 상태를 처리할 수 있습니다.
       </section>
 
       <header className="mb-5">

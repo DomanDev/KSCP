@@ -129,7 +129,7 @@ export type TodayActivity = {
 
 export const caregiverProfile = {
   name: "권수진",
-  role: "케어코디네이터",
+  role: "간병인",
   weeklyHourLimit: 80,
   baseHourlyRate: 20000,
 };

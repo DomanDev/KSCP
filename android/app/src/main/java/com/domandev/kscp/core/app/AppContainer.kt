@@ -4,7 +4,10 @@ import android.content.Context
 import com.domandev.kscp.BuildConfig
 import com.domandev.kscp.core.network.NetworkFactory
 import com.domandev.kscp.core.network.SecureAccessTokenProvider
+import com.domandev.kscp.data.remote.api.AuthApi
+import com.domandev.kscp.data.remote.api.CaregiverApi
 import com.domandev.kscp.data.repository.AuthRepository
+import com.domandev.kscp.data.repository.CaregiverRepository
 
 class AppContainer(
     context: Context,
@@ -15,8 +18,8 @@ class AppContainer(
             context.applicationContext,
         )
 
-    private val authApi =
-        NetworkFactory.createAuthApi(
+    private val retrofit =
+        NetworkFactory.createRetrofit(
             baseUrl =
                 BuildConfig.API_BASE_URL,
             tokenProvider =
@@ -25,9 +28,25 @@ class AppContainer(
                 BuildConfig.DEBUG,
         )
 
+    private val authApi =
+        retrofit.create(
+            AuthApi::class.java,
+        )
+
+    private val caregiverApi =
+        retrofit.create(
+            CaregiverApi::class.java,
+        )
+
     val authRepository =
         AuthRepository(
             authApi = authApi,
             tokenProvider = tokenProvider,
+        )
+
+    val caregiverRepository =
+        CaregiverRepository(
+            caregiverApi =
+                caregiverApi,
         )
 }

@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import com.domandev.kscp.data.remote.dto.UserDto
 import com.domandev.kscp.data.repository.AuthRepository
 import com.domandev.kscp.feature.profile.ProfileScreen
+import com.domandev.kscp.data.repository.CaregiverRepository
+import com.domandev.kscp.feature.profile.CaregiverProfileHubScreen
 
 private data class RoleTab(
     val id: String,
@@ -150,6 +152,7 @@ fun GuardianAppShell(
 fun CaregiverAppShell(
     user: UserDto,
     authRepository: AuthRepository,
+    caregiverRepository: CaregiverRepository,
     onUserUpdated: (UserDto) -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -197,11 +200,12 @@ fun CaregiverAppShell(
                 )
 
             "profile" ->
-                ProfileScreen(
+                CaregiverProfileHubScreen(
                     user = user,
-                    roleLabel = "간병인",
                     authRepository =
                         authRepository,
+                    caregiverRepository =
+                        caregiverRepository,
                     onUserUpdated =
                         onUserUpdated,
                     onLogout = onLogout,

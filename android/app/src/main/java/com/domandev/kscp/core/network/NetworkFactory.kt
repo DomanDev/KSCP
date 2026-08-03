@@ -1,6 +1,7 @@
 package com.domandev.kscp.core.network
 
 import com.domandev.kscp.data.remote.api.AuthApi
+import com.domandev.kscp.data.remote.api.CaregiverApi
 import java.util.concurrent.TimeUnit
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -17,15 +18,12 @@ object NetworkFactory {
         isLenient = false
     }
 
-    fun createAuthApi(
+    fun createRetrofit(
         baseUrl: String,
-        tokenProvider:
-            AccessTokenProvider,
+        tokenProvider: AccessTokenProvider,
         enableLogging: Boolean,
-    ): AuthApi {
-        require(
-            baseUrl.endsWith("/"),
-        ) {
+    ): Retrofit {
+        require(baseUrl.endsWith("/")) {
             "API Base URL은 /로 끝나야 합니다."
         }
 
@@ -77,6 +75,29 @@ object NetworkFactory {
                 ),
             )
             .build()
-            .create(AuthApi::class.java)
+    }
+
+    fun createAuthApi(
+        baseUrl: String,
+        tokenProvider: AccessTokenProvider,
+        enableLogging: Boolean,
+    ): AuthApi {
+        return createRetrofit(
+            baseUrl = baseUrl,
+            tokenProvider = tokenProvider,
+            enableLogging = enableLogging,
+        ).create(AuthApi::class.java)
+    }
+
+    fun createCaregiverApi(
+        baseUrl: String,
+        tokenProvider: AccessTokenProvider,
+        enableLogging: Boolean,
+    ): CaregiverApi {
+        return createRetrofit(
+            baseUrl = baseUrl,
+            tokenProvider = tokenProvider,
+            enableLogging = enableLogging,
+        ).create(CaregiverApi::class.java)
     }
 }

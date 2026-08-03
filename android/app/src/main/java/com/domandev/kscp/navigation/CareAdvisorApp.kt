@@ -16,11 +16,13 @@ import com.domandev.kscp.feature.auth.SessionRestoreErrorScreen
 import com.domandev.kscp.data.repository.AuthRepository
 import com.domandev.kscp.feature.home.CaregiverAppShell
 import com.domandev.kscp.feature.home.GuardianAppShell
+import com.domandev.kscp.data.repository.CaregiverRepository
 
 @Composable
 fun CareAdvisorApp(
     authViewModel: AuthViewModel,
     authRepository: AuthRepository,
+    caregiverRepository: CaregiverRepository,
 ) {
     val navController =
         rememberNavController()
@@ -201,6 +203,8 @@ fun CareAdvisorApp(
                     user = user,
                     authRepository =
                         authRepository,
+                    caregiverRepository =
+                        caregiverRepository,
                     onUserUpdated =
                         authViewModel::
                             updateCurrentUser,

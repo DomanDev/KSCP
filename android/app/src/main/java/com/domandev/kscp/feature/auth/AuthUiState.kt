@@ -10,7 +10,8 @@ data class AuthUiState(
     val registerName: String = "",
     val registerEmail: String = "",
     val registerPassword: String = "",
-    val registerPasswordConfirmation: String = "",
+    val registerPasswordConfirmation:
+        String = "",
     val registerRole: AndroidUserRole =
         AndroidUserRole.GUARDIAN,
     val agreedToTerms: Boolean = false,
@@ -18,6 +19,13 @@ data class AuthUiState(
 
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
+
+    val isSessionRestoring: Boolean =
+        true,
+    val sessionRestoreFailed: Boolean =
+        false,
+    val sessionErrorMessage: String? =
+        null,
 
     val currentUser: UserDto? = null,
     val authenticatedRole:

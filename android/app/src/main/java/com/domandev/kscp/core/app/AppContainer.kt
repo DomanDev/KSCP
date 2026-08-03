@@ -1,20 +1,28 @@
 package com.domandev.kscp.core.app
 
+import android.content.Context
 import com.domandev.kscp.BuildConfig
-import com.domandev.kscp.core.network.InMemoryAccessTokenProvider
 import com.domandev.kscp.core.network.NetworkFactory
+import com.domandev.kscp.core.network.SecureAccessTokenProvider
 import com.domandev.kscp.data.repository.AuthRepository
 
-class AppContainer {
+class AppContainer(
+    context: Context,
+) {
 
     private val tokenProvider =
-        InMemoryAccessTokenProvider()
+        SecureAccessTokenProvider(
+            context.applicationContext,
+        )
 
     private val authApi =
         NetworkFactory.createAuthApi(
-            baseUrl = BuildConfig.API_BASE_URL,
-            tokenProvider = tokenProvider,
-            enableLogging = BuildConfig.DEBUG,
+            baseUrl =
+                BuildConfig.API_BASE_URL,
+            tokenProvider =
+                tokenProvider,
+            enableLogging =
+                BuildConfig.DEBUG,
         )
 
     val authRepository =

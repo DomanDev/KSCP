@@ -6,6 +6,7 @@ import com.domandev.kscp.data.remote.dto.DevLoginRequestDto
 import com.domandev.kscp.data.remote.dto.LoginRequestDto
 import com.domandev.kscp.data.remote.dto.RegisterRequestDto
 import com.domandev.kscp.data.remote.dto.UserDto
+import retrofit2.HttpException
 
 enum class AndroidUserRole(
     val apiValue: String,
@@ -38,7 +39,9 @@ class AuthRepository(
 
         return try {
             authApi.getMe()
-        } catch (exception: Exception) {
+        } catch (
+            exception: Exception
+        ) {
             tokenProvider.clearToken()
             throw exception
         }
@@ -60,7 +63,9 @@ class AuthRepository(
 
         return try {
             authApi.getMe()
-        } catch (exception: Exception) {
+        } catch (
+            exception: Exception
+        ) {
             tokenProvider.clearToken()
             throw exception
         }
@@ -80,6 +85,32 @@ class AuthRepository(
                 role = role.apiValue,
             ),
         )
+    }
+
+    suspend fun restoreSession():
+        UserDto? {
+        val storedToken =
+            tokenProvider.getToken()
+
+        if (storedToken.isNullOrBlank()) {
+            return null
+        }
+
+        return try {
+            authApi.getMe()
+        } catch (
+            exception: HttpException
+        ) {
+            if (
+                exception.code() == 401 ||
+                exception.code() == 403
+            ) {
+                tokenProvider.clearToken()
+                null
+            } else {
+                throw exception
+            }
+        }
     }
 
     suspend fun getMe(): UserDto {

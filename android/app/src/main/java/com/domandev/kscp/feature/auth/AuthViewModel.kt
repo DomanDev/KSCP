@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 import retrofit2.HttpException
 
 class AuthViewModel(
@@ -23,6 +24,13 @@ class AuthViewModel(
 
     val uiState: StateFlow<AuthUiState> =
         _uiState.asStateFlow()
+
+    private var sessionRestoreJob:
+        Job? = null
+
+    init {
+        restoreSession()
+    }
 
     fun updateEmail(email: String) {
         _uiState.update {
@@ -138,6 +146,82 @@ class AuthViewModel(
                 errorMessage = null,
             )
         }
+    }
+
+    fun restoreSession() {
+        if (
+            sessionRestoreJob
+                ?.isActive == true
+        ) {
+            return
+        }
+
+        sessionRestoreJob =
+            viewModelScope.launch {
+                _uiState.update {
+                    it.copy(
+                        isSessionRestoring =
+                            true,
+                        sessionRestoreFailed =
+                            false,
+                        sessionErrorMessage =
+                            null,
+                        errorMessage = null,
+                    )
+                }
+
+                try {
+                    val user =
+                        authRepository
+                            .restoreSession()
+
+                    if (user == null) {
+                        _uiState.update {
+                            it.copy(
+                                isSessionRestoring =
+                                    false,
+                                sessionRestoreFailed =
+                                    false,
+                                sessionErrorMessage =
+                                    null,
+                                currentUser = null,
+                                authenticatedRole =
+                                    null,
+                            )
+                        }
+                    } else {
+                        completeAuthentication(
+                            user,
+                        )
+                    }
+                } catch (
+                    exception: Exception
+                ) {
+                    _uiState.update {
+                        it.copy(
+                            isSessionRestoring =
+                                false,
+                            sessionRestoreFailed =
+                                true,
+                            sessionErrorMessage =
+                                exception
+                                    .toSessionRestoreMessage(),
+                            currentUser = null,
+                            authenticatedRole =
+                                null,
+                        )
+                    }
+                }
+            }
+    }
+
+    fun continueWithoutStoredSession() {
+        authRepository.logout()
+
+        _uiState.value =
+            AuthUiState(
+                isSessionRestoring = false,
+            )
     }
 
     fun login() {
@@ -321,7 +405,9 @@ class AuthViewModel(
         authRepository.logout()
 
         _uiState.value =
-            AuthUiState()
+            AuthUiState(
+                isSessionRestoring = false,
+            )
     }
 
     private fun executeAuthentication(
@@ -382,11 +468,15 @@ class AuthViewModel(
         _uiState.update {
             it.copy(
                 isLoading = false,
+                isSessionRestoring = false,
+                sessionRestoreFailed = false,
+                sessionErrorMessage = null,
                 currentUser = user,
                 authenticatedRole = role,
                 password = "",
                 registerPassword = "",
-                registerPasswordConfirmation = "",
+                registerPasswordConfirmation =
+                    "",
                 errorMessage = null,
             )
         }
@@ -471,6 +561,21 @@ class AuthViewModel(
 
             else ->
                 "회원가입 처리 중 오류가 발생했습니다."
+        }
+    }
+
+    private fun Exception
+        .toSessionRestoreMessage():
+        String {
+        return when (this) {
+            is IOException ->
+                "서버에 연결할 수 없습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요."
+
+            is HttpException ->
+                "로그인 상태를 확인하지 못했습니다. 서버 상태를 확인한 뒤 다시 시도해 주세요."
+
+            else ->
+                "로그인 상태를 불러오는 중 오류가 발생했습니다."
         }
     }
 

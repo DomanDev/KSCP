@@ -13,6 +13,8 @@ import com.domandev.kscp.feature.auth.LoginScreen
 import com.domandev.kscp.feature.auth.RegisterScreen
 import com.domandev.kscp.feature.home.CaregiverHomeScreen
 import com.domandev.kscp.feature.home.GuardianHomeScreen
+import com.domandev.kscp.feature.auth.SessionLoadingScreen
+import com.domandev.kscp.feature.auth.SessionRestoreErrorScreen
 
 @Composable
 fun CareAdvisorApp(
@@ -26,6 +28,25 @@ fun CareAdvisorApp(
             .uiState
             .collectAsStateWithLifecycle()
             .value
+
+    if (uiState.isSessionRestoring) {
+        SessionLoadingScreen()
+        return
+    }
+
+    if (uiState.sessionRestoreFailed) {
+        SessionRestoreErrorScreen(
+            message =
+                uiState.sessionErrorMessage
+                    ?: "로그인 상태를 확인하지 못했습니다.",
+            onRetry =
+                authViewModel::restoreSession,
+            onContinueWithoutSession =
+                authViewModel::
+                    continueWithoutStoredSession,
+        )
+        return
+    }
 
     LaunchedEffect(
         uiState.authenticatedRole,

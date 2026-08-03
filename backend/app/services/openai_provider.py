@@ -43,10 +43,20 @@ class OpenAIProvider:
         self._client = client
 
     @staticmethod
-    def _validate_api_key(api_key: str | None) -> str | None:
-        """API 키 유효성 검증 (필요시 추가 검증 로직 구현)"""
-        return api_key
-    
+    def _validate_api_key(api_key: str | None) -> str:
+        cleaned = str(api_key or "").strip()
+        lowered = cleaned.lower()
+        if (
+            not cleaned
+            or lowered.startswith("replace-")
+            or "placeholder" in lowered
+            or "change-me" in lowered
+        ):
+            raise OpenAIProviderConfigurationError(
+                "OpenAI API key is required when AI_PROVIDER=openai."
+            )
+        return cleaned
+
     def build_request(self, prompt_input: dict[str, Any]) -> dict[str, Any]:
         return AIReportRequestBuilder.build_request(
             prompt_input,
@@ -291,4 +301,4 @@ class OpenAIProvider:
         if "badrequest" in exc_name or "bad_request" in exc_name or status_code == 400:
             return "AI provider rejected request.", "INVALID_REQUEST"
 
-        return "AI provider request failed.", "UNKNOWN_ERROR" 
+        return "AI provider request failed.", "UNKNOWN_ERROR"

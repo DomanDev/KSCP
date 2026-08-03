@@ -42,12 +42,13 @@ def test_ai_report_output_contract_rejects_unknown_priority() -> None:
         AIReportOutput.model_validate(payload)
 
 
-def test_ai_report_output_contract_rejects_wrong_format() -> None:
+def test_ai_report_output_contract_normalizes_provider_format() -> None:
     payload = valid_report_payload()
     payload["format"] = "provider_specific_format"
 
-    with pytest.raises(ValidationError):
-        AIReportOutput.model_validate(payload)
+    report = AIReportOutput.model_validate(payload)
+
+    assert report.format == AI_REPORT_OUTPUT_FORMAT
 
 
 def test_provider_response_normalizes_result_and_token_usage() -> None:

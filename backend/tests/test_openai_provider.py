@@ -128,7 +128,7 @@ def test_openai_provider_generates_valid_structured_output_with_mock_client() ->
     }
     payload = fake_client.completions.calls[0]
     assert payload["model"] == "future-openai-model"
-    assert payload["temperature"] == 0.2
+    assert payload["temperature"] == 0.5
     assert payload["response_format"].__name__ == "AIReportOutput"
     assert "Sensitive free-text answer" not in str(payload["messages"])
     assert "person@example.com" not in str(payload["messages"])
@@ -168,7 +168,7 @@ def test_openai_provider_rejects_invalid_structured_output() -> None:
 
     with pytest.raises(
         OpenAIProviderError,
-        match="AI provider returned invalid structured output.",
+        match="SCHEMA_VALIDATION_FAIL: Output does not match required schema.",
     ):
         provider.generate_report(sanitized_input())
 
@@ -237,7 +237,7 @@ def test_openai_provider_classifies_known_errors(
         (403, "AI provider permission denied."),
         (429, "AI provider rate limit exceeded."),
         (400, "AI provider rejected request."),
-        (500, "AI provider request failed."),
+        (500, "AI provider internal server error."),
     ],
 )
 def test_openai_provider_classifies_status_without_raw_body(

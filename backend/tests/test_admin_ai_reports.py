@@ -179,7 +179,10 @@ def test_admin_can_create_pending_ai_report(admin_ai_report_context) -> None:
     assert data["generation_status"] == AIReportGenerationStatus.PENDING.value
     assert data["prompt_input_summary"]["answer_keys"] == ["care_needed_reason"]
     assert data["prompt_input_summary"]["normalized_answers"] == {
-        "care_needed_reason": "Sensitive answer must stay out of response."
+        "structured_facts": {},
+        "user_narrative_notes": {
+            "care_needed_reason": "Sensitive answer must stay out of response."
+        },
     }
     assert "raw_answers" not in data["prompt_input_summary"]
     assert "original_result" not in data

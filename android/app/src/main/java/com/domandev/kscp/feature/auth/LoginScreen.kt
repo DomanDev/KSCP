@@ -27,6 +27,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.TextButton
 import com.domandev.kscp.data.repository.AndroidUserRole
 
 @Composable
@@ -39,6 +40,7 @@ fun LoginScreen(
     onDevLoginClick: (
         AndroidUserRole,
     ) -> Unit,
+    onRegisterClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -193,6 +195,21 @@ fun LoginScreen(
             }
         }
 
+        Spacer(
+            modifier =
+                Modifier.height(12.dp),
+        )
+
+        TextButton(
+            onClick = onRegisterClick,
+            modifier =
+                Modifier.fillMaxWidth(),
+            enabled =
+                !uiState.isLoading,
+        ) {
+            Text("계정이 없으신가요? 회원가입")
+        }
+        
         if (showDevLogin) {
             Spacer(
                 modifier =

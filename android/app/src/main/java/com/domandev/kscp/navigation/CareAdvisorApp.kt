@@ -10,6 +10,7 @@ import com.domandev.kscp.BuildConfig
 import com.domandev.kscp.data.repository.AndroidUserRole
 import com.domandev.kscp.feature.auth.AuthViewModel
 import com.domandev.kscp.feature.auth.LoginScreen
+import com.domandev.kscp.feature.auth.RegisterScreen
 import com.domandev.kscp.feature.home.CaregiverHomeScreen
 import com.domandev.kscp.feature.home.GuardianHomeScreen
 
@@ -79,6 +80,52 @@ fun CareAdvisorApp(
                     authViewModel::login,
                 onDevLoginClick =
                     authViewModel::devLogin,
+                onRegisterClick = {
+                    authViewModel
+                        .prepareRegistration()
+
+                    navController.navigate(
+                        AppDestination
+                            .REGISTER,
+                    )
+                },
+            )
+        }
+
+        composable(
+            AppDestination.REGISTER,
+        ) {
+            RegisterScreen(
+                uiState = uiState,
+                onNameChanged =
+                    authViewModel::
+                        updateRegisterName,
+                onEmailChanged =
+                    authViewModel::
+                        updateRegisterEmail,
+                onPasswordChanged =
+                    authViewModel::
+                        updateRegisterPassword,
+                onPasswordConfirmationChanged =
+                    authViewModel::
+                        updateRegisterPasswordConfirmation,
+                onRoleChanged =
+                    authViewModel::
+                        updateRegisterRole,
+                onTermsAgreementChanged =
+                    authViewModel::
+                        updateTermsAgreement,
+                onPrivacyAgreementChanged =
+                    authViewModel::
+                        updatePrivacyAgreement,
+                onRegisterClick =
+                    authViewModel::register,
+                onBackClick = {
+                    authViewModel.clearError()
+
+                    navController
+                        .popBackStack()
+                },
             )
         }
 

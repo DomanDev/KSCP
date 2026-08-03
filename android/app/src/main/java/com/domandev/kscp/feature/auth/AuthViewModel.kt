@@ -42,6 +42,104 @@ class AuthViewModel(
         }
     }
 
+    fun updateRegisterName(name: String) {
+        _uiState.update {
+            it.copy(
+                registerName = name,
+                errorMessage = null,
+            )
+        }
+    }
+
+    fun updateRegisterEmail(email: String) {
+        _uiState.update {
+            it.copy(
+                registerEmail = email,
+                errorMessage = null,
+            )
+        }
+    }
+
+    fun updateRegisterPassword(
+        password: String,
+    ) {
+        _uiState.update {
+            it.copy(
+                registerPassword = password,
+                errorMessage = null,
+            )
+        }
+    }
+
+    fun updateRegisterPasswordConfirmation(
+        passwordConfirmation: String,
+    ) {
+        _uiState.update {
+            it.copy(
+                registerPasswordConfirmation =
+                    passwordConfirmation,
+                errorMessage = null,
+            )
+        }
+    }
+
+    fun updateRegisterRole(
+        role: AndroidUserRole,
+    ) {
+        _uiState.update {
+            it.copy(
+                registerRole = role,
+                errorMessage = null,
+            )
+        }
+    }
+
+    fun updateTermsAgreement(
+        agreed: Boolean,
+    ) {
+        _uiState.update {
+            it.copy(
+                agreedToTerms = agreed,
+                errorMessage = null,
+            )
+        }
+    }
+
+    fun updatePrivacyAgreement(
+        agreed: Boolean,
+    ) {
+        _uiState.update {
+            it.copy(
+                agreedToPrivacy = agreed,
+                errorMessage = null,
+            )
+        }
+    }
+
+    fun prepareRegistration() {
+        _uiState.update {
+            it.copy(
+                registerName = "",
+                registerEmail = "",
+                registerPassword = "",
+                registerPasswordConfirmation = "",
+                registerRole =
+                    AndroidUserRole.GUARDIAN,
+                agreedToTerms = false,
+                agreedToPrivacy = false,
+                errorMessage = null,
+            )
+        }
+    }
+
+    fun clearError() {
+        _uiState.update {
+            it.copy(
+                errorMessage = null,
+            )
+        }
+    }
+
     fun login() {
         val email =
             _uiState.value.email.trim()
@@ -59,7 +157,7 @@ class AuthViewModel(
             return
         }
 
-        if (!email.contains("@")) {
+        if (!isValidEmail(email)) {
             showError(
                 "올바른 이메일 주소를 입력해 주세요.",
             )
@@ -71,6 +169,143 @@ class AuthViewModel(
                 email = email,
                 password = password,
             )
+        }
+    }
+
+    fun register() {
+        val currentState =
+            _uiState.value
+
+        val name =
+            currentState.registerName.trim()
+
+        val email =
+            currentState.registerEmail.trim()
+
+        val password =
+            currentState.registerPassword
+
+        val passwordConfirmation =
+            currentState
+                .registerPasswordConfirmation
+
+        if (name.length !in 2..50) {
+            showError(
+                "이름은 2자 이상 50자 이하로 입력해 주세요.",
+            )
+            return
+        }
+
+        if (!isValidEmail(email)) {
+            showError(
+                "올바른 이메일 주소를 입력해 주세요.",
+            )
+            return
+        }
+
+        if (password.length !in 8..128) {
+            showError(
+                "비밀번호는 8자 이상으로 입력해 주세요.",
+            )
+            return
+        }
+
+        if (!password.any { it.isLetter() }) {
+            showError(
+                "비밀번호에 영문을 포함해 주세요.",
+            )
+            return
+        }
+
+        if (!password.any { it.isDigit() }) {
+            showError(
+                "비밀번호에 숫자를 포함해 주세요.",
+            )
+            return
+        }
+
+        if (
+            password !=
+            passwordConfirmation
+        ) {
+            showError(
+                "비밀번호 확인이 일치하지 않습니다.",
+            )
+            return
+        }
+
+        if (
+            !currentState.agreedToTerms ||
+            !currentState.agreedToPrivacy
+        ) {
+            showError(
+                "필수 약관에 동의해 주세요.",
+            )
+            return
+        }
+
+        if (currentState.isLoading) {
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isLoading = true,
+                    errorMessage = null,
+                )
+            }
+
+            try {
+                authRepository.register(
+                    name = name,
+                    email = email,
+                    password = password,
+                    role =
+                        currentState
+                            .registerRole,
+                )
+
+                val user =
+                    try {
+                        authRepository.login(
+                            email = email,
+                            password = password,
+                        )
+                    } catch (
+                        exception: Exception
+                    ) {
+                        authRepository.logout()
+
+                        _uiState.update {
+                            it.copy(
+                                email = email,
+                                password = "",
+                                isLoading = false,
+                                errorMessage =
+                                    "회원가입은 완료되었지만 자동 로그인에 실패했습니다. 로그인 화면에서 다시 로그인해 주세요.",
+                            )
+                        }
+
+                        return@launch
+                    }
+
+                completeAuthentication(user)
+
+            } catch (
+                exception: Exception
+            ) {
+                authRepository.logout()
+
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage =
+                            exception
+                                .toRegisterUserMessage(),
+                    )
+                }
+            }
         }
     }
 
@@ -107,41 +342,53 @@ class AuthViewModel(
             try {
                 val user = request()
 
-                val role =
-                    AndroidUserRole.entries
-                        .firstOrNull {
-                            it.apiValue ==
-                                user.role
-                        }
+                completeAuthentication(user)
 
-                if (role == null) {
-                    authRepository.logout()
-
-                    showError(
-                        "보호자 또는 간병인 계정만 앱에서 이용할 수 있습니다.",
-                    )
-                    return@launch
-                }
-
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        currentUser = user,
-                        authenticatedRole = role,
-                        password = "",
-                    )
-                }
-            } catch (exception: Exception) {
+            } catch (
+                exception: Exception
+            ) {
                 authRepository.logout()
 
                 _uiState.update {
                     it.copy(
                         isLoading = false,
                         errorMessage =
-                            exception.toUserMessage(),
+                            exception
+                                .toLoginUserMessage(),
                     )
                 }
             }
+        }
+    }
+
+    private fun completeAuthentication(
+        user: UserDto,
+    ) {
+        val role =
+            AndroidUserRole.entries
+                .firstOrNull {
+                    it.apiValue == user.role
+                }
+
+        if (role == null) {
+            authRepository.logout()
+
+            showError(
+                "보호자 또는 간병인 계정만 앱에서 이용할 수 있습니다.",
+            )
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                isLoading = false,
+                currentUser = user,
+                authenticatedRole = role,
+                password = "",
+                registerPassword = "",
+                registerPasswordConfirmation = "",
+                errorMessage = null,
+            )
         }
     }
 
@@ -156,7 +403,18 @@ class AuthViewModel(
         }
     }
 
-    private fun Exception.toUserMessage():
+    private fun isValidEmail(
+        email: String,
+    ): Boolean {
+        val emailPattern =
+            Regex(
+                "^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$",
+            )
+
+        return emailPattern.matches(email)
+    }
+
+    private fun Exception.toLoginUserMessage():
         String {
         return when (this) {
             is HttpException -> {
@@ -183,6 +441,36 @@ class AuthViewModel(
 
             else ->
                 "로그인 처리 중 오류가 발생했습니다."
+        }
+    }
+
+    private fun Exception.toRegisterUserMessage():
+        String {
+        return when (this) {
+            is HttpException -> {
+                when (code()) {
+                    400 ->
+                        "회원가입 정보를 다시 확인해 주세요."
+
+                    409 ->
+                        "이미 사용 중인 이메일입니다."
+
+                    422 ->
+                        "이름, 이메일, 비밀번호 조건을 확인해 주세요."
+
+                    429 ->
+                        "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요."
+
+                    else ->
+                        "회원가입 요청에 실패했습니다. 잠시 후 다시 시도해 주세요."
+                }
+            }
+
+            is IOException ->
+                "서버에 연결할 수 없습니다. 인터넷 연결과 백엔드 주소를 확인해 주세요."
+
+            else ->
+                "회원가입 처리 중 오류가 발생했습니다."
         }
     }
 

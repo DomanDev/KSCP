@@ -28,6 +28,7 @@ class AuthScreenTest {
                     onPasswordChanged = {},
                     onLoginClick = {},
                     onDevLoginClick = {},
+                    onRegisterClick = {},
                 )
             }
         }
@@ -49,5 +50,11 @@ class AuthScreenTest {
                 "관리자 테스트 로그인",
             )
             .assertCountEquals(0)
+
+        composeRule
+            .onNodeWithText(
+                "계정이 없으신가요? 회원가입",
+            )
+            .assertIsDisplayed()
     }
 }

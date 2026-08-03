@@ -22,3 +22,16 @@ frontend/.next/
 
 # local db
 *.sqlite3
+
+$ignoreRule = "/CareAdvisor/"
+
+$alreadyExists = Select-String `
+  -Path ".\.gitignore" `
+  -Pattern "^/CareAdvisor/$" `
+  -Quiet
+
+if (-not $alreadyExists) {
+    Add-Content `
+      -Path ".\.gitignore" `
+      -Value "`n# Prevent duplicate Android Studio project`n/CareAdvisor/"
+}

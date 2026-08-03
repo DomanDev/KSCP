@@ -15,7 +15,6 @@ export type AppIconName =
   | "profile"
   | "messages"
   | "workHours"
-  | "billing"
   | "healthTest"
   | "bell"
   | "logout";
@@ -204,15 +203,6 @@ const iconMap: Record<
       <path d="M21 12H9" />
     </>
   ),
-  billing: (
-    <>
-      <path d="M7 3.5h10a2 2 0 0 1 2 2v15l-3-1.5-3 1.5-3-1.5-3 1.5v-15a2 2 0 0 1 2-2Z" />
-      <path d="M9.5 8h5" />
-      <path d="M9.5 12h5" />
-      <path d="M9.5 16h3" />
-    </>
-  ),
-
   healthTest: (
     <>
       <path d="M20.5 7.5c0 5-8.5 10.5-8.5 10.5S3.5 12.5 3.5 7.5A4.5 4.5 0 0 1 12 5a4.5 4.5 0 0 1 8.5 2.5Z" />

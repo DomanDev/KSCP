@@ -15,8 +15,6 @@ type SidebarIconName =
   | "notifications"
   | "aiApprovals"
   | "caregiverMatching"
-  | "billing"
-  | "revenue"
   | "audit";
 
 type SidebarItem = {
@@ -31,8 +29,6 @@ const adminMenuItems: SidebarItem[] = [
   { label: "환자 관리", href: "/dashboard/patients", icon: "patients" },
   { label: "배정 관리", href: "/dashboard/assignments", icon: "assignments" },
   { label: "AI 승인", href: "/dashboard/ai-approvals", icon: "aiApprovals" },
-  { label: "청구", href: "/dashboard/billing", icon: "billing" },
-  { label: "매출", href: "/dashboard/revenue", icon: "revenue" },
   { label: "감사", href: "/dashboard/audit", icon: "audit" },
   {  label: "메시지함",  href: "/dashboard/notifications",  icon: "notifications"},
 ];
@@ -233,23 +229,6 @@ function SidebarIcon({ name }: { name: SidebarIconName }) {
         <circle cx="17" cy="8" r="3.2" />
         <path d="M13.5 20a4.7 4.7 0 0 1 7 0" />
         <path d="M11.5 12h1" />
-      </IconSvg>
-    ),
-    billing: (
-      <IconSvg>
-        <path d="M7 3.5h10a2 2 0 0 1 2 2v15l-3-1.5-3 1.5-3-1.5-3 1.5v-15a2 2 0 0 1 2-2Z" />
-        <path d="M9.5 8h5" />
-        <path d="M9.5 12h5" />
-        <path d="M9.5 16h3" />
-      </IconSvg>
-    ),
-    revenue: (
-      <IconSvg>
-        <path d="M4 19.5h16" />
-        <path d="M6.5 16.5v-4" />
-        <path d="M12 16.5v-8" />
-        <path d="M17.5 16.5v-11" />
-        <path d="m6.5 11.5 5.5-4 5.5-2" />
       </IconSvg>
     ),
     audit: (

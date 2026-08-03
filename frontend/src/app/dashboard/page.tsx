@@ -184,15 +184,6 @@ export default function DashboardPage() {
           href:
             "/dashboard/assignments",
         },
-        {
-          title: "미수금 청구서",
-          value: "-",
-          description:
-            "청구 API 연동 예정",
-          bg: "bg-red-500",
-          href:
-            "/dashboard/billing",
-        },
       ],
       [summary]
     );
@@ -254,16 +245,6 @@ export default function DashboardPage() {
           description:
             "고객 지원 기능 미구현",
           bg: "bg-pink-50",
-          isConnected: false,
-        },
-        {
-          title: "매출 현황",
-          value: "매출 보기 ›",
-          description:
-            "매출 집계 API 미연동",
-          bg: "bg-slate-50",
-          href:
-            "/dashboard/revenue",
           isConnected: false,
         },
       ],

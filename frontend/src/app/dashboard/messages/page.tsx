@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from "react";
 
 type MessageCategory =
   | "all"
-  | "billing"
   | "ai-schedule"
   | "matching"
   | "care-record"
@@ -38,7 +37,6 @@ const categories: {
   icon: string;
 }[] = [
   { id: "all", label: "전체", description: "모든 관리자 알림", icon: "▦" },
-  { id: "billing", label: "청구", description: "청구서 생성·결제·연체", icon: "₩" },
   { id: "ai-schedule", label: "AI 스케줄 요청", description: "보호자 AI 계획 요청·승인 흐름", icon: "AI" },
   { id: "matching", label: "보호자-간병인 매칭", description: "배정 요청·수락·거절", icon: "↔" },
   { id: "care-record", label: "돌봄 기록", description: "간병인 기록 작성·관리자 수정 알림", icon: "▤" },
@@ -47,20 +45,6 @@ const categories: {
 ];
 
 const initialMessages: AdminMessage[] = [
-  {
-    id: "msg-billing-001",
-    category: "billing",
-    title: "청구서 생성 대기",
-    summary: "송영수 환자 7월 2주차 돌봄 배정에 대한 청구서 생성이 필요합니다.",
-    body: "간병인 권수진의 돌봄 기록이 제출되었고, 체크아웃 완료 상태입니다. 관리자 청구 페이지에서 배정 기반 청구서를 생성할 수 있습니다.",
-    targetLabel: "송영수 · 보호자 강영우",
-    actorLabel: "시스템 자동 알림",
-    createdAt: "2026.07.16 10:24",
-    status: "unread",
-    priority: "높음",
-    actionLabel: "청구 확인",
-    actionPath: "/dashboard/billing",
-  },
   {
     id: "msg-ai-001",
     category: "ai-schedule",
@@ -130,20 +114,6 @@ const initialMessages: AdminMessage[] = [
     priority: "보통",
     actionLabel: "결과 확인",
     actionPath: "/dashboard/health-results",
-  },
-  {
-    id: "msg-billing-002",
-    category: "billing",
-    title: "결제 확인 완료",
-    summary: "강수진 보호자의 7월 1주차 청구 결제가 확인되었습니다.",
-    body: "청구서 결제 상태가 결제 완료로 변경되었습니다. 매출 현황에 해당 수수료가 반영됩니다.",
-    targetLabel: "강수진 · 보호자 계정",
-    actorLabel: "결제 시스템",
-    createdAt: "2026.07.15 14:05",
-    status: "read",
-    priority: "낮음",
-    actionLabel: "매출 확인",
-    actionPath: "/dashboard/revenue",
   },
   {
     id: "msg-system-001",
@@ -229,7 +199,7 @@ export default function AdminMessagesPage() {
     <>
       <section className="mb-5 rounded-2xl border border-blue-300 bg-blue-50 px-5 py-3 text-sm font-semibold text-slate-700">
         <span className="mr-2 inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#1f3b2d] text-xs text-white">i</span>
-        관리자 뷰 · 청구, AI 스케줄 요청, 보호자-간병인 매칭, 돌봄 기록 등 플랫폼 주요 알림을 분류해 확인합니다.
+        관리자 뷰 · AI 스케줄 요청, 보호자-간병인 매칭, 돌봄 기록 등 플랫폼 주요 알림을 분류해 확인합니다.
       </section>
 
       <header className="mb-5 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">

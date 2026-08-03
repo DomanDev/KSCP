@@ -47,16 +47,6 @@ const pageTitles: Array<{
   },
   {
     href:
-      "/dashboard/billing",
-    title: "청구 관리",
-  },
-  {
-    href:
-      "/dashboard/revenue",
-    title: "매출 관리",
-  },
-  {
-    href:
       "/dashboard/audit",
     title: "감사 로그",
   },

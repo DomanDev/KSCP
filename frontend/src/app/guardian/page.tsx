@@ -129,11 +129,6 @@ type GuardianSummaryCard = {
   icon: AppIconName;
 };
 
-// 청구 백엔드 API 연동 전까지는
-// 실제 금액을 표시하지 않습니다.
-const TEMP_TOTAL_BILLING_AMOUNT:
-  number | null = null;
-
 const patientActions: Array<{
   label: string;
   icon: AppIconName;
@@ -156,14 +151,6 @@ const patientActions: Array<{
       patientId: string
     ) =>
       `/guardian/patients/${patientId}?tab=memo`,
-  },
-  {
-    label: "청구",
-    icon: "billing",
-    getHref: (
-      patientId: string
-    ) =>
-      `/guardian/billing?patientId=${patientId}`,
   },
   {
     label: "케어 기록",
@@ -438,19 +425,6 @@ export default function GuardianPage() {
             "/guardian/caregivers",
           bg: "bg-yellow-500",
           icon: "caregivers",
-        },
-        {
-          title: "총 청구액",
-          value:
-            formatBillingAmount(
-              TEMP_TOTAL_BILLING_AMOUNT
-            ),
-          description:
-            "청구 연동 예정",
-          href:
-            "/guardian/billing",
-          bg: "bg-violet-500",
-          icon: "billing",
         },
       ],
       [
@@ -1367,19 +1341,5 @@ function getPatientInitial(
   return (
     patientName.trim()[0] ||
     "환"
-  );
-}
-
-function formatBillingAmount(
-  amount: number | null
-): string {
-  if (amount === null) {
-    return "-";
-  }
-
-  return (
-    `${new Intl.NumberFormat(
-      "ko-KR"
-    ).format(amount)}원`
   );
 }

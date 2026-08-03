@@ -1241,7 +1241,7 @@ function CaregiverAssignmentInfo({ caregiver }: { caregiver: Caregiver }) {
         <div className="space-y-2 text-sm leading-6 text-slate-600">
           <p>· 보호자 화면에서는 배정 요청이 생성되고, 관리자는 상태를 수락/진행/취소/완료로 관리합니다.</p>
           <p>· 관리자 화면의 편집 탭은 간병인 프로필 수정 전용입니다.</p>
-          <p>· 실제 스케줄/청구/돌봄 기록 연동은 다음 단계에서 별도 테이블과 API로 확장합니다.</p>
+          <p>· 실제 스케줄과 돌봄 기록 연동은 다음 단계에서 별도 테이블과 API로 확장합니다.</p>
         </div>
       </DetailCard>
 

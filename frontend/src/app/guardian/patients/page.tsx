@@ -68,12 +68,6 @@ const patientActions = [
     color: "text-blue-500",
   },
   {
-    label: "청구",
-    icon: "☵",
-    getHref: (patientId: string) => `/guardian/billing?patientId=${patientId}`,
-    color: "text-emerald-500",
-  },
-  {
     label: "케어 기록",
     icon: "✎",
     getHref: (patientId: string) =>

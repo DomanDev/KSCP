@@ -3,109 +3,97 @@ package com.domandev.kscp.feature.home
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.domandev.kscp.data.remote.dto.UserDto
 
 @Composable
 fun GuardianHomeScreen(
-    user: UserDto?,
-    onLogout: () -> Unit,
+    user: UserDto,
+    modifier: Modifier = Modifier,
 ) {
-    RoleHomeScreen(
-        roleLabel = "보호자",
-        user = user,
-        onLogout = onLogout,
+    RoleHomeContent(
+        title =
+            "${user.name ?: "보호자"}님, 안녕하세요",
+        description =
+            "환자 등록과 케어 계획을 모바일에서 관리할 수 있습니다.",
+        modifier = modifier,
     )
 }
 
 @Composable
 fun CaregiverHomeScreen(
-    user: UserDto?,
-    onLogout: () -> Unit,
+    user: UserDto,
+    modifier: Modifier = Modifier,
 ) {
-    RoleHomeScreen(
-        roleLabel = "간병인",
-        user = user,
-        onLogout = onLogout,
+    RoleHomeContent(
+        title =
+            "${user.name ?: "간병인"}님, 안녕하세요",
+        description =
+            "배정 요청과 오늘의 돌봄 일정을 확인할 수 있습니다.",
+        modifier = modifier,
     )
 }
 
 @Composable
-private fun RoleHomeScreen(
-    roleLabel: String,
-    user: UserDto?,
-    onLogout: () -> Unit,
+fun FeaturePlaceholderScreen(
+    title: String,
+    description: String,
+    modifier: Modifier = Modifier,
+) {
+    RoleHomeContent(
+        title = title,
+        description = description,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun RoleHomeContent(
+    title: String,
+    description: String,
+    modifier: Modifier,
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
-            .systemBarsPadding()
             .padding(24.dp),
         verticalArrangement =
             Arrangement.Center,
+        horizontalAlignment =
+            Alignment.CenterHorizontally,
     ) {
         Text(
-            text = "CareAdvisor",
+            text = title,
             style =
                 MaterialTheme
                     .typography
                     .headlineSmall,
+            fontWeight =
+                FontWeight.Bold,
+            textAlign =
+                TextAlign.Center,
+        )
+
+        Text(
+            text = description,
+            modifier =
+                Modifier.padding(
+                    top = 12.dp,
+                ),
             color =
                 MaterialTheme
                     .colorScheme
-                    .primary,
-            fontWeight = FontWeight.Bold,
+                    .onSurfaceVariant,
+            textAlign =
+                TextAlign.Center,
         )
-
-        Text(
-            text = "$roleLabel 홈",
-            modifier =
-                Modifier.padding(
-                    top = 8.dp,
-                ),
-            style =
-                MaterialTheme
-                    .typography
-                    .headlineLarge,
-            fontWeight = FontWeight.Bold,
-        )
-
-        Text(
-            text =
-                "이름: ${user?.name ?: "-"}",
-            modifier =
-                Modifier.padding(
-                    top = 24.dp,
-                ),
-        )
-
-        Text(
-            text =
-                "이메일: ${user?.email ?: "-"}",
-            modifier =
-                Modifier.padding(
-                    top = 8.dp,
-                ),
-        )
-
-        Button(
-            onClick = onLogout,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    top = 32.dp,
-                ),
-        ) {
-            Text("로그아웃")
-        }
     }
 }

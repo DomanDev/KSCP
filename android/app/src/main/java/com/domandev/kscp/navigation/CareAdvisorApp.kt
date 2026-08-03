@@ -11,14 +11,16 @@ import com.domandev.kscp.data.repository.AndroidUserRole
 import com.domandev.kscp.feature.auth.AuthViewModel
 import com.domandev.kscp.feature.auth.LoginScreen
 import com.domandev.kscp.feature.auth.RegisterScreen
-import com.domandev.kscp.feature.home.CaregiverHomeScreen
-import com.domandev.kscp.feature.home.GuardianHomeScreen
 import com.domandev.kscp.feature.auth.SessionLoadingScreen
 import com.domandev.kscp.feature.auth.SessionRestoreErrorScreen
+import com.domandev.kscp.data.repository.AuthRepository
+import com.domandev.kscp.feature.home.CaregiverAppShell
+import com.domandev.kscp.feature.home.GuardianAppShell
 
 @Composable
 fun CareAdvisorApp(
     authViewModel: AuthViewModel,
+    authRepository: AuthRepository,
 ) {
     val navController =
         rememberNavController()
@@ -151,57 +153,75 @@ fun CareAdvisorApp(
         }
 
         composable(
-            AppDestination
-                .GUARDIAN_HOME,
+            AppDestination.GUARDIAN_HOME,
         ) {
-            GuardianHomeScreen(
-                user =
-                    uiState.currentUser,
-                onLogout = {
-                    authViewModel.logout()
+            val user =
+                uiState.currentUser
 
-                    navController.navigate(
-                        AppDestination.LOGIN,
-                    ) {
-                        popUpTo(
-                            AppDestination
-                                .GUARDIAN_HOME,
+            if (user == null) {
+                SessionLoadingScreen()
+            } else {
+                GuardianAppShell(
+                    user = user,
+                    authRepository =
+                        authRepository,
+                    onUserUpdated =
+                        authViewModel::
+                            updateCurrentUser,
+                    onLogout = {
+                        authViewModel.logout()
+
+                        navController.navigate(
+                            AppDestination.LOGIN,
                         ) {
-                            inclusive = true
-                        }
+                            popUpTo(
+                                AppDestination
+                                    .GUARDIAN_HOME,
+                            ) {
+                                inclusive = true
+                            }
 
-                        launchSingleTop =
-                            true
-                    }
-                },
-            )
+                            launchSingleTop = true
+                        }
+                    },
+                )
+            }
         }
 
         composable(
-            AppDestination
-                .CAREGIVER_HOME,
+            AppDestination.CAREGIVER_HOME,
         ) {
-            CaregiverHomeScreen(
-                user =
-                    uiState.currentUser,
-                onLogout = {
-                    authViewModel.logout()
+            val user =
+                uiState.currentUser
 
-                    navController.navigate(
-                        AppDestination.LOGIN,
-                    ) {
-                        popUpTo(
-                            AppDestination
-                                .CAREGIVER_HOME,
+            if (user == null) {
+                SessionLoadingScreen()
+            } else {
+                CaregiverAppShell(
+                    user = user,
+                    authRepository =
+                        authRepository,
+                    onUserUpdated =
+                        authViewModel::
+                            updateCurrentUser,
+                    onLogout = {
+                        authViewModel.logout()
+
+                        navController.navigate(
+                            AppDestination.LOGIN,
                         ) {
-                            inclusive = true
-                        }
+                            popUpTo(
+                                AppDestination
+                                    .CAREGIVER_HOME,
+                            ) {
+                                inclusive = true
+                            }
 
-                        launchSingleTop =
-                            true
-                    }
-                },
-            )
+                            launchSingleTop = true
+                        }
+                    },
+                )
+            }
         }
     }
 }

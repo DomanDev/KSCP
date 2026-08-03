@@ -6,6 +6,7 @@ import com.domandev.kscp.data.remote.dto.DevLoginRequestDto
 import com.domandev.kscp.data.remote.dto.LoginRequestDto
 import com.domandev.kscp.data.remote.dto.RegisterRequestDto
 import com.domandev.kscp.data.remote.dto.UserDto
+import com.domandev.kscp.data.remote.dto.UserUpdateRequestDto
 import retrofit2.HttpException
 
 enum class AndroidUserRole(
@@ -115,6 +116,24 @@ class AuthRepository(
 
     suspend fun getMe(): UserDto {
         return authApi.getMe()
+    }
+
+    suspend fun updateProfile(
+        name: String,
+        phone: String?,
+        birthDate: String?,
+        gender: String?,
+        address: String?,
+    ): UserDto {
+        return authApi.updateMe(
+            UserUpdateRequestDto(
+                name = name,
+                phone = phone,
+                birthDate = birthDate,
+                gender = gender,
+                address = address,
+            ),
+        )
     }
 
     fun logout() {

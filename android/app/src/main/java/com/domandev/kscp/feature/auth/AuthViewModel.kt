@@ -401,6 +401,27 @@ class AuthViewModel(
         }
     }
 
+    fun updateCurrentUser(
+        user: UserDto,
+    ) {
+        val role =
+            AndroidUserRole.entries
+                .firstOrNull {
+                    it.apiValue == user.role
+                }
+
+        if (role == null) {
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                currentUser = user,
+                authenticatedRole = role,
+            )
+        }
+    }
+
     fun logout() {
         authRepository.logout()
 

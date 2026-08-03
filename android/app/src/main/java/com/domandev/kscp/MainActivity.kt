@@ -22,15 +22,18 @@ class MainActivity : ComponentActivity() {
             application as
                 CareAdvisorApplication
 
+        val authRepository =
+            application
+                .container
+                .authRepository
+
         setContent {
             val authViewModel:
                 AuthViewModel =
                 viewModel(
                     factory =
                         AuthViewModel.Factory(
-                            application
-                                .container
-                                .authRepository,
+                            authRepository,
                         ),
                 )
 
@@ -38,6 +41,8 @@ class MainActivity : ComponentActivity() {
                 CareAdvisorApp(
                     authViewModel =
                         authViewModel,
+                    authRepository =
+                        authRepository,
                 )
             }
         }

@@ -23,6 +23,18 @@ data class DevLoginRequestDto(
 )
 
 @Serializable
+data class UserUpdateRequestDto(
+    val name: String? = null,
+    val phone: String? = null,
+
+    @SerialName("birth_date")
+    val birthDate: String? = null,
+
+    val gender: String? = null,
+    val address: String? = null,
+)
+
+@Serializable
 data class TokenResponseDto(
     @SerialName("access_token")
     val accessToken: String,
@@ -67,4 +79,7 @@ data class UserDto(
 
     @SerialName("updated_at")
     val updatedAt: String,
+
+    @SerialName("last_login_at")
+    val lastLoginAt: String? = null,
 )

@@ -6,8 +6,10 @@ import com.domandev.kscp.data.remote.dto.LoginRequestDto
 import com.domandev.kscp.data.remote.dto.RegisterRequestDto
 import com.domandev.kscp.data.remote.dto.TokenResponseDto
 import com.domandev.kscp.data.remote.dto.UserDto
+import com.domandev.kscp.data.remote.dto.UserUpdateRequestDto
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 
 interface AuthApi {
@@ -29,4 +31,9 @@ interface AuthApi {
 
     @GET("api/auth/me")
     suspend fun getMe(): UserDto
+
+    @PATCH("api/auth/me")
+    suspend fun updateMe(
+        @Body request: UserUpdateRequestDto,
+    ): UserDto
 }

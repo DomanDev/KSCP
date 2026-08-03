@@ -298,6 +298,12 @@ def caregiver_schedule_context():
                     f"{create_access_token(other_caregiver_user.id)}"
                 )
             },
+            "admin_headers": {
+                "Authorization": (
+                    "Bearer "
+                    f"{create_access_token(admin.id)}"
+                )
+            },
         }
 
     finally:
@@ -404,6 +410,89 @@ def test_caregiver_can_read_requested_assignment_schedule(
     assert "revised_result" not in data
     assert "revision_note" not in data
     assert "guardian_id" not in data
+
+
+def test_admin_can_read_approved_assignment_schedule(
+    caregiver_schedule_context,
+) -> None:
+    assignment = caregiver_schedule_context["assignment"]
+
+    response = client.get(
+        (
+            "/api/admin/caregiver-assignments/"
+            f"{assignment.id}/schedule"
+        ),
+        headers=caregiver_schedule_context["admin_headers"],
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert (
+        data["result"]
+        == caregiver_schedule_context["final_result"]
+    )
+    assert (
+        data["result"]
+        != caregiver_schedule_context["original_result"]
+    )
+    assert "original_result" not in data
+    assert "revised_result" not in data
+    assert "revision_note" not in data
+    assert "guardian_id" not in data
+
+
+def test_guardian_cannot_use_admin_assignment_schedule_endpoint(
+    caregiver_schedule_context,
+) -> None:
+    assignment = caregiver_schedule_context["assignment"]
+
+    response = client.get(
+        (
+            "/api/admin/caregiver-assignments/"
+            f"{assignment.id}/schedule"
+        ),
+        headers=caregiver_schedule_context["guardian_headers"],
+    )
+
+    assert response.status_code == 403
+
+
+def test_admin_cannot_read_unapproved_assignment_schedule(
+    caregiver_schedule_context,
+) -> None:
+    revision_id = caregiver_schedule_context["revision"].id
+    assignment_id = caregiver_schedule_context["assignment"].id
+    setup_db = SessionLocal()
+
+    try:
+        revision = setup_db.get(ReportRevision, revision_id)
+
+        assert revision is not None
+
+        revision.review_status = (
+            ReportRevisionStatus.REVISED.value
+        )
+        revision.approved_by = None
+        revision.approved_at = None
+        setup_db.commit()
+
+    finally:
+        setup_db.close()
+
+    response = client.get(
+        (
+            "/api/admin/caregiver-assignments/"
+            f"{assignment_id}/schedule"
+        ),
+        headers=caregiver_schedule_context["admin_headers"],
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == (
+        "Approved care schedule not found."
+    )
 
 
 def test_other_caregiver_cannot_read_assignment_schedule(

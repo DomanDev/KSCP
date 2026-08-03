@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from app.db.session import SessionLocal
 from app.main import app
 from app.models.audit_log import AuditLog, AuditLogAction, AuditTargetType
+from app.models.caregiver import Caregiver
 from app.models.user import User, UserRole
 from app.services.auth_service import AuthService
 
@@ -22,6 +23,9 @@ def _cleanup_auth_audit_test(db, emails: list[str], request_ids: list[str]) -> N
             AuditLog.actor_user_id.in_(user_ids)
             | AuditLog.target_user_id.in_(user_ids)
         ).delete(synchronize_session=False)
+        db.query(Caregiver).filter(Caregiver.user_id.in_(user_ids)).delete(
+            synchronize_session=False
+        )
     db.query(User).filter(User.email.in_(emails)).delete(synchronize_session=False)
     db.commit()
 
@@ -37,11 +41,15 @@ def test_register_and_login_create_safe_audit_logs() -> None:
         register_response = client.post(
             "/api/auth/register",
             headers={"x-request-id": register_request_id},
-            json={"email": email, "password": password},
+            json={
+                "email": email,
+                "password": password,
+                "role": UserRole.GUARDIAN.value,
+            },
         )
         assert register_response.status_code == 201
         user_id = register_response.json()["id"]
-        assert register_response.json()["role"] == UserRole.USER.value
+        assert register_response.json()["role"] == UserRole.GUARDIAN.value
 
         login_response = client.post(
             "/api/auth/login",
@@ -99,6 +107,97 @@ def test_register_rejects_admin_self_registration() -> None:
             "email": email,
             "password": "safe-password-123",
             "role": UserRole.ADMIN.value,
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_register_requires_explicit_public_role() -> None:
+    response = client.post(
+        "/api/auth/register",
+        json={
+            "email": f"missing-role-{uuid.uuid4()}@example.com",
+            "password": "safe-password-123",
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_register_rejects_legacy_user_role() -> None:
+    response = client.post(
+        "/api/auth/register",
+        json={
+            "email": f"legacy-role-{uuid.uuid4()}@example.com",
+            "password": "safe-password-123",
+            "role": "USER",
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_register_requires_letter_and_number_in_password() -> None:
+    email_prefix = f"weak-password-{uuid.uuid4()}"
+
+    letters_only = client.post(
+        "/api/auth/register",
+        json={
+            "email": f"{email_prefix}-letters@example.com",
+            "name": "Password Test",
+            "password": "onlyletters",
+            "role": UserRole.GUARDIAN.value,
+        },
+    )
+    numbers_only = client.post(
+        "/api/auth/register",
+        json={
+            "email": f"{email_prefix}-numbers@example.com",
+            "name": "Password Test",
+            "password": "12345678",
+            "role": UserRole.GUARDIAN.value,
+        },
+    )
+
+    assert letters_only.status_code == 422
+    assert numbers_only.status_code == 422
+
+
+def test_caregiver_registration_creates_minimal_profile() -> None:
+    db = SessionLocal()
+    email = f"caregiver-register-{uuid.uuid4()}@example.com"
+
+    try:
+        response = client.post(
+            "/api/auth/register",
+            json={
+                "email": email,
+                "name": "Caregiver Registration",
+                "password": "safe-password-123",
+                "role": UserRole.CAREGIVER.value,
+            },
+        )
+
+        assert response.status_code == 201
+        user_id = uuid.UUID(response.json()["id"])
+        caregiver = db.query(Caregiver).filter(Caregiver.user_id == user_id).one()
+        assert caregiver.name == "Caregiver Registration"
+        assert caregiver.profile == {"onboarding_complete": False}
+        assert caregiver.services == []
+        assert caregiver.availability == {}
+    finally:
+        _cleanup_auth_audit_test(db, [email], [])
+        db.close()
+
+
+def test_caregiver_registration_requires_name() -> None:
+    response = client.post(
+        "/api/auth/register",
+        json={
+            "email": f"caregiver-without-name-{uuid.uuid4()}@example.com",
+            "password": "safe-password-123",
+            "role": UserRole.CAREGIVER.value,
         },
     )
 
@@ -193,7 +292,7 @@ def test_inactive_user_login_creates_safe_system_audit_log() -> None:
     user = User(
         email=email,
         password_hash=AuthService.hash_password("safe-password-123"),
-        role=UserRole.USER.value,
+        role=UserRole.GUARDIAN.value,
         is_active=False,
     )
 

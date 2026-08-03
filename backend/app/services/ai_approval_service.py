@@ -1,16 +1,131 @@
+from dataclasses import dataclass
 from datetime import date
 from uuid import UUID
 
 from sqlalchemy.orm import Session, joinedload
 
+from app.models.caregiver_assignment import CaregiverAssignment
 from app.models.ai_report import AIReport, AIReportGenerationStatus
 from app.models.ai_request import AIRequest, AIRequestStatus
-from app.models.report_revision import ReportRevision
+from app.models.report_revision import ReportRevision, ReportRevisionStatus
 from app.models.survey import SurveyResponse
 from app.schemas.ai_report import AIApprovalAdminSummary
 
 
+class AIApprovalNotFoundError(Exception):
+    pass
+
+
+class AIApprovalDeleteConflictError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class AIApprovalDeleteResult:
+    ai_request_id: UUID
+    ai_report_id: UUID
+    survey_response_id: UUID
+    target_user_id: UUID
+    status_before: str
+    safe_failure_category: str
+
+
 class AIApprovalService:
+    @staticmethod
+    def delete_failed_or_rejected_request(
+        db: Session,
+        request_id: UUID,
+    ) -> AIApprovalDeleteResult:
+        ai_request = (
+            db.query(AIRequest)
+            .filter(AIRequest.id == request_id)
+            .with_for_update()
+            .first()
+        )
+
+        if ai_request is None:
+            raise AIApprovalNotFoundError
+
+        report = (
+            db.query(AIReport)
+            .filter(AIReport.id == ai_request.ai_report_id)
+            .with_for_update()
+            .first()
+        )
+        if report is None:
+            raise AIApprovalNotFoundError
+        revisions = (
+            db.query(ReportRevision)
+            .filter(ReportRevision.ai_report_id == report.id)
+            .order_by(
+                ReportRevision.created_at.desc(),
+                ReportRevision.id.desc(),
+            )
+            .all()
+        )
+        latest_revision = revisions[0] if revisions else None
+
+        # 최종 승인 결과나 배정 이력이 생긴 보고서는 운영 기록 보존을 위해 삭제하지 않는다.
+        if any(
+            revision.review_status == ReportRevisionStatus.APPROVED.value
+            for revision in revisions
+        ):
+            raise AIApprovalDeleteConflictError(
+                "Approved AI requests cannot be deleted."
+            )
+
+        revision_ids = [revision.id for revision in revisions]
+        if revision_ids:
+            assignment_exists = (
+                db.query(CaregiverAssignment.id)
+                .filter(
+                    CaregiverAssignment.report_revision_id.in_(
+                        revision_ids
+                    )
+                )
+                .first()
+                is not None
+            )
+            if assignment_exists:
+                raise AIApprovalDeleteConflictError(
+                    "AI requests linked to caregiver assignments cannot be deleted."
+                )
+
+        if (
+            report.generation_status
+            == AIReportGenerationStatus.FAILED.value
+        ):
+            status_before = report.generation_status
+            safe_failure_category = "generation_failed"
+        elif ai_request.status == AIRequestStatus.REJECTED.value:
+            status_before = ai_request.status
+            safe_failure_category = "request_rejected"
+        elif (
+            latest_revision is not None
+            and latest_revision.review_status
+            == ReportRevisionStatus.REJECTED.value
+        ):
+            status_before = latest_revision.review_status
+            safe_failure_category = "review_rejected"
+        else:
+            raise AIApprovalDeleteConflictError(
+                "Only failed or rejected AI requests can be deleted."
+            )
+
+        result = AIApprovalDeleteResult(
+            ai_request_id=ai_request.id,
+            ai_report_id=report.id,
+            survey_response_id=report.survey_response_id,
+            target_user_id=report.user_id,
+            status_before=status_before,
+            safe_failure_category=safe_failure_category,
+        )
+
+        # AIReport 삭제 시 AIRequest와 미승인 revision은 DB FK 정책에 따라 함께 정리된다.
+        db.delete(report)
+        db.commit()
+        return result
+
     @staticmethod
     def list_approval_items(
         db: Session,

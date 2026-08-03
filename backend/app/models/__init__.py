@@ -23,9 +23,19 @@ from app.models.survey import (
     SurveyResponseStatus,
 )
 from app.models.patient import Patient
+from app.models.patient_registration_draft import (
+    PatientRegistrationDraft,
+)
 from app.models.caregiver_match_request import (
     CaregiverMatchRequest,
     CaregiverMatchRequestStatus,
+)
+from app.models.care_record import CareRecord
+from app.models.in_app_notification import (
+    InAppNotification,
+    InAppNotificationCategory,
+    InAppNotificationPriority,
+    InAppNotificationType,
 )
 
 __all__ = [
@@ -46,6 +56,7 @@ __all__ = [
     "NotificationStatus",
     "NotificationType",
     "Patient",
+    "PatientRegistrationDraft",
     "ReportRevision",
     "ReportRevisionStatus",
     "Survey",
@@ -59,4 +70,9 @@ __all__ = [
     "CaregiverMatchRequestStatus",
     "AIRequest",
     "AIRequestStatus",
+    "CareRecord",
+    "InAppNotification",
+    "InAppNotificationCategory",
+    "InAppNotificationPriority",
+    "InAppNotificationType",
 ]

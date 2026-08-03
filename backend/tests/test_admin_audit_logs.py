@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -31,13 +31,13 @@ def admin_audit_log_context():
         email=user_email,
         name="Audit User",
         password_hash=AuthService.hash_password("test-password-123"),
-        role=UserRole.USER.value,
+        role=UserRole.GUARDIAN.value,
     )
     target_user = User(
         email=target_user_email,
         name="Audit Target User",
         password_hash=AuthService.hash_password("test-password-123"),
-        role=UserRole.USER.value,
+        role=UserRole.GUARDIAN.value,
     )
     try:
         db.add_all([admin, user, target_user])
@@ -127,7 +127,6 @@ def test_admin_can_list_audit_logs_with_pagination_and_filters(
     admin_audit_log_context,
 ) -> None:
     db = admin_audit_log_context["db"]
-    admin = admin_audit_log_context["admin"]
     approved_log = admin_audit_log_context["approved_log"]
     request_id = f"test-view-audit-list-{uuid.uuid4()}"
 
@@ -145,14 +144,25 @@ def test_admin_can_list_audit_logs_with_pagination_and_filters(
 
     assert response.status_code == 200
     data = response.json()
-    assert len(data) == 1
-    assert data[0]["id"] == str(approved_log.id)
-    assert data[0]["actor_name"] == "Audit Admin"
-    assert data[0]["target_user_name"] == "Audit Target User"
-    assert data[0]["action"] == AuditLogAction.ADMIN_APPROVED_REPORT_REVISION.value
-    assert data[0]["target_type"] == AuditTargetType.REPORT_REVISION.value
-    assert data[0]["metadata"] == approved_log.event_metadata
-    assert_audit_log_response_is_safe(data[0])
+    assert data["total"] == 1
+    assert data["skip"] == 0
+    assert data["limit"] == 1
+    assert data["snapshot_at"]
+    assert len(data["items"]) == 1
+    assert data["items"][0]["id"] == str(approved_log.id)
+    assert data["items"][0]["actor_name"] == "Audit Admin"
+    assert data["items"][0]["actor_account_role"] == UserRole.ADMIN.value
+    assert data["items"][0]["target_user_name"] == "Audit Target User"
+    assert (
+        data["items"][0]["action"]
+        == AuditLogAction.ADMIN_APPROVED_REPORT_REVISION.value
+    )
+    assert (
+        data["items"][0]["target_type"]
+        == AuditTargetType.REPORT_REVISION.value
+    )
+    assert data["items"][0]["metadata"] == approved_log.event_metadata
+    assert_audit_log_response_is_safe(data["items"][0])
 
     view_log = (
         db.query(AuditLog)
@@ -162,18 +172,7 @@ def test_admin_can_list_audit_logs_with_pagination_and_filters(
         )
         .first()
     )
-    assert view_log is not None
-    assert view_log.actor_user_id == admin.id
-    assert view_log.actor_role == AuditActorRole.ADMIN.value
-    assert view_log.target_type == AuditTargetType.SYSTEM.value
-    assert view_log.target_id is None
-    assert view_log.target_user_id is None
-    assert view_log.event_metadata == {
-        "endpoint": "list_audit_logs",
-        "success": True,
-        "count": 1,
-    }
-    assert_audit_log_response_is_safe({"metadata": view_log.event_metadata})
+    assert view_log is None
 
 
 def test_admin_can_filter_audit_logs_by_actor_and_target_user(
@@ -193,16 +192,104 @@ def test_admin_can_filter_audit_logs_by_actor_and_target_user(
 
     assert response.status_code == 200
     data = response.json()
-    assert len(data) == 1
-    assert data[0]["actor_user_id"] == str(user.id)
-    assert data[0]["actor_name"] == "Audit User"
-    assert data[0]["target_user_id"] == str(user.id)
-    assert data[0]["target_user_name"] == "Audit User"
+    assert data["total"] == 1
+    assert len(data["items"]) == 1
+    assert data["items"][0]["actor_user_id"] == str(user.id)
+    assert data["items"][0]["actor_name"] == "Audit User"
+    assert data["items"][0]["actor_account_role"] == UserRole.GUARDIAN.value
+    assert data["items"][0]["target_user_id"] == str(user.id)
+    assert data["items"][0]["target_user_name"] == "Audit User"
+
+
+def test_admin_can_sort_audit_logs(admin_audit_log_context) -> None:
+    approved_log = admin_audit_log_context["approved_log"]
+    viewed_log = admin_audit_log_context["viewed_log"]
+
+    by_time = client.get(
+        "/api/admin/audit-logs",
+        headers=admin_audit_log_context["admin_headers"],
+        params={"sort_by": "created_at", "sort_order": "asc"},
+    )
+    by_action = client.get(
+        "/api/admin/audit-logs",
+        headers=admin_audit_log_context["admin_headers"],
+        params={"sort_by": "action", "sort_order": "asc"},
+    )
+
+    assert by_time.status_code == 200
+    time_ids = [item["id"] for item in by_time.json()["items"]]
+    assert time_ids.index(str(approved_log.id)) < time_ids.index(str(viewed_log.id))
+
+    assert by_action.status_code == 200
+    actions = [item["action"] for item in by_action.json()["items"]]
+    assert actions == sorted(actions)
+
+
+def test_audit_log_total_and_snapshot_are_stable_across_pages(
+    admin_audit_log_context,
+) -> None:
+    db = admin_audit_log_context["db"]
+    admin = admin_audit_log_context["admin"]
+    target_user = admin_audit_log_context["target_user"]
+    approved_log = admin_audit_log_context["approved_log"]
+
+    additional_log = AuditLog(
+        actor_user_id=admin.id,
+        actor_role=AuditActorRole.ADMIN.value,
+        action=AuditLogAction.ADMIN_APPROVED_REPORT_REVISION.value,
+        target_type=AuditTargetType.REPORT_REVISION.value,
+        target_id=uuid.uuid4(),
+        target_user_id=target_user.id,
+        event_metadata={
+            "endpoint": "approve_report_revision",
+            "success": True,
+        },
+        created_at=datetime.now(timezone.utc) + timedelta(microseconds=1),
+    )
+    db.add(additional_log)
+    db.commit()
+    db.refresh(additional_log)
+
+    common_params = {
+        "limit": 1,
+        "action": AuditLogAction.ADMIN_APPROVED_REPORT_REVISION.value,
+        "target_type": AuditTargetType.REPORT_REVISION.value,
+    }
+    first_page = client.get(
+        "/api/admin/audit-logs",
+        headers=admin_audit_log_context["admin_headers"],
+        params={**common_params, "skip": 0},
+    )
+
+    assert first_page.status_code == 200
+    first_data = first_page.json()
+    assert first_data["total"] == 2
+    assert len(first_data["items"]) == 1
+
+    second_page = client.get(
+        "/api/admin/audit-logs",
+        headers=admin_audit_log_context["admin_headers"],
+        params={
+            **common_params,
+            "skip": 1,
+            "created_to": first_data["snapshot_at"],
+        },
+    )
+
+    assert second_page.status_code == 200
+    second_data = second_page.json()
+    assert second_data["total"] == 2
+    assert len(second_data["items"]) == 1
+    assert second_data["snapshot_at"] == first_data["snapshot_at"]
+    assert second_data["items"][0]["id"] != first_data["items"][0]["id"]
+    assert {
+        first_data["items"][0]["id"],
+        second_data["items"][0]["id"],
+    } == {str(approved_log.id), str(additional_log.id)}
 
 
 def test_admin_can_get_audit_log_detail(admin_audit_log_context) -> None:
     db = admin_audit_log_context["db"]
-    admin = admin_audit_log_context["admin"]
     approved_log = admin_audit_log_context["approved_log"]
     request_id = f"test-view-audit-detail-{uuid.uuid4()}"
 
@@ -216,6 +303,7 @@ def test_admin_can_get_audit_log_detail(admin_audit_log_context) -> None:
     assert data["id"] == str(approved_log.id)
     assert data["actor_user_id"] == str(approved_log.actor_user_id)
     assert data["actor_name"] == "Audit Admin"
+    assert data["actor_account_role"] == UserRole.ADMIN.value
     assert data["target_user_id"] == str(approved_log.target_user_id)
     assert data["target_user_name"] == "Audit Target User"
     assert data["request_id"] == "req-admin-approval"
@@ -232,14 +320,7 @@ def test_admin_can_get_audit_log_detail(admin_audit_log_context) -> None:
         )
         .first()
     )
-    assert view_log is not None
-    assert view_log.actor_user_id == admin.id
-    assert view_log.actor_role == AuditActorRole.ADMIN.value
-    assert view_log.target_type == AuditTargetType.SYSTEM.value
-    assert view_log.target_id == approved_log.id
-    assert view_log.target_user_id is None
-    assert view_log.event_metadata == {"endpoint": "get_audit_log", "success": True}
-    assert_audit_log_response_is_safe({"metadata": view_log.event_metadata})
+    assert view_log is None
 
 
 def test_missing_audit_log_detail_returns_404(admin_audit_log_context) -> None:
@@ -265,6 +346,22 @@ def test_invalid_audit_log_filters_return_400(admin_audit_log_context) -> None:
 
     assert invalid_action.status_code == 400
     assert invalid_target_type.status_code == 400
+
+
+def test_invalid_audit_log_sort_returns_422(admin_audit_log_context) -> None:
+    invalid_sort_field = client.get(
+        "/api/admin/audit-logs",
+        headers=admin_audit_log_context["admin_headers"],
+        params={"sort_by": "metadata"},
+    )
+    invalid_sort_order = client.get(
+        "/api/admin/audit-logs",
+        headers=admin_audit_log_context["admin_headers"],
+        params={"sort_order": "sideways"},
+    )
+
+    assert invalid_sort_field.status_code == 422
+    assert invalid_sort_order.status_code == 422
 
 
 def test_normal_user_cannot_access_admin_audit_logs(admin_audit_log_context) -> None:

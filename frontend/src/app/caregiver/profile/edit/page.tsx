@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   useEffect,
   useRef,
@@ -10,7 +11,18 @@ import {
   type ReactNode,
 } from "react";
 
-import { caregiverProfile } from "../../_data/caregiverDashboard";
+import {
+  changeMyPassword,
+  getMe,
+  updateMe,
+  type MeResponse,
+} from "@/lib/auth";
+
+import {
+  CAREGIVER_PROFILE_UPDATED_EVENT,
+  getMyCaregiverProfile,
+  type CaregiverProfileResponse,
+} from "../../_lib/caregiverApi";
 
 type ProfileTab = "profile" | "caregiver" | "account";
 type Gender = "남자" | "여자" | "기타";
@@ -25,59 +37,190 @@ type ProfileForm = {
   address: string;
 };
 
-type CaregiverSummary = {
-  label: string;
-  value: string;
-};
-
-const CAREGIVER_PROFILE_EDIT_STORAGE_KEY = "careadvisor:caregiver:account-profile:v1";
-
-const initialProfile: ProfileForm = {
-  name: caregiverProfile.name,
-  email: "caregiver01@demo.com",
-  phone: "010-7851-1852",
+const emptyProfile: ProfileForm = {
+  name: "",
+  email: "",
+  phone: "",
   birthDate: "",
-  gender: "여자",
-  address: "서울특별시 마포구",
+  gender: "기타",
+  address: "",
 };
 
-const caregiverSummaries: CaregiverSummary[] = [
-  { label: "역할", value: caregiverProfile.role },
-  { label: "기본 시급", value: `${caregiverProfile.baseHourlyRate.toLocaleString()}원` },
-  { label: "주간 근무 한도", value: `${caregiverProfile.weeklyHourLimit}시간` },
-  { label: "검수 상태", value: "승인 완료" },
-];
+const weekDays = [
+  "월",
+  "화",
+  "수",
+  "목",
+  "금",
+  "토",
+  "일",
+] as const;
+
+type WeekDay = (typeof weekDays)[number];
 
 export default function CaregiverProfileEditPage() {
-  const [activeTab, setActiveTab] = useState<ProfileTab>("profile");
-  const [profile, setProfile] = useState<ProfileForm>(initialProfile);
-  const [profileImage, setProfileImage] = useState("");
-  const [formError, setFormError] = useState("");
-  const [imageError, setImageError] = useState("");
-  const [saveMessage, setSaveMessage] = useState("");
-  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const router = useRouter();
+  const [
+    activeTab,
+    setActiveTab,
+  ] = useState<ProfileTab>("profile");
+
+  const [
+    profile,
+    setProfile,
+  ] = useState<ProfileForm>(emptyProfile);
+
+  const [
+    accountInfo,
+    setAccountInfo,
+  ] = useState<MeResponse | null>(null);
+
+  const [
+    caregiverInfo,
+    setCaregiverInfo,
+  ] = useState<CaregiverProfileResponse | null>(
+    null
+  );
+
+  const [
+    profileImage,
+    setProfileImage,
+  ] = useState("");
+
+  const [
+    formError,
+    setFormError,
+  ] = useState("");
+
+  const [
+    imageError,
+    setImageError,
+  ] = useState("");
+
+  const [
+    saveMessage,
+    setSaveMessage,
+  ] = useState("");
+
+  const [
+    loadError,
+    setLoadError,
+  ] = useState("");
+
+  const [
+    isLoading,
+    setIsLoading,
+  ] = useState(true);
+
+  const [
+    isSaving,
+    setIsSaving,
+  ] = useState(false);
+
+  const [
+    isProfileLoaded,
+    setIsProfileLoaded,
+  ] = useState(false);
+
+  const [
+    isPasswordModalOpen,
+    setIsPasswordModalOpen,
+  ] = useState(false);
+
+  const [
+    isOnboarding,
+    setIsOnboarding,
+  ] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const objectUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
+    setIsOnboarding(
+      new URLSearchParams(
+        window.location.search
+      ).get("onboarding") === "1"
+    );
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadProfile() {
+      try {
+        setIsLoading(true);
+        setIsProfileLoaded(false);
+        setLoadError("");
+        setFormError("");
+        setSaveMessage("");
+
+        const [
+          account,
+          caregiver,
+        ] = await Promise.all([
+          getMe(),
+          getMyCaregiverProfile(),
+        ]);
+
+        if (!isMounted) {
+          return;
+        }
+
+        setAccountInfo(account);
+        setCaregiverInfo(caregiver);
+
+        setProfile({
+          name:
+            account.name?.trim() ||
+            caregiver.name?.trim() ||
+            "",
+          email: account.email,
+          phone:
+            account.phone ??
+            caregiver.phone ??
+            "",
+          birthDate:
+            toBirthDateInput(
+              account.birth_date ??
+                caregiver.birth_date
+            ),
+          gender:
+            toGenderInput(
+              account.gender ??
+                caregiver.gender
+            ),
+          address:
+            account.address ?? "",
+        });
+
+        setIsProfileLoaded(true);
+      } catch (error) {
+        console.error(error);
+
+        if (!isMounted) {
+          return;
+        }
+
+        setLoadError(
+          getErrorMessage(
+            error,
+            "프로필 정보를 불러오지 못했습니다."
+          )
+        );
+
+        setIsProfileLoaded(false);
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
     }
 
-    try {
-      const stored = window.localStorage.getItem(CAREGIVER_PROFILE_EDIT_STORAGE_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored) as Partial<ProfileForm>;
-        setProfile((current) => ({
-          ...current,
-          ...parsed,
-          email: current.email,
-        }));
-      }
-    } catch {
-      // 손상된 임시 데이터는 무시합니다.
-    }
+    void loadProfile();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -133,50 +276,163 @@ export default function CaregiverProfileEditPage() {
     setSaveMessage("");
   };
 
-  const handleSaveProfile = (event: FormEvent<HTMLFormElement>) => {
+  const handleSaveProfile = async (
+    event: FormEvent<HTMLFormElement>
+  ) => {
     event.preventDefault();
 
-    if (!profile.name.trim()) {
-      setFormError("이름을 입력해 주세요.");
+    if (
+      isSaving ||
+      !isProfileLoaded
+    ) {
       return;
     }
 
-    if (profile.phone && !/^010-\d{4}-\d{4}$/.test(profile.phone)) {
-      setFormError("전화번호를 010-0000-0000 형식으로 입력해 주세요.");
-      return;
-    }
+    const normalizedName =
+      profile.name.trim();
 
-    if (profile.birthDate && !isValidBirthDate(profile.birthDate)) {
-      setFormError("생년월일을 MM/DD/YYYY 형식으로 입력해 주세요.");
-      return;
-    }
+    const normalizedPhone =
+      profile.phone.trim();
 
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(
-        CAREGIVER_PROFILE_EDIT_STORAGE_KEY,
-        JSON.stringify({
-          name: profile.name,
-          phone: profile.phone,
-          birthDate: profile.birthDate,
-          gender: profile.gender,
-          address: profile.address,
-        })
+    const normalizedAddress =
+      profile.address.trim();
+
+    if (!normalizedName) {
+      setFormError(
+        "이름을 입력해 주세요."
       );
+
+      return;
     }
 
-    setFormError("");
-    setSaveMessage("프로필 정보가 저장되었습니다. 현재는 localStorage 기반 mock 동작입니다.");
+    if (
+      normalizedPhone &&
+      !/^010-\d{4}-\d{4}$/.test(
+        normalizedPhone
+      )
+    ) {
+      setFormError(
+        "전화번호를 010-0000-0000 형식으로 입력해 주세요."
+      );
+
+      return;
+    }
+
+    if (
+      profile.birthDate &&
+      !isValidBirthDate(
+        profile.birthDate
+      )
+    ) {
+      setFormError(
+        "생년월일을 MM/DD/YYYY 형식으로 입력해 주세요."
+      );
+
+      return;
+    }
+
+    try {
+      setIsSaving(true);
+      setFormError("");
+      setSaveMessage("");
+
+      const updatedAccount =
+        await updateMe({
+          name: normalizedName,
+          phone:
+            normalizedPhone || null,
+          birth_date:
+            toApiBirthDate(
+              profile.birthDate
+            ),
+          gender:
+            toApiGender(
+              profile.gender
+            ),
+          address:
+            normalizedAddress || null,
+        });
+
+      setAccountInfo(updatedAccount);
+
+      setProfile({
+        name:
+          updatedAccount.name?.trim() ||
+          normalizedName,
+        email:
+          updatedAccount.email,
+        phone:
+          updatedAccount.phone ?? "",
+        birthDate:
+          toBirthDateInput(
+            updatedAccount.birth_date
+          ),
+        gender:
+          toGenderInput(
+            updatedAccount.gender
+          ),
+        address:
+          updatedAccount.address ?? "",
+      });
+
+      setSaveMessage(
+        "프로필 정보가 저장되었습니다."
+      );
+
+      window.dispatchEvent(
+        new Event(
+          CAREGIVER_PROFILE_UPDATED_EVENT
+        )
+      );
+
+      if (isOnboarding) {
+        router.push("/caregiver");
+      }
+    } catch (error) {
+      console.error(error);
+
+      setFormError(
+        getErrorMessage(
+          error,
+          "프로필 정보를 저장하지 못했습니다."
+        )
+      );
+    } finally {
+      setIsSaving(false);
+    }
   };
+
+  if (isLoading) {
+    return (
+      <section className="mx-auto w-full max-w-4xl rounded-3xl border border-[#ead7c8] bg-white p-10 text-center shadow-sm">
+        <p className="font-semibold text-slate-600">
+          프로필 정보를 불러오는 중입니다.
+        </p>
+      </section>
+    );
+  }
 
   return (
     <>
       <main className="mx-auto w-full max-w-4xl">
-        <Link
-          href="/caregiver/profile"
-          className="mb-4 inline-flex text-sm font-semibold text-slate-500 transition hover:text-[#b85c3d]"
-        >
-          ← 내 프로필로
-        </Link>
+        {isOnboarding && (
+          <section className="mb-5 flex flex-col gap-3 rounded-2xl border border-[#dfbca9] bg-[#fff7f2] p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-bold text-slate-800">
+                간병인 프로필 설정
+              </p>
+              <p className="mt-1 text-sm text-slate-600">
+                연락처와 기본 정보를 작성하면 배정과 프로필 관리가 더 편리해집니다.
+              </p>
+            </div>
+            <Link
+              href="/caregiver"
+              className="shrink-0 rounded-xl border border-[#d6b7a6] bg-white px-4 py-2 text-center text-sm font-semibold text-slate-700 hover:border-[#b85c3d] hover:text-[#b85c3d]"
+            >
+              나중에 작성
+            </Link>
+          </section>
+        )}
 
         <section className="rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm sm:p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
@@ -187,7 +443,7 @@ export default function CaregiverProfileEditPage() {
                 <div>
                   <h1 className="truncate text-2xl font-bold text-slate-900">{profile.name}</h1>
                   <p className="mt-1 text-sm text-slate-400">
-                    {caregiverProfile.role} · {profile.email}
+                    {getRoleLabel(accountInfo?.role)}{" "}· {profile.email || "-"}
                   </p>
                 </div>
                 <span className="w-fit rounded-full border border-green-200 bg-green-50 px-3 py-1 text-xs font-bold text-green-700">
@@ -199,7 +455,7 @@ export default function CaregiverProfileEditPage() {
 
           <div className="mt-5 border-t border-[#ead7c8] pt-4">
             <p className="text-sm text-slate-400">
-              계정 기본 정보와 보안 설정을 관리합니다. 제공 서비스·가능 시간은 내 프로필 화면에서 관리합니다.
+              계정 기본 정보와 보안 설정을 관리합니다.
             </p>
           </div>
         </section>
@@ -209,12 +465,18 @@ export default function CaregiverProfileEditPage() {
             ▣ 내 정보
           </TabButton>
           <TabButton active={activeTab === "caregiver"} onClick={() => setActiveTab("caregiver")}>
-            ♙ 케어기버 정보
+            ♙ 간병인 정보
           </TabButton>
           <TabButton active={activeTab === "account"} onClick={() => setActiveTab("account")}>
             ▣ 계정
           </TabButton>
         </nav>
+
+        {loadError && (
+          <div className="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">
+            {loadError}
+          </div>
+        )}
 
         {saveMessage && (
           <div className="mt-4 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
@@ -361,12 +623,15 @@ export default function CaregiverProfileEditPage() {
                 </div>
               )}
 
-              <button
-                type="submit"
-                className="mt-6 rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
-              >
-                ▣ 저장
-              </button>
+              <div className="mt-6 flex justify-center">
+                <button
+                  type="submit"
+                  disabled={isSaving || !isProfileLoaded}
+                  className="rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isSaving ? "저장 중..." : "▣ 저장"}
+                </button>
+              </div>
             </form>
           </section>
         )}
@@ -374,26 +639,85 @@ export default function CaregiverProfileEditPage() {
         {activeTab === "caregiver" && (
           <section className="mt-5 overflow-hidden rounded-3xl border border-[#ead7c8] bg-white shadow-sm">
             <CardHeader
-              title="케어기버 정보"
-              description="운영 검수와 매칭에 사용되는 케어기버 기본 정보입니다. 제공 서비스와 가능 시간은 내 프로필에서 관리합니다."
+              title="간병인 정보"
+              description="배정과 매칭에 사용되는 간병인 전문 프로필을 요약해서 보여줍니다."
               icon="♙"
             />
 
-            <div className="p-5">
-              <div className="overflow-hidden rounded-2xl border border-[#ddcdbd]">
-                {caregiverSummaries.map((item, index) => (
-                  <AccountRow key={item.label} label={item.label} isLast={index === caregiverSummaries.length - 1}>
-                    <span className="font-medium text-slate-700">{item.value}</span>
-                  </AccountRow>
-                ))}
-              </div>
-
-              <Link
-                href="/caregiver/profile"
-                className="mt-5 inline-flex rounded-xl border border-[#ddcdbd] bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
+            <div className="space-y-5 p-5 sm:p-6">
+              <ProfileSummarySection
+                title="자기소개"
               >
-                제공 서비스·가능 시간 관리로 이동
-              </Link>
+                <p className="whitespace-pre-wrap text-sm leading-7 text-slate-700">
+                  {caregiverInfo
+                    ?.introduction
+                    ?.trim() ||
+                    "입력되지 않음"}
+                </p>
+              </ProfileSummarySection>
+
+              <ProfileSummarySection
+                title="제공 서비스"
+              >
+                <SummaryTags
+                  values={toStringArray(
+                    caregiverInfo?.services
+                  )}
+                />
+              </ProfileSummarySection>
+
+              <ProfileSummarySection
+                title="가능 요일 및 시간대"
+              >
+                <AvailabilitySummary
+                  availability={
+                    caregiverInfo
+                      ?.availability ?? {}
+                  }
+                />
+              </ProfileSummarySection>
+
+              <ProfileSummarySection
+                title="서비스 가능 지역"
+              >
+                <SummaryTags
+                  values={toStringArray(
+                    caregiverInfo
+                      ?.service_regions
+                  )}
+                />
+              </ProfileSummarySection>
+
+              <ProfileSummarySection
+                title="기본 시급"
+              >
+                <p className="text-sm font-semibold text-slate-700">
+                  {formatHourlyRate(
+                    caregiverInfo
+                      ?.base_hourly_rate
+                  )}
+                </p>
+              </ProfileSummarySection>
+
+              <ProfileSummarySection
+                title="자격증"
+              >
+                <SummaryTags
+                  values={toStringArray(
+                    caregiverInfo
+                      ?.certifications
+                  )}
+                />
+              </ProfileSummarySection>
+
+              <div className="flex justify-center border-t border-[#ead7c8] pt-5">
+                <Link
+                  href="/caregiver/profile"
+                  className="inline-flex rounded-xl border border-[#ddcdbd] bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
+                >
+                  간병인 프로필 수정
+                </Link>
+              </div>
             </div>
           </section>
         )}
@@ -405,42 +729,78 @@ export default function CaregiverProfileEditPage() {
 
               <div className="p-5">
                 <div className="overflow-hidden rounded-2xl border border-[#ddcdbd]">
-                  <AccountRow label="이메일">
-                    <span className="font-medium text-slate-700">{profile.email}</span>
-                  </AccountRow>
                   <AccountRow label="역할">
                     <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-600">
-                      간병인
+                      {getRoleLabel(
+                        accountInfo?.role
+                      )}
                     </span>
                   </AccountRow>
-                  <AccountRow label="가입일">
-                    <span className="text-slate-700">2026-04-29</span>
+                  
+                  <AccountRow label="이메일">
+                    <span className="break-all font-medium text-slate-700">
+                      {accountInfo?.email || "-"}
+                    </span>
                   </AccountRow>
-                  <AccountRow label="마지막 로그인" isLast>
-                    <span className="text-slate-700">2026-07-03 13:27</span>
+
+                  
+
+                  <AccountRow label="가입일">
+                    <span className="text-slate-700">
+                      {formatAccountDate(
+                        accountInfo?.created_at
+                      )}
+                    </span>
+                  </AccountRow>
+
+                  <AccountRow label="최근 수정일">
+                    <span className="text-slate-700">
+                      {formatAccountDate(
+                        accountInfo?.updated_at
+                      )}
+                    </span>
+                  </AccountRow>
+
+                  <AccountRow
+                    label="마지막 로그인"
+                    isLast
+                  >
+                    <span className="text-slate-700">
+                      {formatAccountDate(
+                        accountInfo?.last_login_at
+                      )}
+                    </span>
                   </AccountRow>
                 </div>
               </div>
             </section>
 
             <section className="overflow-hidden rounded-3xl border border-[#ead7c8] bg-white shadow-sm">
-              <CardHeader
-                title="비밀번호 변경"
-                description="본인 확인을 위해 현재 비밀번호를 확인한 뒤 변경할 수 있습니다."
-                icon="⌕"
-              />
+              <div className="flex flex-col gap-4 border-b border-[#ead7c8] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-slate-700" aria-hidden="true">
+                      ⌕
+                    </span>
 
-              <div className="p-5">
-                <div className="rounded-2xl bg-[#738178] px-5 py-4 text-white">
-                  <p className="font-bold">● 보안을 위해 현재 비밀번호 확인이 필요합니다.</p>
+                    <h2 className="font-bold text-slate-800">
+                      비밀번호 변경
+                    </h2>
+                  </div>
+
+                  <p className="mt-2 text-sm leading-6 text-slate-400">
+                    본인 확인을 위해 현재 비밀번호를 확인한 뒤 변경할 수 있습니다.
+                  </p>
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => setIsPasswordModalOpen(true)}
-                  className="mt-4 rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
+                  onClick={() =>
+                    setIsPasswordModalOpen(true)
+                  }
+                  className="shrink-0 self-start rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34] sm:self-center"
                 >
-                  ▣ 비밀번호 변경 시작
+                  ▣ 비밀번호 변경
                 </button>
               </div>
             </section>
@@ -453,7 +813,7 @@ export default function CaregiverProfileEditPage() {
           onClose={() => setIsPasswordModalOpen(false)}
           onComplete={() => {
             setIsPasswordModalOpen(false);
-            setSaveMessage("비밀번호가 변경되었습니다. 현재는 프론트엔드 mock 동작입니다.");
+            setSaveMessage("비밀번호가 변경되었습니다.");
           }}
         />
       )}
@@ -461,20 +821,65 @@ export default function CaregiverProfileEditPage() {
   );
 }
 
-function PasswordChangeModal({ onClose, onComplete }: { onClose: () => void; onComplete: () => void }) {
-  const [step, setStep] = useState<PasswordStep>("verify");
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [passwordConfirm, setPasswordConfirm] = useState("");
-  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
-  const [showNewPassword, setShowNewPassword] = useState(false);
-  const [error, setError] = useState("");
+function PasswordChangeModal({
+  onClose,
+  onComplete,
+}: {
+  onClose: () => void;
+  onComplete: () => void;
+}) {
+  const [
+    step,
+    setStep,
+  ] = useState<PasswordStep>(
+    "verify"
+  );
 
-  const handleVerifyPassword = (event: FormEvent<HTMLFormElement>) => {
+  const [
+    currentPassword,
+    setCurrentPassword,
+  ] = useState("");
+
+  const [
+    newPassword,
+    setNewPassword,
+  ] = useState("");
+
+  const [
+    passwordConfirm,
+    setPasswordConfirm,
+  ] = useState("");
+
+  const [
+    showCurrentPassword,
+    setShowCurrentPassword,
+  ] = useState(false);
+
+  const [
+    showNewPassword,
+    setShowNewPassword,
+  ] = useState(false);
+
+  const [
+    error,
+    setError,
+  ] = useState("");
+
+  const [
+    isSubmitting,
+    setIsSubmitting,
+  ] = useState(false);
+
+  const handleVerifyPassword = (
+    event: FormEvent<HTMLFormElement>
+  ) => {
     event.preventDefault();
 
     if (!currentPassword.trim()) {
-      setError("현재 비밀번호를 입력해 주세요.");
+      setError(
+        "현재 비밀번호를 입력해 주세요."
+      );
+
       return;
     }
 
@@ -482,45 +887,120 @@ function PasswordChangeModal({ onClose, onComplete }: { onClose: () => void; onC
     setStep("change");
   };
 
-  const handleChangePassword = (event: FormEvent<HTMLFormElement>) => {
+  const handleChangePassword = async (
+    event: FormEvent<HTMLFormElement>
+  ) => {
     event.preventDefault();
 
+    if (
+      isSubmitting
+    ) {
+      return;
+    }
+
     if (newPassword.length < 8) {
-      setError("새 비밀번호는 8자 이상이어야 합니다.");
+      setError(
+        "새 비밀번호는 8자 이상이어야 합니다."
+      );
+
       return;
     }
 
-    if (!/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
-      setError("새 비밀번호에 영문과 숫자를 각각 포함해 주세요.");
+    if (
+      !/[A-Za-z]/.test(
+        newPassword
+      ) ||
+      !/\d/.test(
+        newPassword
+      )
+    ) {
+      setError(
+        "새 비밀번호에 영문과 숫자를 각각 포함해 주세요."
+      );
+
       return;
     }
 
-    if (newPassword === currentPassword) {
-      setError("현재 비밀번호와 다른 비밀번호를 입력해 주세요.");
+    if (
+      newPassword ===
+      currentPassword
+    ) {
+      setError(
+        "현재 비밀번호와 다른 비밀번호를 입력해 주세요."
+      );
+
       return;
     }
 
-    if (newPassword !== passwordConfirm) {
-      setError("새 비밀번호 확인 값이 일치하지 않습니다.");
+    if (
+      newPassword !==
+      passwordConfirm
+    ) {
+      setError(
+        "새 비밀번호 확인 값이 일치하지 않습니다."
+      );
+
       return;
     }
 
-    setError("");
-    onComplete();
+    try {
+      setIsSubmitting(true);
+      setError("");
+
+      await changeMyPassword({
+        current_password:
+          currentPassword,
+        new_password:
+          newPassword,
+      });
+
+      onComplete();
+    } catch (requestError) {
+      console.error(
+        requestError
+      );
+
+      setError(
+        getErrorMessage(
+          requestError,
+          "비밀번호를 변경하지 못했습니다."
+        )
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/45 px-4 py-6" role="dialog" aria-modal="true" aria-labelledby="password-modal-title">
-      <button type="button" onClick={onClose} aria-label="비밀번호 변경 창 닫기" className="absolute inset-0 h-full w-full cursor-default" />
+    <div
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/45 px-4 py-6"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="password-modal-title"
+    >
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="비밀번호 변경 창 닫기"
+        className="absolute inset-0 h-full w-full cursor-default"
+      />
 
       <section className="relative z-10 w-full max-w-md rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-2xl sm:p-6">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 id="password-modal-title" className="text-xl font-bold text-slate-900">
-              {step === "verify" ? "비밀번호 확인" : "새 비밀번호 설정"}
+            <h2
+              id="password-modal-title"
+              className="text-xl font-bold text-slate-900"
+            >
+              {step === "verify"
+                ? "현재 비밀번호 입력"
+                : "새 비밀번호 설정"}
             </h2>
+
             <p className="mt-2 text-sm leading-6 text-slate-400">
-              {step === "verify" ? "현재 사용 중인 비밀번호를 입력하세요." : "사용할 새 비밀번호를 입력하세요."}
+              {step === "verify"
+                ? "현재 사용 중인 비밀번호를 입력하세요."
+                : "사용할 새 비밀번호를 입력하세요."}
             </p>
           </div>
 
@@ -535,84 +1015,142 @@ function PasswordChangeModal({ onClose, onComplete }: { onClose: () => void; onC
         </div>
 
         {step === "verify" ? (
-          <form onSubmit={handleVerifyPassword} className="mt-5">
+          <form
+            onSubmit={
+              handleVerifyPassword
+            }
+            className="mt-5"
+          >
             <PasswordInput
               label="현재 비밀번호"
               value={currentPassword}
-              visible={showCurrentPassword}
+              visible={
+                showCurrentPassword
+              }
               onChange={(value) => {
-                setCurrentPassword(value);
+                setCurrentPassword(
+                  value
+                );
+
                 setError("");
               }}
-              onToggleVisibility={() => setShowCurrentPassword((previous) => !previous)}
+              onToggleVisibility={() =>
+                setShowCurrentPassword(
+                  (previous) =>
+                    !previous
+                )
+              }
             />
 
-            {error && <ModalError>{error}</ModalError>}
+            {error && (
+              <ModalError>
+                {error}
+              </ModalError>
+            )}
 
-            <div className="mt-5 flex gap-2">
-              <button type="submit" className="rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]">
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              <button
+                type="submit"
+                className="rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
+              >
                 확인
               </button>
-              <button type="button" onClick={onClose} className="rounded-xl border border-[#ddcdbd] bg-white px-5 py-3 text-sm font-semibold text-slate-600 transition hover:text-[#b85c3d]">
+
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl border border-[#ddcdbd] bg-white px-5 py-3 text-sm font-semibold text-slate-600 transition hover:text-[#b85c3d]"
+              >
                 취소
               </button>
             </div>
           </form>
         ) : (
-          <form onSubmit={handleChangePassword} className="mt-5 space-y-4">
+          <form
+            onSubmit={
+              handleChangePassword
+            }
+            className="mt-5 space-y-4"
+          >
             <PasswordInput
               label="새 비밀번호"
               value={newPassword}
-              visible={showNewPassword}
+              visible={
+                showNewPassword
+              }
               onChange={(value) => {
                 setNewPassword(value);
                 setError("");
               }}
-              onToggleVisibility={() => setShowNewPassword((previous) => !previous)}
+              onToggleVisibility={() =>
+                setShowNewPassword(
+                  (previous) =>
+                    !previous
+                )
+              }
             />
+
             <PasswordInput
               label="새 비밀번호 확인"
-              value={passwordConfirm}
-              visible={showNewPassword}
+              value={
+                passwordConfirm
+              }
+              visible={
+                showNewPassword
+              }
               onChange={(value) => {
-                setPasswordConfirm(value);
+                setPasswordConfirm(
+                  value
+                );
+
                 setError("");
               }}
-              onToggleVisibility={() => setShowNewPassword((previous) => !previous)}
+              onToggleVisibility={() =>
+                setShowNewPassword(
+                  (previous) =>
+                    !previous
+                )
+              }
             />
 
             <div className="rounded-2xl bg-slate-50 px-4 py-3 text-xs leading-6 text-slate-500">
-              영문과 숫자를 포함해 8자 이상으로 입력해 주세요.
+              영문과 숫자를 포함해
+              8자 이상으로 입력해
+              주세요.
             </div>
 
-            {error && <ModalError>{error}</ModalError>}
+            {error && (
+              <ModalError>
+                {error}
+              </ModalError>
+            )}
 
-            <div className="flex flex-wrap gap-2">
-              <button type="submit" className="rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]">
-                비밀번호 변경
+            <div className="flex flex-wrap gap-2 justify-center">
+              <button
+                type="submit"
+                disabled={
+                  isSubmitting
+                }
+                className="rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isSubmitting
+                  ? "변경 중..."
+                  : "비밀번호 변경"}
               </button>
+
               <button
                 type="button"
-                onClick={() => {
-                  setStep("verify");
-                  setNewPassword("");
-                  setPasswordConfirm("");
-                  setError("");
-                }}
-                className="rounded-xl border border-[#ddcdbd] bg-white px-5 py-3 text-sm font-semibold text-slate-600 transition hover:text-[#b85c3d]"
+                disabled={
+                  isSubmitting
+                }
+                onClick={onClose}
+                className="rounded-xl border border-[#ddcdbd] bg-white px-5 py-3 text-sm font-semibold text-slate-600 transition hover:text-[#b85c3d] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                이전
-              </button>
-              <button type="button" onClick={onClose} className="rounded-xl border border-[#ddcdbd] bg-white px-5 py-3 text-sm font-semibold text-slate-600 transition hover:text-[#b85c3d]">
                 취소
               </button>
             </div>
           </form>
         )}
-
-        <p className="mt-5 text-xs leading-5 text-slate-400">
-          실제 연동 시 현재 비밀번호는 서버에서 검증하고, 비밀번호 원문은 브라우저나 DB에 저장하지 않아야 합니다.
-        </p>
       </section>
     </div>
   );
@@ -736,6 +1274,508 @@ function ModalError({ children }: { children: ReactNode }) {
 
 const inputClassName =
   "w-full rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-300 focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/20";
+
+  function ProfileSummarySection({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="rounded-2xl border border-[#ead7c8] bg-[#fffaf6] p-4">
+      <h3 className="text-sm font-bold text-slate-800">
+        {title}
+      </h3>
+
+      <div className="mt-3">
+        {children}
+      </div>
+    </section>
+  );
+}
+
+function SummaryTags({
+  values,
+}: {
+  values: string[];
+}) {
+  if (values.length === 0) {
+    return (
+      <p className="text-sm text-slate-400">
+        입력되지 않음
+      </p>
+    );
+  }
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      {values.map((value) => (
+        <span
+          key={value}
+          className="rounded-lg border border-[#ddcdbd] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700"
+        >
+          {value}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function AvailabilitySummary({
+  availability,
+}: {
+  availability: Record<
+    string,
+    unknown
+  >;
+}) {
+  const rows =
+    getAvailabilityRows(
+      availability
+    );
+
+  if (rows.length === 0) {
+    return (
+      <p className="text-sm text-slate-400">
+        입력되지 않음
+      </p>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      {rows.map((row) => (
+        <div
+          key={row}
+          className="rounded-xl border border-[#ead7c8] bg-white px-4 py-3 text-sm text-slate-700"
+        >
+          {row}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function getAvailabilityRows(
+  availability: Record<
+    string,
+    unknown
+  >
+) {
+  const aliases: Record<
+    WeekDay,
+    string[]
+  > = {
+    월: [
+      "월",
+      "월요일",
+      "mon",
+      "monday",
+    ],
+    화: [
+      "화",
+      "화요일",
+      "tue",
+      "tuesday",
+    ],
+    수: [
+      "수",
+      "수요일",
+      "wed",
+      "wednesday",
+    ],
+    목: [
+      "목",
+      "목요일",
+      "thu",
+      "thursday",
+    ],
+    금: [
+      "금",
+      "금요일",
+      "fri",
+      "friday",
+    ],
+    토: [
+      "토",
+      "토요일",
+      "sat",
+      "saturday",
+    ],
+    일: [
+      "일",
+      "일요일",
+      "sun",
+      "sunday",
+    ],
+  };
+
+  const normalizedEntries =
+    Object.entries(
+      availability
+    ).reduce<
+      Record<string, unknown>
+    >(
+      (
+        result,
+        [key, value]
+      ) => {
+        result[
+          key.trim().toLowerCase()
+        ] = value;
+
+        return result;
+      },
+      {}
+    );
+
+  return weekDays.flatMap(
+    (day) => {
+      const rawHours =
+        aliases[day]
+          .map(
+            (alias) =>
+              normalizedEntries[
+                alias.toLowerCase()
+              ]
+          )
+          .find(Array.isArray);
+
+      const hours =
+        Array.isArray(rawHours)
+          ? Array.from(
+              new Set(
+                rawHours
+                  .map(Number)
+                  .filter(
+                    (hour) =>
+                      Number.isInteger(
+                        hour
+                      ) &&
+                      hour >= 0 &&
+                      hour <= 23
+                  )
+              )
+            ).sort(
+              (
+                first,
+                second
+              ) =>
+                first - second
+            )
+          : [];
+
+      if (
+        hours.length === 0
+      ) {
+        return [];
+      }
+
+      return [
+        `${day}요일 ${formatHourRanges(
+          hours
+        )}`,
+      ];
+    }
+  );
+}
+
+function formatHourRanges(
+  hours: number[]
+) {
+  const ranges: string[] = [];
+
+  let rangeStart =
+    hours[0];
+
+  let previousHour =
+    hours[0];
+
+  for (
+    let index = 1;
+    index < hours.length;
+    index += 1
+  ) {
+    const currentHour =
+      hours[index];
+
+    if (
+      currentHour ===
+      previousHour + 1
+    ) {
+      previousHour =
+        currentHour;
+
+      continue;
+    }
+
+    ranges.push(
+      `${formatHour(
+        rangeStart
+      )}~${formatHour(
+        previousHour + 1
+      )}`
+    );
+
+    rangeStart =
+      currentHour;
+
+    previousHour =
+      currentHour;
+  }
+
+  ranges.push(
+    `${formatHour(
+      rangeStart
+    )}~${formatHour(
+      previousHour + 1
+    )}`
+  );
+
+  return ranges.join(", ");
+}
+
+function formatHour(
+  hour: number
+) {
+  const normalizedHour =
+    hour === 24
+      ? 24
+      : Math.max(
+          0,
+          Math.min(
+            hour,
+            23
+          )
+        );
+
+  return `${String(
+    normalizedHour
+  ).padStart(
+    2,
+    "0"
+  )}:00`;
+}
+
+function toStringArray(
+  value: unknown
+) {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return Array.from(
+    new Set(
+      value
+        .filter(
+          (
+            item
+          ): item is string =>
+            typeof item ===
+              "string" &&
+            item.trim().length >
+              0
+        )
+        .map((item) =>
+          item.trim()
+        )
+    )
+  );
+}
+
+function formatHourlyRate(
+  value:
+    | string
+    | number
+    | null
+    | undefined
+) {
+  if (
+    value === null ||
+    value === undefined ||
+    value === ""
+  ) {
+    return "입력되지 않음";
+  }
+
+  const numberValue =
+    Number(value);
+
+  if (
+    !Number.isFinite(
+      numberValue
+    )
+  ) {
+    return "입력되지 않음";
+  }
+
+  return `${Math.trunc(
+    numberValue
+  ).toLocaleString(
+    "ko-KR"
+  )}원`;
+}
+
+function toBirthDateInput(
+  value:
+    | string
+    | null
+    | undefined
+) {
+  if (!value) {
+    return "";
+  }
+
+  const match =
+    /^(\d{4})-(\d{2})-(\d{2})$/.exec(
+      value
+    );
+
+  if (!match) {
+    return "";
+  }
+
+  const [
+    ,
+    year,
+    month,
+    day,
+  ] = match;
+
+  return `${month}/${day}/${year}`;
+}
+
+function toApiBirthDate(
+  value: string
+): string | null {
+  if (!value) {
+    return null;
+  }
+
+  const [
+    month,
+    day,
+    year,
+  ] = value.split("/");
+
+  return `${year}-${month}-${day}`;
+}
+
+function toGenderInput(
+  value:
+    | string
+    | null
+    | undefined
+): Gender {
+  const normalized =
+    value
+      ?.trim()
+      .toUpperCase() ?? "";
+
+  if (
+    normalized === "MALE" ||
+    normalized === "M" ||
+    value === "남자" ||
+    value === "남"
+  ) {
+    return "남자";
+  }
+
+  if (
+    normalized === "FEMALE" ||
+    normalized === "F" ||
+    value === "여자" ||
+    value === "여"
+  ) {
+    return "여자";
+  }
+
+  return "기타";
+}
+
+function toApiGender(
+  value: Gender
+) {
+  if (value === "남자") {
+    return "MALE";
+  }
+
+  if (value === "여자") {
+    return "FEMALE";
+  }
+
+  return "OTHER";
+}
+
+function getRoleLabel(
+  role:
+    | MeResponse["role"]
+    | undefined
+) {
+  if (role === "CAREGIVER") {
+    return "간병인";
+  }
+
+  if (role === "GUARDIAN") {
+    return "보호자";
+  }
+
+  if (role === "ADMIN") {
+    return "관리자";
+  }
+
+  return "사용자";
+}
+
+function formatAccountDate(
+  value:
+    | string
+    | null
+    | undefined
+) {
+  if (!value) {
+    return "기록 없음";
+  }
+
+  const date =
+    new Date(value);
+
+  if (
+    Number.isNaN(
+      date.getTime()
+    )
+  ) {
+    return "기록 없음";
+  }
+
+  return new Intl.DateTimeFormat(
+    "ko-KR",
+    {
+      timeZone:
+        "Asia/Seoul",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    }
+  ).format(date);
+}
+
+function getErrorMessage(
+  error: unknown,
+  fallbackMessage: string
+) {
+  if (
+    error instanceof Error &&
+    error.message.trim()
+  ) {
+    return error.message;
+  }
+
+  return fallbackMessage;
+}
 
 function formatPhoneNumber(value: string) {
   const numbers = value.replace(/\D/g, "").slice(0, 11);

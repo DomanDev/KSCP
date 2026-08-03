@@ -14,8 +14,22 @@ from app.models.survey import (
     SurveyResponseStatus,
 )
 from app.models.user import User
-from app.schemas.survey import SurveyResponseCreate
+from app.schemas.survey import SurveyResponseCreate, PatientSurveyUpdate
+from app.models.ai_report import (
+    AIReport,
+)
+from app.models.ai_request import (
+    AIRequest,
+)
+from app.models.patient import Patient
+from app.models.report_revision import (
+    ReportRevision,
+)
 
+PATIENT_SURVEY_EDIT_BLOCKED_MESSAGE = (
+    "AI 케어 스케줄 생성이 시작된 "
+    "설문은 수정할 수 없습니다."
+)
 
 class SurveyService:
     @staticmethod
@@ -126,6 +140,250 @@ class SurveyService:
             .first()
         )
 
+    @staticmethod
+    def get_response_by_id(db: Session, response_id: UUID) -> SurveyResponse | None:
+        return db.query(SurveyResponse).filter(SurveyResponse.id == response_id).first()
+
+    @staticmethod
+    def get_survey_by_id(
+        db: Session,
+        survey_id: UUID,
+    ) -> Survey | None:
+        return (
+            db.query(Survey)
+            .filter(
+                Survey.id == survey_id
+            )
+            .first()
+        )
+
+    @staticmethod
+    def get_my_patient_survey_row(
+        db: Session,
+        *,
+        current_user: User,
+        patient_id: UUID,
+    ) -> (
+        tuple[
+            SurveyResponse,
+            Patient,
+        ]
+        | None
+    ):
+        return (
+            db.query(
+                SurveyResponse,
+                Patient,
+            )
+            .join(
+                Patient,
+                SurveyResponse.patient_id
+                == Patient.id,
+            )
+            .filter(
+                Patient.id
+                == patient_id,
+                Patient.guardian_id
+                == current_user.id,
+                SurveyResponse.user_id
+                == current_user.id,
+            )
+            .order_by(
+                SurveyResponse
+                .submitted_at
+                .desc(),
+                SurveyResponse
+                .created_at
+                .desc(),
+                SurveyResponse
+                .id
+                .desc(),
+            )
+            .first()
+        )
+
+    @staticmethod
+    def get_my_response_patient_row_for_update(
+        db: Session,
+        *,
+        current_user: User,
+        response_id: UUID,
+    ) -> (
+        tuple[
+            SurveyResponse,
+            Patient,
+        ]
+        | None
+    ):
+        return (
+            db.query(
+                SurveyResponse,
+                Patient,
+            )
+            .join(
+                Patient,
+                SurveyResponse.patient_id
+                == Patient.id,
+            )
+            .filter(
+                SurveyResponse.id
+                == response_id,
+                SurveyResponse.user_id
+                == current_user.id,
+                Patient.guardian_id
+                == current_user.id,
+            )
+            .with_for_update()
+            .first()
+        )
+
+    @staticmethod
+    def get_edit_block_reason(
+        db: Session,
+        *,
+        response_id: UUID,
+    ) -> str | None:
+        has_ai_request = (
+            db.query(AIRequest.id)
+            .filter(
+                AIRequest
+                .survey_response_id
+                == response_id
+            )
+            .first()
+            is not None
+        )
+
+        has_ai_report = (
+            db.query(AIReport.id)
+            .filter(
+                AIReport
+                .survey_response_id
+                == response_id
+            )
+            .first()
+            is not None
+        )
+
+        has_report_revision = (
+            db.query(
+                ReportRevision.id
+            )
+            .filter(
+                ReportRevision
+                .survey_response_id
+                == response_id
+            )
+            .first()
+            is not None
+        )
+
+        if any(
+            (
+                has_ai_request,
+                has_ai_report,
+                has_report_revision,
+            )
+        ):
+            return (
+                PATIENT_SURVEY_EDIT_BLOCKED_MESSAGE
+            )
+
+        return None
+
+    @staticmethod
+    def apply_patient_survey_update(
+        *,
+        patient: Patient,
+        response: SurveyResponse,
+        update_in:
+            PatientSurveyUpdate,
+    ) -> None:
+        patient_in = update_in.patient
+
+        patient.name = (
+            patient_in.name.strip()
+        )
+
+        patient.birth_date = (
+            patient_in.birth_date
+        )
+
+        patient.gender = (
+            patient_in.gender
+        )
+
+        patient.relation = (
+            patient_in.relation
+        )
+
+        patient.diagnosis = (
+            patient_in.diagnosis
+        )
+
+        patient.cognitive_status = (
+            patient_in.cognitive_status
+        )
+
+        patient.mobility_status = (
+            patient_in.mobility_status
+        )
+
+        patient.address = (
+            patient_in.address
+        )
+
+        patient.memo = (
+            patient_in.memo
+        )
+
+        profile = dict(
+            patient_in.profile
+        )
+
+        profile.update(
+            {
+                "name": patient.name,
+                "birthDate": (
+                    patient.birth_date
+                    .strftime(
+                        "%m/%d/%Y"
+                    )
+                ),
+                "gender": (
+                    patient.gender
+                ),
+                "relation": (
+                    patient.relation
+                ),
+                "diagnosis": (
+                    patient.diagnosis
+                    or ""
+                ),
+                "address": (
+                    patient.address
+                    or ""
+                ),
+            }
+        )
+
+        patient.profile = profile
+
+        response.answers = dict(
+            update_in.answers
+        )
+
+        response.status = (
+            SurveyResponseStatus
+            .SUBMITTED.value
+        )
+
+        response.submitted_at = (
+            datetime.now(
+                timezone.utc
+            )
+        )
+        
     @staticmethod
     def _validate_answer_value(question: SurveyQuestion, value: Any) -> str | None:
         question_type = question.question_type

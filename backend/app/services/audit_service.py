@@ -6,7 +6,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import Request
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Query, Session
 
 from app.models.audit_log import AuditActorRole, AuditLog, AuditLogAction, AuditTargetType
 
@@ -21,11 +21,18 @@ class AuditService:
         "status_before",
         "status_after",
         "safe_failure_category",
+        "ai_request_id",
         "ai_report_id",
         "survey_response_id",
         "report_revision_id",
         "result_id",
         "count",
+    }
+    SORT_COLUMNS = {
+        "created_at": AuditLog.created_at,
+        "action": AuditLog.action,
+        "actor_role": AuditLog.actor_role,
+        "target_type": AuditLog.target_type,
     }
 
     @staticmethod
@@ -41,7 +48,69 @@ class AuditService:
         target_id: UUID | None = None,
         created_from: datetime | None = None,
         created_to: datetime | None = None,
+        sort_by: str = "created_at",
+        sort_order: str = "desc",
     ) -> list[AuditLog]:
+        query = AuditService._filtered_audit_log_query(
+            db,
+            action=action,
+            actor_user_id=actor_user_id,
+            target_user_id=target_user_id,
+            target_type=target_type,
+            target_id=target_id,
+            created_from=created_from,
+            created_to=created_to,
+        )
+
+        sort_column = AuditService.SORT_COLUMNS.get(sort_by)
+        if sort_column is None:
+            raise ValueError("Unsupported audit log sort field.")
+        if sort_order not in {"asc", "desc"}:
+            raise ValueError("Unsupported audit log sort order.")
+
+        primary_order = (
+            sort_column.asc() if sort_order == "asc" else sort_column.desc()
+        )
+        id_order = AuditLog.id.asc() if sort_order == "asc" else AuditLog.id.desc()
+
+        return query.order_by(primary_order, id_order).offset(skip).limit(limit).all()
+
+    @staticmethod
+    def count_audit_logs(
+        db: Session,
+        *,
+        action: AuditLogAction | None = None,
+        actor_user_id: UUID | None = None,
+        target_user_id: UUID | None = None,
+        target_type: AuditTargetType | None = None,
+        target_id: UUID | None = None,
+        created_from: datetime | None = None,
+        created_to: datetime | None = None,
+    ) -> int:
+        query = AuditService._filtered_audit_log_query(
+            db,
+            action=action,
+            actor_user_id=actor_user_id,
+            target_user_id=target_user_id,
+            target_type=target_type,
+            target_id=target_id,
+            created_from=created_from,
+            created_to=created_to,
+        )
+        return query.count()
+
+    @staticmethod
+    def _filtered_audit_log_query(
+        db: Session,
+        *,
+        action: AuditLogAction | None = None,
+        actor_user_id: UUID | None = None,
+        target_user_id: UUID | None = None,
+        target_type: AuditTargetType | None = None,
+        target_id: UUID | None = None,
+        created_from: datetime | None = None,
+        created_to: datetime | None = None,
+    ) -> Query:
         query = db.query(AuditLog)
 
         if action is not None:
@@ -59,17 +128,37 @@ class AuditService:
         if created_to is not None:
             query = query.filter(AuditLog.created_at <= created_to)
 
-        return (
-            query.order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
-            .offset(skip)
-            .limit(limit)
-            .all()
-        )
+        return query
 
     @staticmethod
     def get_audit_log_by_id(db: Session, audit_log_id: UUID) -> AuditLog | None:
         return db.query(AuditLog).filter(AuditLog.id == audit_log_id).first()
 
+    @staticmethod
+    def get_latest_login_at(
+        db: Session,
+        *,
+        user_id: UUID,
+    ) -> datetime | None:
+        latest_login_log = (
+            db.query(AuditLog)
+            .filter(
+                AuditLog.actor_user_id == user_id,
+                AuditLog.action
+                == AuditLogAction.USER_LOGGED_IN.value,
+            )
+            .order_by(
+                AuditLog.created_at.desc(),
+                AuditLog.id.desc(),
+            )
+            .first()
+        )
+
+        if latest_login_log is None:
+            return None
+
+        return latest_login_log.created_at
+    
     @staticmethod
     def sanitize_metadata(metadata: dict[str, Any] | None) -> dict[str, Any] | None:
         if not metadata:
@@ -149,3 +238,29 @@ class AuditService:
         if request is None:
             return None
         return request.headers.get("user-agent")
+
+@staticmethod
+def get_latest_login_at(
+    db: Session,
+    *,
+    user_id: UUID,
+) -> datetime | None:
+    audit_log = (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.actor_user_id == user_id,
+            AuditLog.action
+            == AuditLogAction.USER_LOGGED_IN.value,
+        )
+        .order_by(
+            AuditLog.created_at.desc(),
+            AuditLog.id.desc(),
+        )
+        .first()
+    )
+
+    return (
+        audit_log.created_at
+        if audit_log is not None
+        else None
+    )

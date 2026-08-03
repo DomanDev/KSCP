@@ -11,7 +11,7 @@ type AdminUser = {
   email: string;
   name: string | null;
   phone: string | null;
-  role: ManagedRole | "USER";
+  role: ManagedRole;
   is_active: boolean;
   is_verified: boolean;
   patient_count: number;
@@ -19,6 +19,11 @@ type AdminUser = {
   last_login_at: string | null;
   created_at: string;
   updated_at: string;
+};
+
+type AdminUserCreateResult = {
+  user: AdminUser;
+  temporary_password: string | null;
 };
 
 type UserFormState = {
@@ -47,7 +52,6 @@ const roleLabel: Record<string, string> = {
   GUARDIAN: "보호자",
   CAREGIVER: "간병인",
   ADMIN: "관리자",
-  USER: "사용자",
 };
 
 const emptyCreateForm: UserFormState = {
@@ -125,6 +129,7 @@ export default function AdminUsersPage() {
   const [editForm, setEditForm] = useState<EditFormState | null>(null);
   const [temporaryPassword, setTemporaryPassword] = useState("");
   const [showTemporaryPassword, setShowTemporaryPassword] = useState(false);
+  const [passwordResetUser, setPasswordResetUser] = useState<AdminUser | null>(null);
 
   const query = useMemo(
     () => buildUsersQuery({ search, role: roleFilter, status: statusFilter }),
@@ -162,11 +167,6 @@ export default function AdminUsersPage() {
   }
 
   function openEditModal(user: AdminUser) {
-    if (user.role === "USER") {
-      setErrorMessage("기본 USER 계정은 이 화면에서 역할을 변경하지 않습니다.");
-      return;
-    }
-
     setEditingUser(user);
     setEditForm({
       email: user.email,
@@ -185,6 +185,7 @@ export default function AdminUsersPage() {
     setCreateOpen(false);
     setEditingUser(null);
     setEditForm(null);
+    setPasswordResetUser(null);
     setTemporaryPassword("");
     setShowTemporaryPassword(false);
   }
@@ -193,7 +194,7 @@ export default function AdminUsersPage() {
     try {
       setIsSaving(true);
       setErrorMessage("");
-      await apiClient<AdminUser>("/api/admin/users", {
+      const result = await apiClient<AdminUserCreateResult>("/api/admin/users", {
         method: "POST",
         body: JSON.stringify({
           email: createForm.email,
@@ -205,6 +206,10 @@ export default function AdminUsersPage() {
       });
       setCreateOpen(false);
       setCreateForm(emptyCreateForm);
+      if (result.temporary_password) {
+        setTemporaryPassword(result.temporary_password);
+        setShowTemporaryPassword(false);
+      }
       await loadUsers();
     } catch (error) {
       console.error(error);
@@ -228,7 +233,6 @@ export default function AdminUsersPage() {
           email: editForm.email,
           name: editForm.name,
           phone: editForm.phone || null,
-          role: editForm.role,
           is_active: editForm.is_active,
         }),
       });
@@ -257,18 +261,26 @@ export default function AdminUsersPage() {
     }
   }
 
-  async function resetPassword(user: AdminUser) {
+  async function resetPassword() {
+    if (!passwordResetUser) {
+      return;
+    }
+
     try {
+      setIsSaving(true);
       setErrorMessage("");
       const result = await apiClient<{ user_id: string; temporary_password: string }>(
-        `/api/admin/users/${user.id}/reset-password`,
+        `/api/admin/users/${passwordResetUser.id}/reset-password`,
         { method: "POST" }
       );
+      setPasswordResetUser(null);
       setTemporaryPassword(result.temporary_password);
       setShowTemporaryPassword(false);
     } catch (error) {
       console.error(error);
       setErrorMessage("비밀번호 재설정에 실패했습니다.");
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -331,27 +343,24 @@ export default function AdminUsersPage() {
           </div>
         )}
 
-        <table className="w-full table-fixed border-collapse text-left text-sm">
-          <colgroup>
-            <col className="w-[11%]" />
-            <col className="w-[20%]" />
-            <col className="w-[13%]" />
-            <col className="w-[9%]" />
-            <col className="w-[8%]" />
-            <col className="w-[10%]" />
-            <col className="w-[12%]" />
-            <col className="w-[17%]" />
-          </colgroup>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] table-auto border-collapse text-left text-sm lg:min-w-[820px] 2xl:min-w-[1180px]">
           <thead>
             <tr className="border-b border-[#ead7c8] bg-[#fbfaf8] text-slate-700">
               <th className="px-4 py-3 font-bold">이름</th>
-              <th className="px-4 py-3 font-bold">이메일</th>
-              <th className="px-4 py-3 font-bold">전화</th>
-              <th className="px-4 py-3 font-bold">역할</th>
-              <th className="px-4 py-3 font-bold">상태</th>
-              <th className="px-4 py-3 font-bold">환자/배정</th>
-              <th className="px-4 py-3 font-bold">최근 로그인</th>
-              <th className="px-4 py-3 font-bold">액션</th>
+              <th className="hidden px-4 py-3 font-bold lg:table-cell">이메일</th>
+              <th className="hidden px-4 py-3 font-bold 2xl:table-cell">전화</th>
+              <th className="min-w-[76px] whitespace-nowrap px-4 py-3 font-bold">
+                역할
+              </th>
+              <th className="min-w-[68px] whitespace-nowrap px-4 py-3 font-bold">
+                상태
+              </th>
+              <th className="hidden px-4 py-3 font-bold 2xl:table-cell">환자/배정</th>
+              <th className="hidden px-4 py-3 font-bold 2xl:table-cell">최근 로그인</th>
+              <th className="sticky right-0 z-10 min-w-[184px] bg-[#fbfaf8] px-4 py-3 font-bold">
+                액션
+              </th>
             </tr>
           </thead>
 
@@ -372,25 +381,29 @@ export default function AdminUsersPage() {
               users.map((user) => (
                 <tr
                   key={user.id}
-                  className="border-b border-[#ead7c8] text-slate-700 last:border-b-0 hover:bg-[#fffaf6]"
+                  className="group border-b border-[#ead7c8] text-slate-700 last:border-b-0 hover:bg-[#fffaf6]"
                 >
                   <td className="px-4 py-4 font-semibold text-slate-900">
                     {user.name ?? "-"}
                   </td>
-                  <td className="truncate px-4 py-4">{user.email}</td>
-                  <td className="px-4 py-4">{user.phone ?? "-"}</td>
-                  <td className="px-4 py-4">
+                  <td className="hidden truncate px-4 py-4 lg:table-cell">
+                    {user.email}
+                  </td>
+                  <td className="hidden px-4 py-4 2xl:table-cell">
+                    {user.phone ?? "-"}
+                  </td>
+                  <td className="min-w-[76px] whitespace-nowrap px-4 py-4">
                     <span
-                      className={`rounded-md border px-2 py-1 text-xs font-semibold ${roleBadgeClass(
+                      className={`inline-flex whitespace-nowrap rounded-md border px-2 py-1 text-xs font-semibold ${roleBadgeClass(
                         user.role
                       )}`}
                     >
                       {roleLabel[user.role] ?? user.role}
                     </span>
                   </td>
-                  <td className="px-4 py-4">
+                  <td className="min-w-[68px] whitespace-nowrap px-4 py-4">
                     <span
-                      className={`rounded-md border px-2 py-1 text-xs font-semibold ${
+                      className={`inline-flex whitespace-nowrap rounded-md border px-2 py-1 text-xs font-semibold ${
                         user.is_active
                           ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                           : "border-slate-200 bg-slate-50 text-slate-600"
@@ -399,30 +412,32 @@ export default function AdminUsersPage() {
                       {user.is_active ? "활성" : "비활성"}
                     </span>
                   </td>
-                  <td className="px-4 py-4">
+                  <td className="hidden px-4 py-4 2xl:table-cell">
                     {user.patient_count} / {user.assignment_count}
                   </td>
-                  <td className="px-4 py-4">{formatDateTime(user.last_login_at)}</td>
-                  <td className="px-4 py-4">
-                    <div className="flex flex-nowrap gap-2 whitespace-nowrap">
+                  <td className="hidden px-4 py-4 2xl:table-cell">
+                    {formatDateTime(user.last_login_at)}
+                  </td>
+                  <td className="sticky right-0 z-10 bg-white px-4 py-4 group-hover:bg-[#fffaf6]">
+                    <div className="flex flex-wrap justify-end gap-2">
                       <button
                         type="button"
                         onClick={() => openEditModal(user)}
-                        className="rounded-md border border-[#ddcdbd] bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
+                        className="whitespace-nowrap rounded-md border border-[#ddcdbd] bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
                       >
                         편집
                       </button>
                       <button
                         type="button"
-                        onClick={() => void resetPassword(user)}
-                        className="rounded-md border border-[#ddcdbd] bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
+                        onClick={() => setPasswordResetUser(user)}
+                        className="whitespace-nowrap rounded-md border border-[#ddcdbd] bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
                       >
                         비번 재설정
                       </button>
                       <button
                         type="button"
                         onClick={() => void toggleActive(user)}
-                        className="rounded-md border border-[#ddcdbd] bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-700 transition hover:border-red-300 hover:text-red-600"
+                        className="whitespace-nowrap rounded-md border border-[#ddcdbd] bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-700 transition hover:border-red-300 hover:text-red-600"
                       >
                         {user.is_active ? "비활성" : "활성"}
                       </button>
@@ -432,7 +447,8 @@ export default function AdminUsersPage() {
               ))
             )}
           </tbody>
-        </table>
+          </table>
+        </div>
       </section>
 
       {createOpen && (
@@ -460,7 +476,7 @@ export default function AdminUsersPage() {
               onChange={(value) => setCreateForm((form) => ({ ...form, role: value }))}
             />
             <TextInput
-              label="초기 비밀번호 (미입력시 password123)"
+              label="초기 비밀번호 (미입력 시 안전한 임시 비밀번호 자동 생성)"
               type="password"
               value={createForm.password}
               onChange={(value) => setCreateForm((form) => ({ ...form, password: value }))}
@@ -501,9 +517,8 @@ export default function AdminUsersPage() {
             <RoleSelect
               label="역할"
               value={editForm.role}
-              onChange={(value) =>
-                setEditForm((form) => (form ? { ...form, role: value } : form))
-              }
+              onChange={() => undefined}
+              disabled
             />
             <label className="block">
               <span className="text-sm font-semibold text-slate-700">활성 상태</span>
@@ -566,6 +581,20 @@ export default function AdminUsersPage() {
               </div>
             </div>
           </div>
+        </Modal>
+      )}
+
+      {passwordResetUser && (
+        <Modal title="비밀번호 재설정" onClose={closeModals} compact>
+          <p className="text-sm leading-6 text-slate-700">
+            <strong>{passwordResetUser.name ?? passwordResetUser.email}</strong> 사용자의 기존
+            비밀번호는 즉시 사용할 수 없게 됩니다. 임시 비밀번호를 새로 생성하시겠습니까?
+          </p>
+          <ModalActions
+            onCancel={closeModals}
+            onConfirm={() => void resetPassword()}
+            disabled={isSaving}
+          />
         </Modal>
       )}
     </>
@@ -631,18 +660,21 @@ function RoleSelect({
   label,
   value,
   onChange,
+  disabled = false,
 }: {
   label: string;
   value: ManagedRole;
   onChange: (value: ManagedRole) => void;
+  disabled?: boolean;
 }) {
   return (
     <label className="block">
       <span className="text-sm font-semibold text-slate-700">{label}</span>
       <select
         value={value}
+        disabled={disabled}
         onChange={(event) => onChange(event.target.value as ManagedRole)}
-        className="mt-2 w-full rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
+        className="mt-2 w-full rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
       >
         {roleOptions.map((option) => (
           <option key={option.value} value={option.value}>

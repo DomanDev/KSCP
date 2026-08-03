@@ -41,6 +41,26 @@ export type CaregiverProfileResponse = {
   updated_at: string;
 };
 
+export type CaregiverProfileUpdatePayload = {
+  name?: string;
+  phone?: string | null;
+  gender?: string | null;
+  birth_date?: string | null;
+  experience_years?: number | null;
+  introduction?: string | null;
+  services?: string[];
+  service_regions?: string[];
+  languages?: string[];
+  certifications?: string[];
+  preferred_work_types?: string[];
+  availability?: Record<string, unknown>;
+  base_hourly_rate?: number | null;
+  profile?: Record<string, unknown>;
+};
+
+export const CAREGIVER_PROFILE_UPDATED_EVENT =
+  "caregiver-profile-updated";
+  
 export type CaregiverAssignment = {
   id: string;
   patient_id: string;
@@ -149,11 +169,183 @@ export type AssignedPatientResponse = {
   guardian_phone: string | null;
 };
 
+export type CaregiverSurveySummaryItem = {
+  key: string;
+  label: string;
+  value: string;
+};
+
+export type CaregiverSurveySummarySection = {
+  title: string;
+  items: CaregiverSurveySummaryItem[];
+};
+
+export type CaregiverPatientSurveySummary = {
+  patient_id: string;
+  patient_name: string;
+  survey_response_id: string;
+  submitted_at: string | null;
+  sections: CaregiverSurveySummarySection[];
+};
+
 export type AssignedPatientWithSchedule = {
   patient: AssignedPatientResponse;
   schedule: AssignmentSchedule | null;
 };
 
+export type CareRecordChecklist =
+  Record<
+    string,
+    {
+      checked: boolean;
+      note: string;
+    }
+  >;
+
+export type CareRecordObservation = {
+  energy: string;
+  appetite: string;
+  mood: string;
+  communication: string;
+  bodyTemperature: string;
+};
+
+export type CareRecordMeals =
+  Record<
+    string,
+    {
+      intake: string;
+      water: string;
+      memo: string;
+    }
+  >;
+
+export type CareRecordBowelSleep = {
+  bowelCount: string;
+  bowelType: string;
+  bowelIssue: boolean;
+  sleepHours: string;
+  nightWake: string;
+  sleepQuality: string;
+};
+
+export type CareRecordHandover = {
+  observationMemo: string;
+  nextCareMemo: string;
+};
+
+export type CareRecordUpsertPayload = {
+  assignment_id: string;
+  care_date: string;
+  checklist: CareRecordChecklist;
+  observation: CareRecordObservation;
+  meals: CareRecordMeals;
+  bowel_sleep: CareRecordBowelSleep;
+  handover: CareRecordHandover;
+};
+
+export type CareRecordResponse =
+  CareRecordUpsertPayload & {
+    id: string;
+    patient_id: string;
+    caregiver_id: string;
+    schedule_checklist: Record<string, unknown>;
+    created_at: string;
+    updated_at: string;
+  };
+
+export type ScheduleChecklistUpsertPayload = {
+    assignment_id: string;
+    care_date: string;
+    report_revision_id: string;
+    item_ids: string[];
+    checked_item_ids: string[];
+  };
+
+export async function getDailyCareRecord(
+    assignmentId: string,
+    careDate: string
+  ) {
+    const params =
+      new URLSearchParams({
+        assignment_id: assignmentId,
+        care_date: careDate,
+      });
+
+    return apiClient<
+      CareRecordResponse
+    >(
+      `/api/caregivers/care-records/daily?${params.toString()}`
+    );
+  }
+
+export async function getCareRecordsForDate(
+  careDate: string
+) {
+  const params =
+    new URLSearchParams({
+      date_from: careDate,
+      date_to: careDate,
+      limit: "100",
+    });
+
+  return apiClient<
+    CareRecordResponse[]
+  >(
+    `/api/caregivers/care-records?${params.toString()}`
+  );
+}
+
+export async function getCareRecordsForPatient(
+  patientId: string
+) {
+  const params =
+    new URLSearchParams({
+      patient_id: patientId,
+      limit: "100",
+    });
+
+  return apiClient<
+    CareRecordResponse[]
+  >(
+    `/api/caregivers/care-records?${params.toString()}`
+  );
+}
+
+export async function upsertDailyCareRecord(
+  payload: CareRecordUpsertPayload
+) {
+  return apiClient<
+    CareRecordResponse
+  >(
+    "/api/caregivers/care-records/daily",
+    {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function upsertDailyScheduleChecklist(
+  payload:
+    ScheduleChecklistUpsertPayload
+) {
+  return apiClient<
+    CareRecordResponse
+  >(
+    (
+      "/api/caregivers/" +
+      "care-records/daily/" +
+      "schedule-checklist"
+    ),
+    {
+      method: "PUT",
+      body: JSON.stringify(
+        payload
+      ),
+    }
+  );
+}
 export async function getMyCaregiverProfile() {
   return apiClient<
     CaregiverProfileResponse
@@ -161,16 +353,15 @@ export async function getMyCaregiverProfile() {
 }
 
 export async function updateMyCaregiverProfile(
-  payload: Partial<
-    CaregiverProfileResponse
-  >
+  payload: CaregiverProfileUpdatePayload
 ) {
-  return apiClient<
-    CaregiverProfileResponse
-  >("/api/caregivers/me", {
-    method: "PATCH",
-    body: JSON.stringify(payload),
-  });
+  return apiClient<CaregiverProfileResponse>(
+    "/api/caregivers/me",
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
 }
 
 export async function getReceivedAssignments() {
@@ -203,6 +394,19 @@ export async function rejectReceivedAssignment(
   );
 }
 
+export async function startAcceptedAssignment(
+  assignmentId: string
+) {
+  return apiClient<
+    CaregiverAssignment
+  >(
+    `/api/caregivers/assignments/${assignmentId}/start`,
+    {
+      method: "PATCH",
+    }
+  );
+}
+
 export function canViewAssignmentSchedule(
   status: AssignmentStatus
 ) {
@@ -213,7 +417,6 @@ export function canViewAssignmentSchedule(
     status === "COMPLETED"
   );
 }
-
 
 export async function getAssignmentSchedule(
   assignmentId: string
@@ -238,6 +441,16 @@ export async function getAssignedPatient(
     AssignedPatientResponse
   >(
     `/api/caregivers/patients/${patientId}`
+  );
+}
+
+export async function getAssignedPatientSurveySummary(
+  patientId: string
+) {
+  return apiClient<
+    CaregiverPatientSurveySummary
+  >(
+    `/api/caregivers/patients/${patientId}/survey-summary`
   );
 }
 
@@ -446,6 +659,35 @@ function normalizeDay(
     return "";
   }
 
+  const normalized =
+    day
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, "");
+
+  const koreanDays = [
+    "월요일",
+    "화요일",
+    "수요일",
+    "목요일",
+    "금요일",
+    "토요일",
+    "일요일",
+  ];
+
+  for (
+    const koreanDay of
+    koreanDays
+  ) {
+    if (
+      normalized.includes(
+        koreanDay
+      )
+    ) {
+      return koreanDay;
+    }
+  }
+
   const aliases: Record<
     string,
     string
@@ -457,10 +699,109 @@ function normalizeDay(
     금: "금요일",
     토: "토요일",
     일: "일요일",
+
+    mon: "월요일",
+    monday: "월요일",
+
+    tue: "화요일",
+    tuesday: "화요일",
+
+    wed: "수요일",
+    wednesday: "수요일",
+
+    thu: "목요일",
+    thursday: "목요일",
+
+    fri: "금요일",
+    friday: "금요일",
+
+    sat: "토요일",
+    saturday: "토요일",
+
+    sun: "일요일",
+    sunday: "일요일",
   };
 
   return (
-    aliases[day.trim()] ??
-    day.trim()
+    aliases[normalized] ??
+    ""
+  );
+}
+
+export function getKoreaDateKey() {
+  const parts =
+    new Intl.DateTimeFormat(
+      "en-CA",
+      {
+        timeZone: "Asia/Seoul",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }
+    ).formatToParts(
+      new Date()
+    );
+
+  const values =
+    Object.fromEntries(
+      parts.map(
+        (part) => [
+          part.type,
+          part.value,
+        ]
+      )
+    );
+
+  return (
+    `${values.year}-` +
+    `${values.month}-` +
+    `${values.day}`
+  );
+}
+
+export function isKoreaTodayWithinPeriod(
+  startDate: string,
+  endDate: string
+) {
+  const today =
+    getKoreaDateKey();
+
+  return (
+    startDate <= today &&
+    today <= endDate
+  );
+}
+
+export function getCaregiverApiErrorMessage(
+  error: unknown,
+  fallback: string
+) {
+  if (
+    !(error instanceof Error)
+  ) {
+    return fallback;
+  }
+
+  try {
+    const parsed =
+      JSON.parse(
+        error.message
+      ) as {
+        detail?: unknown;
+      };
+
+    if (
+      typeof parsed.detail ===
+      "string"
+    ) {
+      return parsed.detail;
+    }
+  } catch {
+    // JSON 응답이 아니면 일반 오류 메시지를 사용합니다.
+  }
+
+  return (
+    error.message.trim() ||
+    fallback
   );
 }

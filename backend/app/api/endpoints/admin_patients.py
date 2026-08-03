@@ -1,9 +1,11 @@
-from fastapi import APIRouter, Depends, Query
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_admin
 from app.models.user import User
-from app.schemas.patient import AdminPatientSummary
+from app.schemas.patient import AdminPatientDetail, AdminPatientSummary
 from app.services.admin_patient_service import AdminPatientService
 
 router = APIRouter()
@@ -31,3 +33,18 @@ def list_admin_patients(
         mobility_status=mobility_status,
         care_status=care_status,
     )
+
+
+@router.get("/{patient_id}", response_model=AdminPatientDetail)
+def get_admin_patient(
+    patient_id: UUID,
+    db: Session = Depends(get_db),
+    _current_admin: User = Depends(require_admin),
+) -> AdminPatientDetail:
+    patient = AdminPatientService.get_patient_detail(db, patient_id)
+    if patient is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Patient not found.",
+        )
+    return patient

@@ -13,6 +13,7 @@ from app.schemas.caregiver import (
     CaregiverSelfRead,
     CaregiverSelfUpdate,
     CaregiverSummary,
+    CaregiverPatientSurveySummaryRead,
 )
 from app.services.caregiver_service import CaregiverService
 from app.models.caregiver import Caregiver
@@ -212,7 +213,94 @@ def get_my_assigned_patient(
         patient,
         guardian,
     )
-    
+
+@router.get(
+    "/patients/{patient_id}/survey-summary",
+    response_model=(
+        CaregiverPatientSurveySummaryRead
+    ),
+)
+def get_my_assigned_patient_survey_summary(
+    patient_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_caregiver
+    ),
+) -> CaregiverPatientSurveySummaryRead:
+    caregiver = (
+        get_current_caregiver_or_404(
+            db,
+            current_user,
+        )
+    )
+
+    assigned_row = (
+        CaregiverService
+        .get_assigned_patient_row(
+            db,
+            caregiver_id=caregiver.id,
+            patient_id=patient_id,
+        )
+    )
+
+    if assigned_row is None:
+        raise HTTPException(
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+            ),
+            detail=(
+                "Assigned patient not found."
+            ),
+        )
+
+    (
+        _assignment,
+        patient,
+        guardian,
+    ) = assigned_row
+
+    survey_response = (
+        CaregiverService
+        .get_latest_patient_survey_response(
+            db,
+            patient_id=patient.id,
+            guardian_id=guardian.id,
+        )
+    )
+
+    if survey_response is None:
+        raise HTTPException(
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+            ),
+            detail=(
+                "Patient survey information "
+                "not found."
+            ),
+        )
+
+    sections = (
+        CaregiverService
+        .build_caregiver_survey_sections(
+            survey_response.answers
+        )
+    )
+
+    return (
+        CaregiverPatientSurveySummaryRead(
+            patient_id=patient.id,
+            patient_name=patient.name,
+            survey_response_id=(
+                survey_response.id
+            ),
+            submitted_at=(
+                survey_response
+                .submitted_at
+            ),
+            sections=sections,
+        )
+    )
+
 @router.get("/available", response_model=list[CaregiverSummary])
 def list_available_caregivers(
     skip: int = Query(default=0, ge=0),
@@ -295,6 +383,38 @@ def create_caregiver_assignment(
             ),
         )
 
+    schedule_conflict = (
+        CaregiverService
+        .find_caregiver_schedule_conflict(
+            db,
+            caregiver_id=(
+                assignment_in.caregiver_id
+            ),
+            report_revision_id=(
+                approved_schedule.id
+            ),
+            start_date=(
+                assignment_in.start_date
+            ),
+            end_date=(
+                assignment_in.end_date
+            ),
+        )
+    )
+
+    if schedule_conflict is not None:
+        raise HTTPException(
+            status_code=(
+                status.HTTP_409_CONFLICT
+            ),
+            detail=(
+                "선택한 배정 기간의 케어 시간이 "
+                "해당 간병인의 확정된 다른 일정과 "
+                "겹칩니다. 다른 간병인 또는 "
+                "기간을 선택해 주세요."
+            ),
+        )
+    
     assignment = CaregiverService.create_assignment(
         db,
         patient=patient,
@@ -501,6 +621,83 @@ def accept_received_assignment(
     if result is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
+            detail="Assignment not found.",
+        )
+
+    return result
+
+@router.patch(
+    "/assignments/{assignment_id}/start",
+    response_model=(
+        CaregiverAssignmentRead
+    ),
+)
+def start_accepted_assignment(
+    assignment_id: UUID,
+    db: Session = Depends(get_db),
+    current_caregiver: User = Depends(
+        require_caregiver
+    ),
+) -> CaregiverAssignmentRead:
+    caregiver = (
+        get_current_caregiver_or_404(
+            db,
+            current_caregiver,
+        )
+    )
+
+    assignment = (
+        CaregiverService
+        .get_received_assignment(
+            db,
+            assignment_id=assignment_id,
+            caregiver_id=caregiver.id,
+        )
+    )
+
+    if assignment is None:
+        raise HTTPException(
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+            ),
+            detail=(
+                "Assignment request "
+                "not found."
+            ),
+        )
+
+    try:
+        started_assignment = (
+            CaregiverService
+            .start_accepted_assignment(
+                db,
+                assignment=assignment,
+            )
+        )
+
+    except ValueError as exc:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=(
+                status.HTTP_409_CONFLICT
+            ),
+            detail=str(exc),
+        ) from exc
+
+    result = (
+        CaregiverService
+        .get_assignment_read(
+            db,
+            started_assignment.id,
+        )
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+            ),
             detail="Assignment not found.",
         )
 

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
-import { apiClient } from "@/lib/apiClient";
+import { ApiError, apiClient } from "@/lib/apiClient";
 
 type PatientApiResponse = {
   id: string;
@@ -363,12 +363,36 @@ export default function GuardianAiSchedulePage() {
         type: "success",
         message: `${selectedPatient.name} 환자의 AI 케어 스케줄 생성 요청이 접수되었습니다.`
       });
-    } catch (error) {
-      console.error(error);
+      
+      } catch (error) {
+      const statusCode =
+        error instanceof ApiError
+          ? error.status
+          : null;
+
+      console.error(
+        "[AI_REQUEST_FAILED]",
+        {
+          status:
+            statusCode ??
+            "NETWORK_ERROR",
+        }
+      );
 
       setRequestFeedback({
         type: "error",
-        message: "AI 케어 스케줄 생성 요청에 실패했습니다. 이미 진행 중인 요청이 있는지 확인해 주세요."
+        message:
+          statusCode === 409
+            ? (
+                "이미 처리 중인 AI 케어 "
+                + "스케줄 요청이 있습니다. "
+                + "최신 상태를 새로고침해 주세요."
+              )
+            : (
+                "AI 케어 스케줄 생성 요청을 "
+                + "처리하지 못했습니다. "
+                + "잠시 후 다시 시도해 주세요."
+              ),
       });
     } finally {
       setIsRequesting(false);

@@ -201,3 +201,59 @@ class CaregiverAssignmentScheduleRead(BaseModel):
 
     result: dict[str, Any]
     approved_at: datetime | None
+
+class CaregiverSurveySummaryItem(
+    BaseModel
+):
+    key: str
+    label: str
+    value: str
+
+
+class CaregiverSurveySummarySection(
+    BaseModel
+):
+    title: str
+    items: list[
+        CaregiverSurveySummaryItem
+    ]
+
+
+class CaregiverPatientSurveySummaryRead(
+    BaseModel
+):
+    patient_id: UUID
+    patient_name: str
+    survey_response_id: UUID
+    submitted_at: datetime | None
+    sections: list[
+        CaregiverSurveySummarySection
+    ]
+
+class CaregiverSurveySummaryItem(
+    BaseModel
+):
+    key: str
+    label: str
+    value: str
+
+
+class CaregiverSurveySummarySection(
+    BaseModel
+):
+    title: str
+    items: list[
+        CaregiverSurveySummaryItem
+    ]
+
+
+class CaregiverPatientSurveySummaryRead(
+    BaseModel
+):
+    patient_id: UUID
+    patient_name: str
+    survey_response_id: UUID
+    submitted_at: datetime | None
+    sections: list[
+        CaregiverSurveySummarySection
+    ]

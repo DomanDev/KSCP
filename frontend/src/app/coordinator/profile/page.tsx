@@ -8,7 +8,7 @@ import {
 } from "react";
 
 type Gender = "남자" | "여자" | "기타";
-type UserRole = "USER" | "ADMIN" | "GUARDIAN" | "CAREGIVER";
+type UserRole = "ADMIN" | "GUARDIAN" | "CAREGIVER";
 
 type UserMeResponse = {
   id: string;
@@ -56,7 +56,6 @@ function toProfileGender(value: string | null): Gender {
 
 function toRoleLabel(role: UserRole) {
   const roleLabelMap: Record<UserRole, string> = {
-    USER: "일반",
     ADMIN: "관리자",
     GUARDIAN: "보호자",
     CAREGIVER: "간병인",

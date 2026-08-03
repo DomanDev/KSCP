@@ -6,9 +6,23 @@ import {
   useMemo,
   useState,
 } from "react";
-
 import { apiClient } from "@/lib/apiClient";
-
+import {
+  formatAssignmentHourlyRate,
+  formatAssignmentPeriod,
+  getAssignmentStatusBadgeClass,
+  getAssignmentStatusLabel,
+  getCurrentPatientAssignment,
+  getGuardianCaregiverAssignments,
+  getPatientAssignments,
+  type GuardianCaregiverAssignment,
+} from "./_lib/caregiverAssignmentApi";
+import CareProgressSteps
+  from "./_components/CareProgressSteps";
+import {
+  AppIcon,
+  type AppIconName,
+} from "@/components/icons/AppIcon";
 
 type PatientApiResponse = {
   id: string;
@@ -38,49 +52,6 @@ type UserMeResponse = {
   is_active: boolean;
   is_verified: boolean;
 };
-
-
-type AssignmentStatus =
-  | "REQUESTED"
-  | "ACCEPTED"
-  | "REJECTED"
-  | "ACTIVE"
-  | "CANCELLED"
-  | "COMPLETED";
-
-
-type CaregiverAssignmentApiResponse = {
-  id: string;
-
-  patient_id: string;
-  report_revision_id: string | null;
-  guardian_id: string;
-  caregiver_id: string;
-
-  patient_name: string | null;
-  patient_gender: string | null;
-  guardian_name: string | null;
-  caregiver_name: string | null;
-
-  hourly_rate: string | number | null;
-  start_date: string;
-  end_date: string;
-
-  status: AssignmentStatus;
-  memo: string | null;
-
-  requested_by: string | null;
-  approved_by: string | null;
-  cancelled_by: string | null;
-
-  requested_at: string;
-  approved_at: string | null;
-  cancelled_at: string | null;
-
-  created_at: string;
-  updated_at: string;
-};
-
 
 type ScheduleTask = {
   time?: string;
@@ -128,15 +99,16 @@ type DashboardPatient = {
   gender: string;
   condition: string;
 
+  careStatus: string;
   status: string;
   statusClassName: string;
-  progress: string;
 
-  caregiver: string | null;
-  caregiverStatus: string | null;
-  hourlyWage: string | null;
+  assignment:
+    GuardianCaregiverAssignment
+    | null;
+
+  pendingRequestCount: number;
 };
-
 
 type TodayActivity = {
   id: string;
@@ -148,11 +120,30 @@ type TodayActivity = {
   detail: string;
 };
 
+type GuardianSummaryCard = {
+  title: string;
+  value: string;
+  description: string;
+  href: string;
+  bg: string;
+  icon: AppIconName;
+};
 
-const patientActions = [
+// 청구 백엔드 API 연동 전까지는
+// 실제 금액을 표시하지 않습니다.
+const TEMP_TOTAL_BILLING_AMOUNT:
+  number | null = null;
+
+const patientActions: Array<{
+  label: string;
+  icon: AppIconName;
+  getHref: (
+    patientId: string
+  ) => string;
+}> = [
   {
     label: "AI 케어 스케줄",
-    icon: "▣",
+    icon: "aiSchedule",
     getHref: (
       patientId: string
     ) =>
@@ -160,7 +151,7 @@ const patientActions = [
   },
   {
     label: "메모",
-    icon: "☵",
+    icon: "messages",
     getHref: (
       patientId: string
     ) =>
@@ -168,7 +159,7 @@ const patientActions = [
   },
   {
     label: "청구",
-    icon: "▤",
+    icon: "billing",
     getHref: (
       patientId: string
     ) =>
@@ -176,7 +167,7 @@ const patientActions = [
   },
   {
     label: "케어 기록",
-    icon: "▥",
+    icon: "records",
     getHref: (
       patientId: string
     ) =>
@@ -219,7 +210,7 @@ export default function GuardianPage() {
     assignments,
     setAssignments,
   ] = useState<
-    CaregiverAssignmentApiResponse[]
+    GuardianCaregiverAssignment[]
   >([]);
 
   const [
@@ -278,11 +269,7 @@ export default function GuardianPage() {
             "/api/patients/"
           ),
 
-          apiClient<
-            CaregiverAssignmentApiResponse[]
-          >(
-            "/api/caregivers/assignments/me?limit=100"
-          ),
+          getGuardianCaregiverAssignments(),
 
           apiClient<
             UserResultApiResponse[]
@@ -339,100 +326,56 @@ export default function GuardianPage() {
     };
   }, []);
 
-
-  const currentAssignmentByPatient =
-    useMemo(() => {
-      const assignmentMap =
-        new Map<
-          string,
-          CaregiverAssignmentApiResponse
-        >();
-
-      assignments.forEach(
-        (assignment) => {
-          if (
-            assignment.status ===
-              "REJECTED" ||
-            assignment.status ===
-              "CANCELLED"
-          ) {
-            return;
-          }
-
-          const existingAssignment =
-            assignmentMap.get(
-              assignment.patient_id
-            );
-
-          if (
-            !existingAssignment ||
-            shouldReplaceAssignment(
-              existingAssignment,
-              assignment
-            )
-          ) {
-            assignmentMap.set(
-              assignment.patient_id,
-              assignment
-            );
-          }
-        }
-      );
-
-      return assignmentMap;
-    }, [assignments]);
-
-
-  const dashboardPatients =
+  const allDashboardPatients =
     useMemo<DashboardPatient[]>(
       () =>
-        patientRows
-          .map((patient) =>
+        patientRows.map(
+          (patient) =>
             mapPatientToDashboardItem(
               patient,
-              currentAssignmentByPatient.get(
-                patient.id
-              ) ?? null
+              assignments
             )
-          )
-          .slice(0, 4),
+        ),
       [
         patientRows,
-        currentAssignmentByPatient,
+        assignments,
       ]
+    );
+
+  const dashboardPatients =
+    useMemo(
+      () =>
+        allDashboardPatients.slice(
+          0,
+          4
+        ),
+      [allDashboardPatients]
     );
 
 
   const inProgressCareCount =
-    useMemo(() => {
-      return new Set(
-        assignments
-          .filter(
-            (assignment) =>
-              assignment.status ===
-                "ACCEPTED" ||
-              assignment.status ===
-                "ACTIVE"
-          )
-          .map(
-            (assignment) =>
-              assignment.patient_id
-          )
-      ).size;
-    }, [assignments]);
-
+    useMemo(
+      () =>
+        allDashboardPatients.filter(
+          (patient) =>
+            patient.careStatus ===
+              "ACCEPTED" ||
+            patient.careStatus ===
+              "ACTIVE"
+        ).length,
+      [allDashboardPatients]
+    );
 
   const pendingCount =
     useMemo(
       () =>
-        assignments.filter(
-          (assignment) =>
-            assignment.status ===
+        allDashboardPatients.filter(
+          (patient) =>
+            patient.careStatus ===
             "REQUESTED"
         ).length,
-      [assignments]
+      [allDashboardPatients]
     );
-
 
   const todayActivities =
     useMemo(
@@ -449,7 +392,9 @@ export default function GuardianPage() {
 
 
   const summaryCards =
-    useMemo(
+    useMemo<
+      GuardianSummaryCard[]
+    >(
       () => [
         {
           title: "등록 환자",
@@ -459,8 +404,10 @@ export default function GuardianPage() {
                 patientRows.length
               ),
           description: "명",
-          href: "/guardian/patients",
+          href:
+            "/guardian/patients",
           bg: "bg-blue-500",
+          icon: "patients",
         },
         {
           title: "진행중 케어",
@@ -471,8 +418,10 @@ export default function GuardianPage() {
               ),
           description:
             "수락·진행 중",
-          href: "/guardian/patients",
+          href:
+            "/guardian/ai-schedule",
           bg: "bg-emerald-500",
+          icon: "aiSchedule",
         },
         {
           title: "수락 대기",
@@ -485,22 +434,23 @@ export default function GuardianPage() {
             pendingCount > 0
               ? "건 확인 필요"
               : "없음",
-          href: "/guardian/caregivers",
+          href:
+            "/guardian/caregivers",
           bg: "bg-yellow-500",
+          icon: "caregivers",
         },
         {
-          title: "오늘 일정",
-          value: isLoading
-            ? "-"
-            : String(
-                todayActivities.length
-              ),
+          title: "총 청구액",
+          value:
+            formatBillingAmount(
+              TEMP_TOTAL_BILLING_AMOUNT
+            ),
           description:
-            todayActivities.length > 0
-              ? "건"
-              : "예정 없음",
-          href: "/guardian/ai-schedule",
-          bg: "bg-purple-500",
+            "청구 연동 예정",
+          href:
+            "/guardian/billing",
+          bg: "bg-violet-500",
+          icon: "billing",
         },
       ],
       [
@@ -508,7 +458,6 @@ export default function GuardianPage() {
         isLoading,
         patientRows.length,
         pendingCount,
-        todayActivities.length,
       ]
     );
 
@@ -572,17 +521,12 @@ export default function GuardianPage() {
                   </p>
                 </div>
 
-                <span className="text-2xl opacity-80">
-                  {card.title ===
-                  "등록 환자"
-                    ? "♙"
-                    : card.title ===
-                        "진행중 케어"
-                      ? "♡"
-                      : card.title ===
-                          "수락 대기"
-                        ? "◷"
-                        : "▣"}
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/25 text-white">
+                  <AppIcon
+                    name={card.icon}
+                    size={21}
+                    strokeWidth={2}
+                  />
                 </span>
               </div>
             </Link>
@@ -680,87 +624,103 @@ export default function GuardianPage() {
                       </div>
                     </div>
 
-                    <div className="mt-6 rounded-2xl bg-[#fffaf6] p-4">
-                      <div className="mb-3 flex items-center justify-between text-sm">
-                        <span className="text-slate-500">
-                          케어 진행 상태
-                        </span>
-
-                        <span className="font-semibold text-blue-600">
-                          {
-                            patient.progress
-                          }
-                        </span>
-                      </div>
-
-                      <div className="h-2 rounded-full bg-slate-100">
-                        <div
-                          className="h-2 rounded-full bg-blue-500"
-                          style={{
-                            width:
-                              patient.progress,
-                          }}
-                        />
-                      </div>
-
-                      <div className="mt-5 flex items-center justify-between text-sm text-slate-500">
-                        <span>등록</span>
-                        <span>요청</span>
-                        <span>수락</span>
-                        <span>진행</span>
-                        <span>기록</span>
-                      </div>
+                    <div className="mt-6">
+                      <CareProgressSteps
+                        status={
+                          patient.careStatus
+                        }
+                      />
                     </div>
 
-                    {patient.caregiver ? (
-                      <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
-                        <div className="flex items-center justify-between gap-3">
-                          <div>
-                            <p className="font-bold text-emerald-800">
-                              {
-                                patient.caregiver
-                              }
+                    {patient.assignment ? (
+                      <div className="mt-5 rounded-2xl border border-[#ead7c8] bg-[#fffaf6] p-4">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-[#b85c3d]">
+                                <AppIcon
+                                  name="caregivers"
+                                  size={17}
+                                  strokeWidth={2}
+                                />
+                              </span>
 
-                              {patient.caregiverStatus && (
-                                <span className="ml-2 rounded-md bg-white px-2 py-1 text-xs text-emerald-600">
-                                  {
-                                    patient.caregiverStatus
-                                  }
-                                </span>
+                              <p className="truncate font-bold text-slate-800">
+                                {patient.assignment
+                                  .caregiver_name ??
+                                  "간병인 이름 없음"}
+                              </p>
+
+                              <span
+                                className={
+                                  `rounded-md border px-2 py-1 text-xs font-semibold ` +
+                                  getAssignmentStatusBadgeClass(
+                                    patient.assignment
+                                      .status
+                                  )
+                                }
+                              >
+                                {getAssignmentStatusLabel(
+                                  patient.assignment
+                                    .status
+                                )}
+                              </span>
+                            </div>
+
+                            <p className="mt-2 text-sm text-slate-500">
+                              {formatAssignmentHourlyRate(
+                                patient.assignment
+                                  .hourly_rate
                               )}
                             </p>
 
-                            {patient.hourlyWage && (
-                              <p className="mt-1 text-sm text-slate-500">
+                            <p className="mt-1 text-xs text-slate-400">
+                              {formatAssignmentPeriod(
+                                patient.assignment
+                                  .start_date,
+                                patient.assignment
+                                  .end_date
+                              )}
+                            </p>
+
+                            {patient.pendingRequestCount >
+                              1 && (
+                              <p className="mt-2 text-xs font-semibold text-yellow-700">
+                                현재 수락 대기 요청이
+                                {" "}
                                 {
-                                  patient.hourlyWage
+                                  patient.pendingRequestCount
                                 }
+                                건 있습니다.
                               </p>
                             )}
                           </div>
 
-                          <span className="text-emerald-600">
-                            ⌕
-                          </span>
+                          <Link
+                            href={
+                              `/guardian/caregivers?patientId=` +
+                              patient.id
+                            }
+                            className="inline-flex shrink-0 justify-center rounded-xl border border-[#ddcdbd] bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
+                          >
+                            요청 현황
+                          </Link>
                         </div>
                       </div>
                     ) : (
                       <div className="mt-5 rounded-2xl border border-dashed border-[#ead7c8] bg-[#fffaf6] p-4 text-center">
                         <p className="text-sm text-slate-500">
-                          {patient.status ===
-                          "수락 대기"
-                            ? "간병인의 요청 수락을 기다리고 있습니다"
-                            : "아직 간병인이 배정되지 않았습니다"}
+                          {patient.status}
                         </p>
 
                         <Link
-                          href={`/guardian/caregivers?patientId=${patient.id}`}
+                          href={
+                            `/guardian/caregivers?patientId=` +
+                            patient.id
+                          }
                           className="mt-3 inline-flex rounded-xl bg-[#b85c3d] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
                         >
-                          {patient.status ===
-                          "수락 대기"
-                            ? "배정 요청 확인"
-                            : "간병인 배정"}
+                          간병인 배정
                         </Link>
                       </div>
                     )}
@@ -788,11 +748,11 @@ export default function GuardianPage() {
                                 action.label
                               }
                             >
-                              <span>
-                                {
-                                  action.icon
-                                }
-                              </span>
+                              <AppIcon
+                                name={action.icon}
+                                size={17}
+                                strokeWidth={2}
+                              />
 
                               <span className="pointer-events-none absolute bottom-10 left-1/2 z-20 hidden -translate-x-1/2 whitespace-nowrap rounded-xl border border-[#ead7c8] bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-lg group-hover:block">
                                 {
@@ -815,7 +775,11 @@ export default function GuardianPage() {
           <div className="flex items-center justify-between border-b border-[#ead7c8] px-6 py-4">
             <div className="flex items-center gap-2">
               <span className="text-purple-500">
-                ◷
+                <AppIcon
+                  name="schedule"
+                  size={18}
+                  strokeWidth={2}
+                />
               </span>
 
               <h2 className="font-bold">
@@ -848,9 +812,13 @@ export default function GuardianPage() {
             ) : todayActivities.length ===
               0 ? (
               <div className="rounded-3xl border border-dashed border-[#ead7c8] bg-[#fffaf6] p-10 text-center">
-                <p className="text-4xl text-slate-300">
-                  ▱
-                </p>
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-white text-slate-300">
+                  <AppIcon
+                    name="schedule"
+                    size={28}
+                    strokeWidth={1.8}
+                  />
+                </div>
 
                 <p className="mt-4 text-sm text-slate-500">
                   아직 오늘 활동이
@@ -928,284 +896,83 @@ export default function GuardianPage() {
 
 function mapPatientToDashboardItem(
   patient: PatientApiResponse,
-  assignment:
-    | CaregiverAssignmentApiResponse
-    | null
+  assignmentRows:
+    GuardianCaregiverAssignment[]
 ): DashboardPatient {
-  const hasConfirmedCaregiver =
-    assignment !== null &&
-    (
-      assignment.status ===
-        "ACCEPTED" ||
-      assignment.status ===
-        "ACTIVE" ||
-      assignment.status ===
-        "COMPLETED"
+  const patientAssignments =
+    getPatientAssignments(
+      assignmentRows,
+      patient.id
     );
+
+  const currentAssignment =
+    getCurrentPatientAssignment(
+      assignmentRows,
+      patient.id
+    );
+
+  const latestAssignment =
+    patientAssignments[0] ?? null;
+
+  const statusSource =
+    currentAssignment ??
+    latestAssignment;
+
+  const careStatus =
+    statusSource?.status ??
+    patient.care_status;
+
+  const pendingRequestCount =
+    patientAssignments.filter(
+      (assignment) =>
+        assignment.status ===
+        "REQUESTED"
+    ).length;
 
   return {
     id: patient.id,
+
     name: patient.name,
-    age: getAgeText(
-      patient.birth_date
-    ),
-    gender: getGenderText(
-      patient.gender
-    ),
+
+    age:
+      getAgeText(
+        patient.birth_date
+      ),
+
+    gender:
+      getGenderText(
+        patient.gender
+      ),
+
     condition:
       getPatientCondition(
         patient
       ),
 
+    careStatus,
+
     status:
-      getDashboardStatusText(
-        assignment?.status ?? null,
-        patient.care_status
-      ),
+      pendingRequestCount > 1 &&
+      careStatus === "REQUESTED"
+        ? (
+            "간병인 수락 대기 " +
+            `${pendingRequestCount}건`
+          )
+        : getAssignmentStatusLabel(
+            careStatus
+          ),
 
     statusClassName:
-      getStatusBadgeClassName(
-        assignment?.status ?? null,
-        patient.care_status
+      getAssignmentStatusBadgeClass(
+        careStatus
       ),
 
-    progress:
-      getCareProgress(
-        assignment?.status ?? null,
-        patient.care_status
-      ),
+    assignment:
+      currentAssignment,
 
-    caregiver:
-      hasConfirmedCaregiver
-        ? assignment
-            .caregiver_name
-        : null,
-
-    caregiverStatus:
-      hasConfirmedCaregiver
-        ? getCaregiverStatusText(
-            assignment.status
-          )
-        : null,
-
-    hourlyWage:
-      hasConfirmedCaregiver
-        ? formatHourlyRate(
-            assignment.hourly_rate
-          )
-        : null,
+    pendingRequestCount,
   };
 }
-
-
-function shouldReplaceAssignment(
-  current:
-    CaregiverAssignmentApiResponse,
-  candidate:
-    CaregiverAssignmentApiResponse
-) {
-  const priorityDifference =
-    getAssignmentPriority(
-      candidate.status
-    ) -
-    getAssignmentPriority(
-      current.status
-    );
-
-  if (
-    priorityDifference !== 0
-  ) {
-    return (
-      priorityDifference > 0
-    );
-  }
-
-  return (
-    candidate.requested_at >
-    current.requested_at
-  );
-}
-
-
-function getAssignmentPriority(
-  status: AssignmentStatus
-) {
-  switch (status) {
-    case "ACTIVE":
-      return 5;
-
-    case "ACCEPTED":
-      return 4;
-
-    case "REQUESTED":
-      return 3;
-
-    case "COMPLETED":
-      return 2;
-
-    case "REJECTED":
-    case "CANCELLED":
-    default:
-      return 0;
-  }
-}
-
-
-function getDashboardStatusText(
-  assignmentStatus:
-    | AssignmentStatus
-    | null,
-  careStatus: string
-) {
-  switch (assignmentStatus) {
-    case "REQUESTED":
-      return "수락 대기";
-
-    case "ACCEPTED":
-      return "수락됨";
-
-    case "ACTIVE":
-      return "진행 중";
-
-    case "COMPLETED":
-      return "돌봄 완료";
-
-    default:
-      return getPatientCareStatusText(
-        careStatus
-      );
-  }
-}
-
-
-function getPatientCareStatusText(
-  careStatus: string
-) {
-  switch (careStatus) {
-    case "ASSIGNED":
-      return "수락됨";
-
-    case "ACTIVE":
-      return "진행 중";
-
-    case "INACTIVE":
-      return "비활성";
-
-    case "DISCHARGED":
-      return "돌봄 종료";
-
-    case "REGISTERED":
-    default:
-      return "간병인 미배정";
-  }
-}
-
-
-function getStatusBadgeClassName(
-  assignmentStatus:
-    | AssignmentStatus
-    | null,
-  careStatus: string
-) {
-  if (
-    assignmentStatus ===
-      "ACTIVE" ||
-    careStatus === "ACTIVE"
-  ) {
-    return (
-      "border-emerald-300 " +
-      "bg-emerald-50 " +
-      "text-emerald-700"
-    );
-  }
-
-  if (
-    assignmentStatus ===
-      "ACCEPTED" ||
-    careStatus === "ASSIGNED"
-  ) {
-    return (
-      "border-blue-300 " +
-      "bg-blue-50 " +
-      "text-blue-700"
-    );
-  }
-
-  if (
-    assignmentStatus ===
-    "COMPLETED"
-  ) {
-    return (
-      "border-slate-300 " +
-      "bg-slate-50 " +
-      "text-slate-700"
-    );
-  }
-
-  return (
-    "border-yellow-300 " +
-    "bg-yellow-50 " +
-    "text-yellow-700"
-  );
-}
-
-
-function getCaregiverStatusText(
-  status: AssignmentStatus
-) {
-  switch (status) {
-    case "ACTIVE":
-      return "진행 중";
-
-    case "COMPLETED":
-      return "완료";
-
-    case "ACCEPTED":
-    default:
-      return "수락됨";
-  }
-}
-
-
-function getCareProgress(
-  assignmentStatus:
-    | AssignmentStatus
-    | null,
-  careStatus: string
-) {
-  switch (assignmentStatus) {
-    case "REQUESTED":
-      return "40%";
-
-    case "ACCEPTED":
-      return "60%";
-
-    case "ACTIVE":
-      return "80%";
-
-    case "COMPLETED":
-      return "100%";
-
-    default:
-      break;
-  }
-
-  switch (careStatus) {
-    case "ASSIGNED":
-      return "60%";
-
-    case "ACTIVE":
-      return "80%";
-
-    case "DISCHARGED":
-      return "100%";
-
-    case "REGISTERED":
-    default:
-      return "20%";
-  }
-}
-
 
 function getPatientCondition(
   patient: PatientApiResponse
@@ -1600,5 +1367,19 @@ function getPatientInitial(
   return (
     patientName.trim()[0] ||
     "환"
+  );
+}
+
+function formatBillingAmount(
+  amount: number | null
+): string {
+  if (amount === null) {
+    return "-";
+  }
+
+  return (
+    `${new Intl.NumberFormat(
+      "ko-KR"
+    ).format(amount)}원`
   );
 }

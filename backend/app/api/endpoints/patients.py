@@ -3,17 +3,55 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, require_guardian
+from app.api.deps import (
+    get_db,
+    require_guardian,
+)
+from app.models.care_record import (
+    CareRecord,
+)
+from app.models.caregiver_assignment import (
+    CaregiverAssignment,
+    CaregiverAssignmentStatus,
+)
+from app.models.caregiver_match_request import (
+    CaregiverMatchRequest,
+    CaregiverMatchRequestStatus,
+)
 from app.models.patient import Patient
 from app.models.user import User
-from app.schemas.patient import PatientCreate, PatientRead, PatientUpdate
+from app.schemas.patient import (
+    PatientCreate,
+    PatientRead,
+    PatientUpdate,
+)
 
 router = APIRouter()
 
-DELETABLE_CARE_STATUSES = {"REGISTERED"}
+BLOCKING_PATIENT_CARE_STATUSES = {
+    "MATCHING",
+    "MATCHED",
+}
+
+BLOCKING_MATCH_REQUEST_STATUSES = {
+    CaregiverMatchRequestStatus
+    .PENDING.value,
+    CaregiverMatchRequestStatus
+    .ACCEPTED.value,
+}
+
+BLOCKING_ASSIGNMENT_STATUSES = {
+    CaregiverAssignmentStatus
+    .REQUESTED.value,
+    CaregiverAssignmentStatus
+    .ACCEPTED.value,
+    CaregiverAssignmentStatus
+    .ACTIVE.value,
+}
 
 PATIENT_DELETE_BLOCKED_MESSAGE = (
-    "케어 기록 또는 간병인 매칭이 진행 중인 환자는 삭제할 수 없습니다."
+    "케어 기록 또는 간병인 매칭이 "
+    "진행 중인 환자는 삭제할 수 없습니다."
 )
 
 
@@ -21,32 +59,105 @@ def get_patient_or_404(
     patient_id: UUID,
     db: Session,
     current_guardian: User,
+    *,
+    for_update: bool = False,
 ) -> Patient:
-    patient = (
+    query = (
         db.query(Patient)
         .filter(
             Patient.id == patient_id,
-            Patient.guardian_id == current_guardian.id,
+            Patient.guardian_id
+            == current_guardian.id,
         )
-        .first()
     )
+
+    if for_update:
+        query = query.with_for_update()
+
+    patient = query.first()
 
     if patient is None:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+            ),
             detail="Patient not found.",
         )
 
     return patient
 
 
-def ensure_patient_can_be_deleted(patient: Patient) -> None:
-    if patient.care_status not in DELETABLE_CARE_STATUSES:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=PATIENT_DELETE_BLOCKED_MESSAGE,
-        )
+def ensure_patient_can_be_deleted(
+    patient: Patient,
+    db: Session,
+) -> None:
+    has_blocking_care_status = (
+        patient.care_status
+        in BLOCKING_PATIENT_CARE_STATUSES
+    )
 
+    has_active_match_request = (
+        db.query(
+            CaregiverMatchRequest.id
+        )
+        .filter(
+            CaregiverMatchRequest
+            .patient_id
+            == patient.id,
+            CaregiverMatchRequest
+            .status
+            .in_(
+                BLOCKING_MATCH_REQUEST_STATUSES
+            ),
+        )
+        .first()
+        is not None
+    )
+
+    has_active_assignment = (
+        db.query(
+            CaregiverAssignment.id
+        )
+        .filter(
+            CaregiverAssignment
+            .patient_id
+            == patient.id,
+            CaregiverAssignment
+            .status
+            .in_(
+                BLOCKING_ASSIGNMENT_STATUSES
+            ),
+        )
+        .first()
+        is not None
+    )
+
+    has_care_record = (
+        db.query(CareRecord.id)
+        .filter(
+            CareRecord.patient_id
+            == patient.id
+        )
+        .first()
+        is not None
+    )
+
+    if any(
+        (
+            has_blocking_care_status,
+            has_active_match_request,
+            has_active_assignment,
+            has_care_record,
+        )
+    ):
+        raise HTTPException(
+            status_code=(
+                status.HTTP_409_CONFLICT
+            ),
+            detail=(
+                PATIENT_DELETE_BLOCKED_MESSAGE
+            ),
+        )
 
 @router.post("/", response_model=PatientRead, status_code=status.HTTP_201_CREATED)
 def create_patient(
@@ -118,15 +229,30 @@ def update_my_patient(
     return patient
 
 
-@router.delete("/{patient_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{patient_id}",
+    status_code=(
+        status.HTTP_204_NO_CONTENT
+    ),
+)
 def delete_my_patient(
     patient_id: UUID,
     db: Session = Depends(get_db),
-    current_guardian: User = Depends(require_guardian),
+    current_guardian: User = Depends(
+        require_guardian
+    ),
 ) -> None:
-    patient = get_patient_or_404(patient_id, db, current_guardian)
+    patient = get_patient_or_404(
+        patient_id,
+        db,
+        current_guardian,
+        for_update=True,
+    )
 
-    ensure_patient_can_be_deleted(patient)
+    ensure_patient_can_be_deleted(
+        patient,
+        db,
+    )
 
     db.delete(patient)
     db.commit()

@@ -58,10 +58,32 @@ export async function apiClient<T>(
   const responseText =
     await response.text();
 
+  let responseData: unknown = null;
+
+  if (responseText) {
+    try {
+      responseData =
+        JSON.parse(responseText);
+    } catch {
+      responseData = responseText;
+    }
+  }
+
   if (!response.ok) {
-    throw new Error(
-      responseText ||
-        "API 요청에 실패했습니다."
+    const detail =
+      typeof responseData === "object" &&
+      responseData !== null &&
+      "detail" in responseData &&
+      typeof responseData.detail ===
+        "string"
+        ? responseData.detail
+        : responseText ||
+          "API 요청에 실패했습니다.";
+
+    throw new ApiError(
+      response.status,
+      detail,
+      responseData
     );
   }
 
@@ -72,7 +94,22 @@ export async function apiClient<T>(
     return undefined as T;
   }
 
-  return JSON.parse(
-    responseText
-  ) as T;
+  return responseData as T;
+}
+
+export class ApiError extends Error {
+  status: number;
+  data: unknown;
+
+  constructor(
+    status: number,
+    message: string,
+    data: unknown
+  ) {
+    super(message);
+
+    this.name = "ApiError";
+    this.status = status;
+    this.data = data;
+  }
 }

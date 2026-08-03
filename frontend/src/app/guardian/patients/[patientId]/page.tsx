@@ -20,6 +20,18 @@ import {
   type SeniorTestId,
 } from "../../_lib/seniorCare";
 
+import {
+  formatAssignmentHourlyRate,
+  formatAssignmentPeriod,
+  getAssignmentStatusBadgeClass,
+  getAssignmentStatusLabel,
+  getCurrentPatientAssignment,
+  getGuardianCaregiverAssignments,
+  getPatientAssignments,
+  isConfirmedAssignmentStatus,
+  type GuardianCaregiverAssignment,
+} from "../../_lib/caregiverAssignmentApi";
+
 type PatientTab =
   | "timeline"
   | "ai-schedule"
@@ -35,19 +47,24 @@ type MemoCategory = "일반" | "요청" | "질문" | "관찰" | "중요";
 type Caregiver = {
   id: string;
   name: string;
-  phone: string;
   wage: string;
   status: string;
 };
 
 type Medication = {
   id: string;
-  name: string;
-  dose: string;
+  name: string | null;
+  dose: string | null;
   timing: string[];
-  note: string;
+  afterMeal: string | null;
+  note: string | null;
+  specialTreatments: string[];
+  insulinNote: string | null;
+  recentAdmission: string | null;
+  recentSurgery: string | null;
+  regularCareCycle: string | null;
+  nextAppointment: string | null;
 };
-
 type EmergencyContact = {
   name: string;
   type: string;
@@ -132,6 +149,8 @@ type Patient = {
   address: string;
   relation: string;
   caregiver: Caregiver | null;
+  currentAssignment: GuardianCaregiverAssignment | null;
+  assignments: GuardianCaregiverAssignment[];
   medications: Medication[];
   emergencyContacts: EmergencyContact[];
   timeline: TimelineItem[];
@@ -139,6 +158,7 @@ type Patient = {
   careRecords: CareRecord[];
   memos: SharedMemo[];
   seniorTests: SeniorTest[];
+  
 };
 
 type PatientApiResponse = {
@@ -177,9 +197,32 @@ const memoCategories: MemoCategory[] = [
 
 function mapPatientToDetailItem(
   patient: PatientApiResponse,
-  resultRows: UserResultApiResponse[]
+  resultRows:
+    UserResultApiResponse[],
+  assignmentRows:
+    GuardianCaregiverAssignment[]
 ): Patient {
   const profile = patient.profile ?? {};
+
+  const patientAssignments =
+    getPatientAssignments(
+      assignmentRows,
+      patient.id
+    );
+
+  const currentAssignment =
+    getCurrentPatientAssignment(
+      assignmentRows,
+      patient.id
+    );
+
+  const confirmedAssignment =
+    currentAssignment &&
+    isConfirmedAssignmentStatus(
+      currentAssignment.status
+    )
+      ? currentAssignment
+      : null;
 
   return {
     id: patient.id,
@@ -200,8 +243,39 @@ function mapPatientToDetailItem(
     ),
     address: patient.address || "주소 정보 없음",
     relation: patient.relation || "-",
-    caregiver: null,
-    medications: [],
+    caregiver:
+      confirmedAssignment
+        ? {
+            id:
+              confirmedAssignment
+                .caregiver_id,
+
+            name:
+              confirmedAssignment
+                .caregiver_name ??
+              "간병인 이름 없음",
+
+            wage:
+              formatAssignmentHourlyRate(
+                confirmedAssignment
+                  .hourly_rate
+              ),
+
+            status:
+              getAssignmentStatusLabel(
+                confirmedAssignment
+                  .status
+              ),
+          }
+        : null,
+
+    currentAssignment,
+    assignments:
+      patientAssignments,
+    medications: mapMedicationProfile(
+      profile,
+      patient.id
+    ),
     emergencyContacts: patient.phone
       ? [
           {
@@ -412,6 +486,425 @@ function stringifyProfileValue(value: unknown) {
   return null;
 }
 
+function mapMedicationProfile(
+  profile: Record<string, unknown>,
+  patientId: string
+): Medication[] {
+  const medication: Medication = {
+    id: `${patientId}-medication-profile`,
+
+    name: getNormalizedProfileText(
+      profile,
+      [
+        "medicationName",
+        "medication_name",
+      ]
+    ),
+
+    dose: getNormalizedProfileText(
+      profile,
+      [
+        "medicationDose",
+        "medication_dose",
+      ]
+    ),
+
+    timing: getNormalizedProfileStringList(
+      profile,
+      [
+        "medicationTime",
+        "medication_time",
+      ]
+    ),
+
+    afterMeal: getNormalizedProfileText(
+      profile,
+      [
+        "medicationAfterMeal",
+        "medication_after_meal",
+      ]
+    ),
+
+    note: getNormalizedProfileText(
+      profile,
+      [
+        "medicationNote",
+        "medication_note",
+      ]
+    ),
+
+    specialTreatments:
+      getNormalizedProfileStringList(
+        profile,
+        [
+          "specialTreatments",
+          "special_treatments",
+        ]
+      ),
+
+    insulinNote: getNormalizedProfileText(
+      profile,
+      [
+        "insulinNote",
+        "insulin_note",
+      ]
+    ),
+
+    recentAdmission:
+      getNormalizedProfileText(
+        profile,
+        [
+          "recentAdmission",
+          "recent_admission",
+        ]
+      ),
+
+    recentSurgery:
+      getNormalizedProfileText(
+        profile,
+        [
+          "recentSurgery",
+          "recent_surgery",
+        ]
+      ),
+
+    regularCareCycle:
+      getNormalizedProfileText(
+        profile,
+        [
+          "regularCareCycle",
+          "regular_care_cycle",
+        ]
+      ),
+
+    nextAppointment:
+      formatMedicationDate(
+        getNormalizedProfileText(
+          profile,
+          [
+            "nextAppointment",
+            "next_appointment",
+          ]
+        )
+      ),
+  };
+
+  const hasTextValue = [
+    medication.name,
+    medication.dose,
+    medication.afterMeal,
+    medication.note,
+    medication.insulinNote,
+    medication.recentAdmission,
+    medication.recentSurgery,
+    medication.regularCareCycle,
+    medication.nextAppointment,
+  ].some(
+    (value) => value !== null
+  );
+
+  const hasListValue =
+    medication.timing.length > 0 ||
+    medication.specialTreatments
+      .length > 0;
+
+  return hasTextValue ||
+    hasListValue
+    ? [medication]
+    : [];
+}
+
+function getNormalizedProfileText(
+  profile: Record<string, unknown>,
+  keys: string[]
+): string | null {
+  for (const key of keys) {
+    const normalized =
+      normalizeProfileText(
+        profile[key]
+      );
+
+    if (normalized) {
+      return normalized;
+    }
+  }
+
+  return null;
+}
+
+function getNormalizedProfileStringList(
+  profile: Record<string, unknown>,
+  keys: string[]
+): string[] {
+  for (const key of keys) {
+    const normalized =
+      normalizeProfileStringList(
+        profile[key]
+      );
+
+    if (normalized.length > 0) {
+      return normalized;
+    }
+  }
+
+  return [];
+}
+
+function normalizeProfileText(
+  value: unknown
+): string | null {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+
+    if (!trimmed) {
+      return null;
+    }
+
+    const parsed =
+      parseProfileJsonValue(
+        trimmed
+      );
+
+    if (parsed !== trimmed) {
+      return normalizeProfileText(
+        parsed
+      );
+    }
+
+    return trimmed;
+  }
+
+  if (
+    typeof value === "number" ||
+    typeof value === "boolean"
+  ) {
+    return String(value);
+  }
+
+  if (Array.isArray(value)) {
+    const normalized =
+      normalizeProfileStringList(
+        value
+      );
+
+    return normalized.length > 0
+      ? normalized.join(", ")
+      : null;
+  }
+
+  if (
+    value !== null &&
+    typeof value === "object"
+  ) {
+    const record =
+      value as Record<
+        string,
+        unknown
+      >;
+
+    const preferredKeys = [
+      "name",
+      "value",
+      "label",
+      "text",
+      "dose",
+      "time",
+      "note",
+    ];
+
+    for (
+      const key of preferredKeys
+    ) {
+      const normalized =
+        normalizeProfileText(
+          record[key]
+        );
+
+      if (normalized) {
+        return normalized;
+      }
+    }
+
+    const normalizedValues =
+      dedupeProfileStrings(
+        Object.values(
+          record
+        ).flatMap(
+          (item) =>
+            normalizeProfileStringList(
+              item
+            )
+        )
+      );
+
+    return normalizedValues
+      .length > 0
+      ? normalizedValues.join(", ")
+      : null;
+  }
+
+  return null;
+}
+
+function normalizeProfileStringList(
+  value: unknown
+): string[] {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+
+    if (!trimmed) {
+      return [];
+    }
+
+    const parsed =
+      parseProfileJsonValue(
+        trimmed
+      );
+
+    if (parsed !== trimmed) {
+      return normalizeProfileStringList(
+        parsed
+      );
+    }
+
+    return dedupeProfileStrings(
+      trimmed.split(
+        /[,，\n]/
+      )
+    );
+  }
+
+  if (
+    typeof value === "number" ||
+    typeof value === "boolean"
+  ) {
+    return [
+      String(value),
+    ];
+  }
+
+  if (Array.isArray(value)) {
+    return dedupeProfileStrings(
+      value.flatMap(
+        (item) =>
+          normalizeProfileStringList(
+            item
+          )
+      )
+    );
+  }
+
+  if (
+    value !== null &&
+    typeof value === "object"
+  ) {
+    return dedupeProfileStrings(
+      Object.values(
+        value
+      ).flatMap(
+        (item) =>
+          normalizeProfileStringList(
+            item
+          )
+      )
+    );
+  }
+
+  return [];
+}
+
+function parseProfileJsonValue(
+  value: string
+): unknown {
+  const firstCharacter =
+    value[0];
+
+  const lastCharacter =
+    value[
+      value.length - 1
+    ];
+
+  const isJsonCandidate =
+    (
+      firstCharacter === "[" &&
+      lastCharacter === "]"
+    ) ||
+    (
+      firstCharacter === "{" &&
+      lastCharacter === "}"
+    ) ||
+    (
+      firstCharacter === "\"" &&
+      lastCharacter === "\""
+    );
+
+  if (!isJsonCandidate) {
+    return value;
+  }
+
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
+function dedupeProfileStrings(
+  values: string[]
+): string[] {
+  const normalized =
+    values
+      .map(
+        (value) =>
+          value.trim()
+      )
+      .filter(
+        (value) =>
+          value.length > 0
+      );
+
+  return Array.from(
+    new Set(normalized)
+  );
+}
+
+function formatMedicationDate(
+  value: string | null
+): string | null {
+  if (!value) {
+    return null;
+  }
+
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(
+      value
+    )
+  ) {
+    return value;
+  }
+
+  const date = new Date(
+    `${value}T00:00:00`
+  );
+
+  if (
+    Number.isNaN(
+      date.getTime()
+    )
+  ) {
+    return value;
+  }
+
+  return date.toLocaleDateString(
+    "ko-KR",
+    {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    }
+  );
+}
+
 function formatDateText(value: string) {
   const date = new Date(value);
 
@@ -494,14 +987,30 @@ export default function GuardianPatientDetailPage() {
           setIsLoading(true);
           setErrorMessage("");
 
-          const [result, resultRows] = await Promise.all([
-            apiClient<PatientApiResponse>(
+          const [
+            result,
+            resultRows,
+            assignmentRows,
+          ] = await Promise.all([
+            apiClient<
+              PatientApiResponse
+            >(
               `/api/patients/${params.patientId}`
             ),
-            apiClient<UserResultApiResponse[]>("/api/results/me"),
+
+            apiClient<
+              UserResultApiResponse[]
+            >("/api/results/me"),
+
+            getGuardianCaregiverAssignments(),
           ]);
 
-          const mappedPatient = mapPatientToDetailItem(result, resultRows);
+          const mappedPatient =
+            mapPatientToDetailItem(
+              result,
+              resultRows,
+              assignmentRows
+            );
 
           setPatient(mappedPatient);
           setMemos(mappedPatient.memos);
@@ -754,6 +1263,14 @@ export default function GuardianPatientDetailPage() {
               ▣ 스케줄 관리
             </Link>
             <Link
+              href={
+                `/guardian/patients/${patient.id}/survey`
+              }
+              className="whitespace-nowrap rounded-xl border border-[#ead7c8] bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:text-[#b85c3d]"
+            >
+              ▤ 설문 정보
+            </Link>
+            <Link
               href={`/guardian/patients/${patient.id}/edit`}
               className="whitespace-nowrap rounded-xl border border-[#ead7c8] bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:text-[#b85c3d]"
             >
@@ -774,11 +1291,13 @@ export default function GuardianPatientDetailPage() {
       <section className="mb-5 grid gap-5 xl:grid-cols-[1.4fr_1fr]">
         <div className="rounded-3xl border border-[#ead7c8] bg-white shadow-sm">
           <div className="border-b border-[#ead7c8] px-5 py-4">
-            <h2 className="font-bold text-slate-800">담당 간병인</h2>
+            <h2 className="font-bold text-slate-800">
+              간병인 배정 현황
+            </h2>
           </div>
 
           <div className="p-5">
-            {patient.caregiver ? (
+            {patient.currentAssignment ? (
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-4">
                   <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-blue-500 text-xl font-bold text-white">
@@ -788,37 +1307,107 @@ export default function GuardianPatientDetailPage() {
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="font-bold text-slate-800">
-                        {patient.caregiver.name}
+                        {patient.currentAssignment
+                          .caregiver_name ??
+                          "간병인 이름 없음"}
                       </p>
 
-                      <span className="rounded-md border border-green-200 bg-green-50 px-2 py-1 text-xs font-semibold text-green-600">
-                        {patient.caregiver.status}
+                      <span
+                        className={
+                          `rounded-md border px-2 py-1 text-xs font-semibold ` +
+                          getAssignmentStatusBadgeClass(
+                            patient
+                              .currentAssignment
+                              .status
+                          )
+                        }
+                      >
+                        {getAssignmentStatusLabel(
+                          patient
+                            .currentAssignment
+                            .status
+                        )}
                       </span>
                     </div>
 
-                    <p className="mt-1 text-sm text-slate-500">
-                      {patient.caregiver.wage}
+                    <p className="mt-2 text-sm text-slate-500">
+                      {formatAssignmentHourlyRate(
+                        patient
+                          .currentAssignment
+                          .hourly_rate
+                      )}
                     </p>
+
+                    <p className="mt-1 text-xs text-slate-400">
+                      {formatAssignmentPeriod(
+                        patient
+                          .currentAssignment
+                          .start_date,
+                        patient
+                          .currentAssignment
+                          .end_date
+                      )}
+                    </p>
+
+                    {patient.assignments.filter(
+                      (assignment) =>
+                        assignment.status ===
+                        "REQUESTED"
+                    ).length > 1 && (
+                      <p className="mt-2 text-xs font-semibold text-yellow-700">
+                        현재 수락 대기 요청이
+                        {" "}
+                        {
+                          patient.assignments
+                            .filter(
+                              (assignment) =>
+                                assignment
+                                  .status ===
+                                "REQUESTED"
+                            ).length
+                        }
+                        건 있습니다.
+                      </p>
+                    )}
                   </div>
                 </div>
 
-                <a
-                  href={`tel:${patient.caregiver.phone}`}
-                  className="w-fit rounded-xl border border-[#ead7c8] bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:text-[#b85c3d]"
+                <Link
+                  href={
+                    `/guardian/caregivers?patientId=` +
+                    patient.id
+                  }
+                  className="w-fit rounded-xl border border-[#ead7c8] bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
                 >
-                  전화
-                </a>
+                  배정 요청 관리
+                </Link>
               </div>
             ) : (
               <div className="py-8 text-center">
-                <p className="text-5xl text-slate-200">▱</p>
-
-                <p className="mt-4 text-sm text-slate-500">
-                  배정된 간병인이 없습니다.
+                <p className="text-5xl text-slate-200">
+                  ▱
                 </p>
 
+                <p className="mt-4 text-sm text-slate-500">
+                  현재 진행 중인 간병인 배정이 없습니다.
+                </p>
+
+                {patient.assignments[0] && (
+                  <p className="mt-2 text-xs text-slate-400">
+                    최근 요청 상태:
+                    {" "}
+                    {getAssignmentStatusLabel(
+                      patient.assignments[0]
+                        .status
+                    )}
+                  </p>
+                )}
+
                 <Link
-                  href={`/guardian/caregivers?patientId=${patient.id}`}
+                  href={
+                    `/guardian/caregivers?patientId=` +
+                    patient.id
+                  }
                   className="mt-4 inline-flex rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
                 >
                   ♡ 간병인 찾기
@@ -867,6 +1456,113 @@ export default function GuardianPatientDetailPage() {
           </div>
         </div>
       </section>
+
+      {patient.assignments.length > 0 && (
+        <section className="mb-5 rounded-3xl border border-[#ead7c8] bg-white shadow-sm">
+          <div className="flex flex-col gap-3 border-b border-[#ead7c8] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <h2 className="font-bold text-slate-800">
+              최근 간병인 배정 요청
+            </h2>
+
+            <Link
+              href={
+                `/guardian/caregivers?patientId=` +
+                patient.id
+              }
+              className="text-sm font-semibold text-[#b85c3d]"
+            >
+              전체 요청 현황 →
+            </Link>
+          </div>
+
+          <div className="overflow-x-auto p-5">
+            <table className="w-full min-w-[760px] text-sm">
+              <thead className="bg-slate-50 text-center text-slate-600">
+                <tr>
+                  <th className="px-3 py-3 font-semibold">
+                    간병인
+                  </th>
+
+                  <th className="px-3 py-3 font-semibold">
+                    상태
+                  </th>
+
+                  <th className="px-3 py-3 font-semibold">
+                    배정 기간
+                  </th>
+
+                  <th className="px-3 py-3 font-semibold">
+                    요청 시급
+                  </th>
+
+                  <th className="px-3 py-3 font-semibold">
+                    메모
+                  </th>
+                </tr>
+              </thead>
+
+              <tbody className="divide-y divide-[#f0e2d6]">
+                {patient.assignments
+                  .slice(0, 5)
+                  .map(
+                    (assignment) => (
+                      <tr
+                        key={
+                          assignment.id
+                        }
+                        className="text-center"
+                      >
+                        <td className="px-3 py-4 font-semibold text-slate-800">
+                          {assignment
+                            .caregiver_name ??
+                            "이름 없음"}
+                        </td>
+
+                        <td className="px-3 py-4">
+                          <span
+                            className={
+                              `rounded-md border px-2 py-1 text-xs font-semibold ` +
+                              getAssignmentStatusBadgeClass(
+                                assignment
+                                  .status
+                              )
+                            }
+                          >
+                            {getAssignmentStatusLabel(
+                              assignment
+                                .status
+                            )}
+                          </span>
+                        </td>
+
+                        <td className="whitespace-nowrap px-3 py-4 text-slate-600">
+                          {formatAssignmentPeriod(
+                            assignment
+                              .start_date,
+                            assignment
+                              .end_date
+                          )}
+                        </td>
+
+                        <td className="whitespace-nowrap px-3 py-4 text-slate-700">
+                          {formatAssignmentHourlyRate(
+                            assignment
+                              .hourly_rate
+                          )}
+                        </td>
+
+                        <td className="max-w-xs truncate px-3 py-4 text-slate-600">
+                          {assignment.memo ||
+                            "-"}
+                        </td>
+                      </tr>
+                    )
+                  )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {patient.caregiver && (
         <section className="mb-5 rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm">
@@ -1315,66 +2011,39 @@ function InfoTab({ patient }: { patient: Patient }) {
 
       <div className="space-y-5">
         <section className="rounded-3xl border border-[#ead7c8] bg-white shadow-sm">
-          <div className="flex items-center justify-between border-b border-[#ead7c8] px-5 py-4">
+          <div className="flex items-center justify-between gap-3 border-b border-[#ead7c8] px-5 py-4">
             <h2 className="font-bold text-slate-800">
-              복약 정보
+              복약·의료 정보
             </h2>
 
-            <button
-              type="button"
-              className="rounded-xl bg-[#b85c3d] px-4 py-2 text-sm font-semibold text-white"
+            <Link
+              href={
+                `/guardian/patients/${patient.id}/survey`
+              }
+              className="rounded-xl border border-[#ead7c8] bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
             >
-              + 복약 추가
-            </button>
+              설문 정보 보기
+            </Link>
           </div>
 
           <div className="p-5">
-            {patient.medications.length === 0 ? (
+            {patient.medications.length ===
+            0 ? (
               <EmptyState message="등록된 복약 정보가 없습니다." />
             ) : (
-              <div className="space-y-3">
-                {patient.medications.map((medication) => (
-                  <article
-                    key={medication.id}
-                    className="rounded-2xl bg-slate-50 p-4"
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="font-bold text-slate-800">
-                        {medication.name}
-
-                        <span className="ml-2 rounded-md bg-blue-50 px-2 py-1 text-sm text-blue-600">
-                          {medication.dose}
-                        </span>
-                      </p>
-
-                      <div className="flex gap-3">
-                        <button type="button">✎</button>
-
-                        <button
-                          type="button"
-                          className="text-red-500"
-                        >
-                          ▢
-                        </button>
-                      </div>
-                    </div>
-
-                    <p className="mt-3 text-sm text-slate-500">
-                      {medication.note}
-                    </p>
-
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {medication.timing.map((time) => (
-                        <span
-                          key={time}
-                          className="rounded-full border border-yellow-300 bg-yellow-50 px-3 py-1 text-sm text-yellow-700"
-                        >
-                          {time}
-                        </span>
-                      ))}
-                    </div>
-                  </article>
-                ))}
+              <div className="space-y-4">
+                {patient.medications.map(
+                  (medication) => (
+                    <MedicationInfoCard
+                      key={
+                        medication.id
+                      }
+                      medication={
+                        medication
+                      }
+                    />
+                  )
+                )}
               </div>
             )}
           </div>
@@ -1409,6 +2078,212 @@ function InfoTab({ patient }: { patient: Patient }) {
         </section>
       </div>
     </section>
+  );
+}
+
+function MedicationInfoCard({
+  medication,
+}: {
+  medication: Medication;
+}) {
+  const hasMedicationDetails =
+    [
+      medication.name,
+      medication.dose,
+      medication.afterMeal,
+      medication.note,
+    ].some(Boolean) ||
+    medication.timing.length > 0;
+
+  const hasSpecialTreatment =
+    medication.specialTreatments
+      .length > 0 ||
+    Boolean(
+      medication.insulinNote
+    );
+
+  const hasMedicalHistory =
+    [
+      medication.recentAdmission,
+      medication.recentSurgery,
+      medication.regularCareCycle,
+      medication.nextAppointment,
+    ].some(Boolean);
+
+  return (
+    <article className="space-y-4">
+      {hasMedicationDetails && (
+        <section className="rounded-2xl bg-slate-50 p-4">
+          <h3 className="font-bold text-slate-800">
+            복용 약물
+          </h3>
+
+          <div className="mt-4 space-y-3 text-sm">
+            {medication.name && (
+              <InfoRow
+                label="약 이름"
+                value={
+                  medication.name
+                }
+              />
+            )}
+
+            {medication.dose && (
+              <InfoRow
+                label="1회 복용량"
+                value={
+                  medication.dose
+                }
+              />
+            )}
+
+            {medication.afterMeal && (
+              <InfoRow
+                label="복용 기준"
+                value={
+                  medication.afterMeal
+                }
+              />
+            )}
+
+            {medication.timing
+              .length > 0 && (
+              <div className="grid gap-2 sm:grid-cols-[120px_1fr]">
+                <span className="text-slate-400">
+                  복용 시간
+                </span>
+
+                <div className="flex flex-wrap gap-2">
+                  {medication.timing.map(
+                    (time) => (
+                      <span
+                        key={time}
+                        className="rounded-full border border-yellow-300 bg-yellow-50 px-3 py-1 text-sm font-semibold text-yellow-700"
+                      >
+                        {time}
+                      </span>
+                    )
+                  )}
+                </div>
+              </div>
+            )}
+
+            {medication.note && (
+              <InfoRow
+                label="주의사항"
+                value={
+                  medication.note
+                }
+              />
+            )}
+          </div>
+        </section>
+      )}
+
+      {hasSpecialTreatment && (
+        <section className="rounded-2xl border border-blue-100 bg-blue-50/50 p-4">
+          <h3 className="font-bold text-slate-800">
+            특수 투약·처치
+          </h3>
+
+          <div className="mt-4 space-y-3 text-sm">
+            {medication
+              .specialTreatments
+              .length > 0 && (
+              <div className="grid gap-2 sm:grid-cols-[120px_1fr]">
+                <span className="text-slate-400">
+                  처치 항목
+                </span>
+
+                <div className="flex flex-wrap gap-2">
+                  {medication
+                    .specialTreatments
+                    .map(
+                      (
+                        treatment
+                      ) => (
+                        <span
+                          key={
+                            treatment
+                          }
+                          className="rounded-full border border-blue-200 bg-white px-3 py-1 text-sm font-semibold text-blue-700"
+                        >
+                          {
+                            treatment
+                          }
+                        </span>
+                      )
+                    )}
+                </div>
+              </div>
+            )}
+
+            {medication.insulinNote && (
+              <InfoRow
+                label="인슐린"
+                value={
+                  medication.insulinNote
+                }
+              />
+            )}
+          </div>
+        </section>
+      )}
+
+      {hasMedicalHistory && (
+        <section className="rounded-2xl border border-[#ead7c8] bg-[#fffaf6] p-4">
+          <h3 className="font-bold text-slate-800">
+            정기 의료 일정·이력
+          </h3>
+
+          <div className="mt-4 space-y-3 text-sm">
+            {medication
+              .regularCareCycle && (
+              <InfoRow
+                label="진료 주기"
+                value={
+                  medication
+                    .regularCareCycle
+                }
+              />
+            )}
+
+            {medication
+              .nextAppointment && (
+              <InfoRow
+                label="다음 진료일"
+                value={
+                  medication
+                    .nextAppointment
+                }
+              />
+            )}
+
+            {medication
+              .recentAdmission && (
+              <InfoRow
+                label="최근 입원"
+                value={
+                  medication
+                    .recentAdmission
+                }
+              />
+            )}
+
+            {medication
+              .recentSurgery && (
+              <InfoRow
+                label="최근 수술"
+                value={
+                  medication
+                    .recentSurgery
+                }
+              />
+            )}
+          </div>
+        </section>
+      )}
+    </article>
   );
 }
 

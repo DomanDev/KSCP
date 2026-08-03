@@ -103,7 +103,7 @@ def caregiver_context():
         password_hash=AuthService.hash_password(
             "test-password-123"
         ),
-        role=UserRole.USER.value,
+        role=UserRole.CAREGIVER.value,
     )
 
     admin = User(

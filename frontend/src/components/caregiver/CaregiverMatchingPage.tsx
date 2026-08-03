@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { apiClient } from "@/lib/apiClient";
+import {
+  useSearchParams,
+} from "next/navigation";
 
 type PageMode = "guardian" | "admin";
 
@@ -13,6 +16,7 @@ type PatientOption = {
   label: string;
   guardianName?: string | null;
 };
+
 
 type Caregiver = {
   id: string;
@@ -124,6 +128,20 @@ const assignmentStatusLabel: Record<string, string> = {
 const weekDays = ["월", "화", "수", "목", "금", "토", "일"];
 const hours = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
 
+function getRequestErrorMessage(
+  error: unknown,
+  fallbackMessage: string
+) {
+  if (
+    error instanceof Error &&
+    error.message.trim()
+  ) {
+    return error.message;
+  }
+
+  return fallbackMessage;
+}
+
 export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
   const isAdmin = mode === "admin";
   const [patients, setPatients] = useState<PatientOption[]>([]);
@@ -144,7 +162,13 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [isWorking, setIsWorking] = useState(false);
   const [message, setMessage] = useState("");
+  const searchParams =
+    useSearchParams();
 
+  const requestedPatientId =
+    searchParams.get(
+      "patientId"
+    );
   const detailCaregiver = caregivers.find((caregiver) => caregiver.id === detailCaregiverId);
   const selectedApprovedResult = useMemo(() => {
     if (isAdmin || !selectedPatientId) {
@@ -271,8 +295,8 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
       console.error(error);
       setMessage(
         isAdmin
-          ? "관리자 케어기버 배정 정보를 불러오지 못했습니다."
-          : "케어기버 배정 정보를 불러오지 못했습니다."
+          ? "관리자 간병인 배정 정보를 불러오지 못했습니다."
+          : "간병인 배정 정보를 불러오지 못했습니다."
       );
     } finally {
       setIsLoading(false);
@@ -284,6 +308,35 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
     // 최초 로딩만 수행합니다. 이후 새로고침 버튼/액션 후 reload로 갱신합니다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (
+      isAdmin ||
+      !requestedPatientId ||
+      selectedPatientId ||
+      patients.length === 0
+    ) {
+      return;
+    }
+
+    const patientExists =
+      patients.some(
+        (patient) =>
+          patient.id ===
+          requestedPatientId
+      );
+
+    if (patientExists) {
+      setSelectedPatientId(
+        requestedPatientId
+      );
+    }
+  }, [
+    isAdmin,
+    patients,
+    requestedPatientId,
+    selectedPatientId,
+  ]);
 
   async function handleAssign() {
     if (isAdmin || isWorking) {
@@ -345,10 +398,11 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
       console.error(error);
 
       setMessage(
-        "배정 요청을 처리하지 못했습니다. 동일한 환자와 간병인 사이에 진행 중인 요청이 있는지 확인해 주세요."
+        getRequestErrorMessage(
+          error,
+          "배정 요청을 처리하지 못했습니다."
+        )
       );
-    } finally {
-      setIsWorking(false);
     }
   }
 
@@ -399,8 +453,8 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
       {isAdmin && (
         <section className="mb-4 flex items-center justify-between rounded-lg border border-purple-200 bg-purple-50 px-4 py-3 text-sm text-slate-700">
           <span>
-            <strong>관리자 뷰</strong> · 보호자 케어기버 배정 화면을 기준으로 전체 배정과
-            케어기버 프로필을 관리합니다.
+            <strong>관리자 뷰</strong> · 보호자 간병인 배정 화면을 기준으로 전체 배정과
+            간병인 프로필을 관리합니다.
           </span>
           <Link
             href="/dashboard/assignments"
@@ -422,7 +476,7 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
 
               <p className="mt-2 text-sm leading-6 text-slate-500">
                 환자와 간병인을 선택하고 시급을 입력해 배정 요청을 생성합니다.
-                간병인 이름을 클릭하면 우측 상세 패널이 열립니다.
+                간병인의 자세한 정보는 아래 목록의 상세보기 버튼에서 확인할 수 있습니다.
               </p>
             </div>
 
@@ -441,7 +495,7 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
       <section className="mb-4 rounded-lg border border-[#ead7c8] bg-white shadow-sm">
         <div className="border-b border-[#ead7c8] px-5 py-4">
           <h1 className="text-xl font-bold text-slate-900">
-            케어기버 배정
+            간병인 배정
           </h1>
         </div>
 
@@ -498,9 +552,6 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
                 setSelectedCaregiverId(
                   value
                 );
-                setDetailCaregiverId(
-                  value
-                );
 
                 const caregiver =
                   caregivers.find(
@@ -519,6 +570,12 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
                   );
                 } else {
                   setHourlyRate("");
+                }
+
+                if (
+                  showAssignmentValidation
+                ) {
+                  setMessage("");
                 }
               }}
               placeholder="간병인 선택"
@@ -737,11 +794,11 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
 
       <section className="mb-4 rounded-lg border border-[#ead7c8] bg-white shadow-sm">
         <div className="border-b border-[#ead7c8] px-5 py-4">
-          <h2 className="font-bold text-slate-900">신청 가능한 케어기버</h2>
+          <h2 className="font-bold text-slate-900">신청 가능한 간병인</h2>
         </div>
 
         <div className="overflow-x-auto p-5">
-          <table className="w-full min-w-[840px] text-left text-sm">
+          <table className="w-full min-w-[920px] text-center text-sm">
             <thead className="bg-slate-50 text-slate-600">
               <tr>
                 <th className="px-3 py-3 font-semibold">이름</th>
@@ -749,19 +806,20 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
                 <th className="px-3 py-3 font-semibold">지역</th>
                 <th className="px-3 py-3 font-semibold">시급</th>
                 <th className="px-3 py-3 font-semibold">평점</th>
+                <th className="px-3 py-3 font-semibold">상세</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#f0e2d6]">
               {isLoading ? (
                 <tr>
-                  <td colSpan={5} className="px-3 py-10 text-center text-slate-500">
-                    케어기버 목록을 불러오는 중입니다.
+                  <td colSpan={6} className="px-3 py-10 text-center text-slate-500">
+                    간병인 목록을 불러오는 중입니다.
                   </td>
                 </tr>
               ) : caregivers.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-3 py-10 text-center text-slate-500">
-                    표시할 케어기버가 없습니다.
+                  <td colSpan={6} className="px-3 py-10 text-center text-slate-500">
+                    표시할 간병인이 없습니다.
                   </td>
                 </tr>
               ) : (
@@ -770,17 +828,13 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
                     key={caregiver.id}
                     className={selectedCaregiverId === caregiver.id ? "bg-blue-50" : "bg-white"}
                   >
-                    <td className="px-3 py-4">
-                      <button
-                        type="button"
-                        onClick={() => setDetailCaregiverId(caregiver.id)}
-                        className="font-semibold text-slate-800 underline-offset-4 hover:text-[#b85c3d] hover:underline"
-                      >
-                        {caregiver.name}
-                      </button>
+                    <td className="px-3 py-4 font-semibold text-slate-800">
+                      {caregiver.name}
                     </td>
                     <td className="px-3 py-4">
-                      <BadgeList values={caregiver.services} />
+                      <div className="flex justify-center">
+                        <BadgeList values={caregiver.services} />
+                      </div>
                     </td>
                     <td className="px-3 py-4 text-slate-600">
                       {stringList(caregiver.service_regions).join(", ") || "-"}
@@ -789,8 +843,31 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
                       {formatWon(caregiver.base_hourly_rate)}
                     </td>
                     <td className="px-3 py-4">
-                      <span className="text-yellow-400">{renderStars(toNumber(caregiver.rating))}</span>
-                      <span className="ml-2 text-slate-400">({caregiver.review_count})</span>
+                      <span className="text-yellow-400">
+                        {renderStars(
+                          toNumber(
+                            caregiver.rating
+                          )
+                        )}
+                      </span>
+
+                      <span className="ml-2 text-slate-400">
+                        ({caregiver.review_count})
+                      </span>
+                    </td>
+
+                    <td className="px-3 py-4 text-center">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDetailCaregiverId(
+                            caregiver.id
+                          )
+                        }
+                        className="whitespace-nowrap rounded-md border border-[#ddcdbd] bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:bg-[#fff8f3] hover:text-[#b85c3d]"
+                      >
+                        상세
+                      </button>
                     </td>
                   </tr>
                 ))
@@ -803,14 +880,14 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
       <section className="rounded-lg border border-[#ead7c8] bg-white shadow-sm">
         <div className="border-b border-[#ead7c8] px-5 py-4">
           <h2 className="font-bold text-slate-900">배정 요청 현황</h2>
-        </div>
+        </div>  
 
         <div className="overflow-x-auto p-5">
-          <table className="w-full min-w-[840px] text-left text-sm">
+          <table className="w-full min-w-[840px] text-center text-sm">
             <thead className="bg-slate-50 text-slate-600">
               <tr>
                 <th className="px-3 py-3 font-semibold">환자</th>
-                <th className="px-3 py-3 font-semibold">케어기버</th>
+                <th className="px-3 py-3 font-semibold">간병인</th>
                 <th className="px-3 py-3 font-semibold">상태</th>
                 <th className="px-3 py-3 font-semibold">배정 기간</th>
                 <th className="px-3 py-3 font-semibold">시급</th>
@@ -903,7 +980,7 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
             await loadData();
 
             setMessage(
-              "케어기버 정보가 수정되었습니다."
+              "간병인 정보가 수정되었습니다."
             );
           }}
         />
@@ -958,7 +1035,7 @@ function CaregiverDetailModal({
     >
       <button
         type="button"
-        aria-label="케어기버 상세 팝업 닫기"
+        aria-label="간병인 상세 팝업 닫기"
         onClick={onClose}
         className="absolute inset-0 z-0 h-full w-full cursor-default"
       />
@@ -974,7 +1051,7 @@ function CaregiverDetailModal({
             id="caregiver-detail-title"
             className="font-bold text-slate-800"
           >
-            케어기버 상세 정보
+            간병인 상세 정보
           </h2>
 
           <button
@@ -1134,7 +1211,7 @@ function CaregiverProfile({ caregiver, isAdmin }: { caregiver: Caregiver; isAdmi
       <DetailCard title="가능 요일 · 시간대">
         <AvailabilityTable availability={availabilityGrid} />
         <p className="mt-3 text-xs text-slate-400">
-          실제 방문 일정 확정은 추후 스케줄 기능에서 관리하고, 여기서는 케어기버의 기본 가능 시간대를 참고용으로 표시합니다.
+          실제 방문 일정 확정은 추후 스케줄 기능에서 관리하고, 여기서는 간병인의 기본 가능 시간대를 참고용으로 표시합니다.
         </p>
       </DetailCard>
 
@@ -1163,12 +1240,12 @@ function CaregiverAssignmentInfo({ caregiver }: { caregiver: Caregiver }) {
       <DetailCard title="배정 전 확인사항">
         <div className="space-y-2 text-sm leading-6 text-slate-600">
           <p>· 보호자 화면에서는 배정 요청이 생성되고, 관리자는 상태를 수락/진행/취소/완료로 관리합니다.</p>
-          <p>· 관리자 화면의 편집 탭은 케어기버 프로필 수정 전용입니다.</p>
+          <p>· 관리자 화면의 편집 탭은 간병인 프로필 수정 전용입니다.</p>
           <p>· 실제 스케줄/청구/돌봄 기록 연동은 다음 단계에서 별도 테이블과 API로 확장합니다.</p>
         </div>
       </DetailCard>
 
-      <DetailCard title="케어기버 요약">
+      <DetailCard title="간병인 요약">
         <div className="space-y-3 text-sm text-slate-600">
           <DetailRow label="이름" value={caregiver.name} />
           <DetailRow label="연락처" value={caregiver.phone ?? "관리자 전용 또는 미등록"} />
@@ -1223,7 +1300,7 @@ function CaregiverEditForm({
       await onSaved();
     } catch (error) {
       console.error(error);
-      setMessage("케어기버 정보를 저장하지 못했습니다.");
+      setMessage("간병인 정보를 저장하지 못했습니다.");
     }
   }
 

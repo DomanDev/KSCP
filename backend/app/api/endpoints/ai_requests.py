@@ -1,3 +1,4 @@
+import logging
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -12,10 +13,58 @@ from app.models.survey import SurveyResponse
 from app.models.ai_request import AIRequest, AIRequestStatus
 from app.services.ai_report_service import AIReportService
 from app.services.audit_service import AuditService
+from app.models.in_app_notification import (
+    InAppNotificationCategory,
+    InAppNotificationPriority,
+    InAppNotificationType,
+)
+from app.models.patient import Patient
+from app.services.in_app_notification_service import (
+    InAppNotificationService,
+)
 
 router = APIRouter()
 
+logger = logging.getLogger(__name__)
 
+
+def _record_ai_request_failure(
+    db: Session,
+    *,
+    request: Request,
+    current_user: User,
+    response_id: UUID,
+    failure_category: str,
+) -> None:
+    AuditService.create_audit_log(
+        db,
+        actor_user_id=current_user.id,
+        actor_role=AuditActorRole.USER,
+        action=(
+            AuditLogAction
+            .AI_GENERATION_FAILED
+        ),
+        target_type=(
+            AuditTargetType
+            .SURVEY_RESPONSE
+        ),
+        target_id=response_id,
+        target_user_id=current_user.id,
+        metadata={
+            "endpoint": (
+                "create_ai_request"
+            ),
+            "success": False,
+            "safe_failure_category": (
+                failure_category
+            ),
+            "survey_response_id": (
+                response_id
+            ),
+        },
+        request=request,
+    )
+    
 @router.post(
     "/from-response/{response_id}",
     response_model=AIRequestRead,
@@ -30,9 +79,12 @@ def create_ai_request(
     survey_response = (
         db.query(SurveyResponse)
         .filter(
-            SurveyResponse.id == response_id,
-            SurveyResponse.user_id == current_user.id,
+            SurveyResponse.id
+            == response_id,
+            SurveyResponse.user_id
+            == current_user.id,
         )
+        .with_for_update()
         .first()
     )
 
@@ -100,28 +152,169 @@ def create_ai_request(
         )
 
         db.add(ai_request)
+        db.flush()
+
+        patient = db.get(
+            Patient,
+            survey_response.patient_id,
+        )
+
+        patient_name = (
+            patient.name
+            if patient is not None
+            else "환자"
+        )
+
+        (
+            InAppNotificationService
+            .create_for_active_admins(
+                db,
+                actor_user_id=(
+                    current_user.id
+                ),
+                notification_type=(
+                    InAppNotificationType
+                    .AI_REQUESTED
+                ),
+                category=(
+                    InAppNotificationCategory
+                    .AI_PLAN
+                ),
+                priority=(
+                    InAppNotificationPriority
+                    .HIGH
+                ),
+                title=(
+                    f"{patient_name} 환자의 "
+                    "AI 케어 계획 요청이 "
+                    "접수되었습니다."
+                ),
+                description=(
+                    "새 AI 케어 계획 요청을 "
+                    "확인하고 승인 절차를 "
+                    "진행해 주세요."
+                ),
+                action_url=(
+                    "/dashboard/ai-approvals"
+                ),
+                dedupe_prefix=(
+                    "ai-requested:"
+                    f"{ai_request.id}"
+                ),
+                payload={
+                    "ai_request_id": str(
+                        ai_request.id
+                    ),
+                    "survey_response_id": str(
+                        survey_response.id
+                    ),
+                    "patient_id": str(
+                        survey_response
+                        .patient_id
+                    ),
+                },
+            )
+        )
+
         db.commit()
         db.refresh(ai_request)
 
-    except ValueError:
+    except ValueError as exc:
         db.rollback()
 
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Survey response not found.",
+        if (
+            str(exc)
+            == "Survey response not found."
+        ):
+            raise HTTPException(
+                status_code=(
+                    status.HTTP_404_NOT_FOUND
+                ),
+                detail=(
+                    "Survey response not found."
+                ),
+            ) from None
+
+        logger.exception(
+            (
+                "Unexpected ValueError while "
+                "creating AI request. "
+                "user_id=%s "
+                "survey_response_id=%s"
+            ),
+            current_user.id,
+            response_id,
         )
+
+        _record_ai_request_failure(
+            db,
+            request=request,
+            current_user=current_user,
+            response_id=response_id,
+            failure_category=(
+                "AI_REQUEST_INPUT_BUILD_FAILED"
+            ),
+        )
+
+        raise HTTPException(
+            status_code=(
+                status.HTTP_500_INTERNAL_SERVER_ERROR
+            ),
+            detail=(
+                "AI 케어 스케줄 생성 요청을 "
+                "처리하지 못했습니다. "
+                "잠시 후 다시 시도해 주세요."
+            ),
+        ) from None
 
     except IntegrityError:
         db.rollback()
 
-        # 동시에 같은 요청이 들어온 경우 DB 제약조건이 최종적으로 차단합니다.
         raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
+            status_code=(
+                status.HTTP_409_CONFLICT
+            ),
             detail=(
-                "An active AI generation request already exists "
-                "for this survey response."
+                "An active AI generation "
+                "request already exists for "
+                "this survey response."
+            ),
+        ) from None
+
+    except Exception:
+        db.rollback()
+
+        logger.exception(
+            (
+                "Unexpected error while "
+                "creating AI request. "
+                "user_id=%s "
+                "survey_response_id=%s"
+            ),
+            current_user.id,
+            response_id,
+        )
+
+        _record_ai_request_failure(
+            db,
+            request=request,
+            current_user=current_user,
+            response_id=response_id,
+            failure_category=(
+                "AI_REQUEST_CREATION_FAILED"
             ),
         )
+
+        raise HTTPException(
+            status_code=(
+                status.HTTP_500_INTERNAL_SERVER_ERROR
+            ),
+            detail=(
+                "AI 케어 스케줄 생성 요청을 "
+                "처리하지 못했습니다. "
+                "잠시 후 다시 시도해 주세요."
+            ),
+        ) from None
 
     AuditService.create_audit_log(
         db,

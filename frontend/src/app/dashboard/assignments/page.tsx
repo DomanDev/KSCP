@@ -51,6 +51,38 @@ type Assignment = {
   updated_at: string;
 };
 
+type ScheduleTask = {
+  time?: string;
+  category?: string;
+  title?: string;
+  detail?: string;
+  reason?: string;
+  priority?: string;
+};
+
+type DaySchedule = {
+  day?: string;
+  tasks?: ScheduleTask[];
+};
+
+type AssignmentSchedule = {
+  assignment_id: string;
+  patient_id: string;
+  patient_name: string;
+  report_revision_id: string;
+  assignment_status: AssignmentStatus;
+  start_date: string | null;
+  end_date: string | null;
+  result: {
+    weeklySchedule?: DaySchedule[];
+    vipPlan?: {
+      title?: string;
+      subtitle?: string;
+    };
+  };
+  approved_at: string | null;
+};
+
 
 const statusOptions: {
   label: string;
@@ -110,6 +142,16 @@ const cancellableStatuses =
     "ACTIVE",
   ]);
 
+const WEEKDAY_ORDER = [
+  "월요일",
+  "화요일",
+  "수요일",
+  "목요일",
+  "금요일",
+  "토요일",
+  "일요일",
+];
+
 
 export default function AdminAssignmentsPage() {
   const [
@@ -121,6 +163,21 @@ export default function AdminAssignmentsPage() {
     selectedAssignment,
     setSelectedAssignment,
   ] = useState<Assignment | null>(null);
+
+  const [
+    selectedSchedule,
+    setSelectedSchedule,
+  ] = useState<AssignmentSchedule | null>(null);
+
+  const [
+    isScheduleLoading,
+    setIsScheduleLoading,
+  ] = useState(false);
+
+  const [
+    scheduleError,
+    setScheduleError,
+  ] = useState("");
 
   const [
     statusFilter,
@@ -324,11 +381,45 @@ export default function AdminAssignmentsPage() {
 
 
   function closeDetailModal() {
-    if (processingAssignmentId) {
+    if (
+      processingAssignmentId ||
+      isScheduleLoading
+    ) {
       return;
     }
 
     setSelectedAssignment(null);
+    setScheduleError("");
+  }
+
+  async function openScheduleModal(
+    assignment: Assignment
+  ) {
+    if (!assignment.report_revision_id) {
+      return;
+    }
+
+    try {
+      setIsScheduleLoading(true);
+      setScheduleError("");
+
+      const schedule =
+        await apiClient<AssignmentSchedule>(
+          `/api/admin/caregiver-assignments/${assignment.id}/schedule`
+        );
+
+      setSelectedSchedule(schedule);
+
+    } catch (error) {
+      console.error(error);
+
+      setScheduleError(
+        "최종 승인된 케어 스케줄을 불러오지 못했습니다."
+      );
+
+    } finally {
+      setIsScheduleLoading(false);
+    }
   }
 
 
@@ -576,30 +667,18 @@ export default function AdminAssignmentsPage() {
 
       <section className="mt-4 overflow-hidden rounded-lg border border-[#ead7c8] bg-white shadow-sm">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1180px] table-fixed border-collapse text-left text-sm">
-            <colgroup>
-              <col className="w-[10%]" />
-              <col className="w-[6%]" />
-              <col className="w-[11%]" />
-              <col className="w-[11%]" />
-              <col className="w-[8%]" />
-              <col className="w-[9%]" />
-              <col className="w-[17%]" />
-              <col className="w-[13%]" />
-              <col className="w-[15%]" />
-            </colgroup>
-
+          <table className="w-full min-w-[820px] table-auto border-collapse text-left text-sm 2xl:min-w-[1180px]">
             <thead>
               <tr className="border-b border-[#ead7c8] bg-[#fbfaf8] text-slate-700">
                 <th className="px-4 py-3 font-bold">
                   환자
                 </th>
 
-                <th className="px-4 py-3 font-bold">
+                <th className="hidden px-4 py-3 font-bold 2xl:table-cell">
                   성별
                 </th>
 
-                <th className="px-4 py-3 font-bold">
+                <th className="hidden px-4 py-3 font-bold 2xl:table-cell">
                   보호자
                 </th>
 
@@ -619,11 +698,11 @@ export default function AdminAssignmentsPage() {
                   배정 기간
                 </th>
 
-                <th className="px-4 py-3 font-bold">
+                <th className="hidden px-4 py-3 font-bold 2xl:table-cell">
                   전달 메모
                 </th>
 
-                <th className="px-4 py-3 font-bold">
+                <th className="sticky right-0 z-10 bg-[#fbfaf8] px-4 py-3 text-right font-bold">
                   관리
                 </th>
               </tr>
@@ -663,20 +742,20 @@ export default function AdminAssignmentsPage() {
                         key={
                           assignment.id
                         }
-                        className="border-b border-[#ead7c8] text-slate-700 last:border-b-0 hover:bg-[#fffaf6]"
+                        className="group border-b border-[#ead7c8] text-slate-700 last:border-b-0 hover:bg-[#fffaf6]"
                       >
                         <td className="px-4 py-4 font-semibold text-slate-900">
                           {assignment.patient_name ??
                             "-"}
                         </td>
 
-                        <td className="px-4 py-4">
+                        <td className="hidden px-4 py-4 2xl:table-cell">
                           {formatGender(
                             assignment.patient_gender
                           )}
                         </td>
 
-                        <td className="px-4 py-4">
+                        <td className="hidden px-4 py-4 2xl:table-cell">
                           {assignment.guardian_name ??
                             "-"}
                         </td>
@@ -712,14 +791,14 @@ export default function AdminAssignmentsPage() {
                             assignment.memo ??
                             undefined
                           }
-                          className="truncate px-4 py-4 text-slate-500"
+                          className="hidden max-w-48 truncate px-4 py-4 text-slate-500 2xl:table-cell"
                         >
                           {assignment.memo ||
                             "-"}
                         </td>
 
-                        <td className="px-4 py-4">
-                          <div className="flex flex-nowrap gap-2 whitespace-nowrap">
+                        <td className="sticky right-0 z-10 bg-white px-4 py-4 group-hover:bg-[#fffaf6]">
+                          <div className="flex flex-wrap justify-end gap-2">
                             <button
                               type="button"
                               onClick={() =>
@@ -786,6 +865,26 @@ export default function AdminAssignmentsPage() {
               selectedAssignment
             )
           }
+          onViewSchedule={() =>
+            void openScheduleModal(
+              selectedAssignment
+            )
+          }
+          isScheduleLoading={
+            isScheduleLoading
+          }
+          scheduleError={
+            scheduleError
+          }
+        />
+      )}
+
+      {selectedSchedule && (
+        <CareScheduleModal
+          schedule={selectedSchedule}
+          onClose={() =>
+            setSelectedSchedule(null)
+          }
         />
       )}
     </>
@@ -817,11 +916,17 @@ function AssignmentDetailModal({
   isProcessing,
   onClose,
   onCancel,
+  onViewSchedule,
+  isScheduleLoading,
+  scheduleError,
 }: {
   assignment: Assignment;
   isProcessing: boolean;
   onClose: () => void;
   onCancel: () => void;
+  onViewSchedule: () => void;
+  isScheduleLoading: boolean;
+  scheduleError: string;
 }) {
   const canCancel =
     isCancellableAssignment(
@@ -957,6 +1062,24 @@ function AssignmentDetailModal({
                 }
               />
 
+              {assignment.report_revision_id && (
+                <div className="flex items-end">
+                  <button
+                    type="button"
+                    onClick={onViewSchedule}
+                    disabled={
+                      isProcessing ||
+                      isScheduleLoading
+                    }
+                    className="rounded-lg border border-[#ddcdbd] bg-white px-4 py-2 text-sm font-semibold text-[#1f3b2d] transition hover:border-[#b85c3d] hover:text-[#b85c3d] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {isScheduleLoading
+                      ? "불러오는 중..."
+                      : "케어 스케줄 상세 보기"}
+                  </button>
+                </div>
+              )}
+
               <DetailItem
                 label="현재 상태"
                 value={
@@ -978,6 +1101,12 @@ function AssignmentDetailModal({
               </div>
             </div>
           </section>
+
+          {scheduleError && (
+            <p className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
+              {scheduleError}
+            </p>
+          )}
 
           <section className="mt-5 rounded-xl border border-[#ead7c8]">
             <div className="border-b border-[#ead7c8] px-5 py-4">
@@ -1054,6 +1183,275 @@ function AssignmentDetailModal({
               닫기
             </button>
           </div>
+        </footer>
+      </section>
+    </div>
+  );
+}
+
+function CareScheduleModal({
+  schedule,
+  onClose,
+}: {
+  schedule: AssignmentSchedule;
+  onClose: () => void;
+}) {
+  const weeklySchedule =
+    Array.isArray(
+      schedule.result.weeklySchedule
+    )
+      ? schedule.result.weeklySchedule
+      : [];
+
+  const orderedWeeklySchedule =
+    WEEKDAY_ORDER.map((day) => {
+      const matchingSchedule =
+        weeklySchedule.find(
+          (daySchedule) =>
+            daySchedule.day === day
+        );
+
+      return {
+        day,
+        tasks: Array.isArray(
+          matchingSchedule?.tasks
+        )
+          ? matchingSchedule.tasks
+          : [],
+      };
+    });
+
+  const vipPlan = schedule.result.vipPlan;
+  const [openDays, setOpenDays] = useState<Set<string>>(
+    () => {
+      const firstDayWithTasks =
+        orderedWeeklySchedule.find(
+          (daySchedule) =>
+            daySchedule.tasks.length > 0
+        );
+
+      return new Set(
+        firstDayWithTasks
+          ? [firstDayWithTasks.day]
+          : []
+      );
+    }
+  );
+
+  function toggleDay(day: string) {
+    setOpenDays((currentDays) => {
+      const nextDays = new Set(currentDays);
+
+      if (nextDays.has(day)) {
+        nextDays.delete(day);
+      } else {
+        nextDays.add(day);
+      }
+
+      return nextDays;
+    });
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4"
+      role="presentation"
+    >
+      <button
+        type="button"
+        aria-label="케어 스케줄 팝업 닫기"
+        onClick={onClose}
+        className="absolute inset-0 h-full w-full cursor-default"
+      />
+
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="care-schedule-title"
+        className="relative z-10 flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+      >
+        <header className="flex shrink-0 items-start justify-between gap-4 border-b border-[#ead7c8] px-6 py-5">
+          <div>
+            <p className="text-sm font-semibold text-[#b85c3d]">
+              최종 승인 케어 계획
+            </p>
+            <h2
+              id="care-schedule-title"
+              className="mt-2 text-2xl font-bold text-slate-900"
+            >
+              {schedule.patient_name}
+            </h2>
+            <p className="mt-2 text-sm text-slate-500">
+              관리자 검토와 최종 승인이 완료된
+              일정만 표시합니다.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="닫기"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-2xl leading-none text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+          >
+            ×
+          </button>
+        </header>
+
+        <div className="flex-1 overflow-y-auto px-6 py-5">
+          <dl className="grid gap-4 rounded-xl border border-[#ead7c8] bg-[#fffaf6] p-5 sm:grid-cols-3">
+            <DetailItem
+              label="배정 기간"
+              value={formatAssignmentPeriod(
+                schedule.start_date,
+                schedule.end_date
+              )}
+            />
+            <DetailItem
+              label="최종 승인일"
+              value={formatDateTime(
+                schedule.approved_at
+              )}
+            />
+            <DetailItem
+              label="배정 상태"
+              value={
+                statusLabel[
+                  schedule.assignment_status
+                ]
+              }
+            />
+          </dl>
+
+          {vipPlan && (
+            <section className="mt-5 rounded-xl border border-blue-200 bg-blue-50 p-5">
+              <p className="text-xs font-semibold text-blue-500">
+                핵심 돌봄 계획
+              </p>
+              <h3 className="mt-2 text-lg font-bold text-blue-900">
+                {vipPlan.title ||
+                  "최종 승인 돌봄 계획"}
+              </h3>
+              {vipPlan.subtitle && (
+                <p className="mt-2 text-sm leading-6 text-blue-700">
+                  {vipPlan.subtitle}
+                </p>
+              )}
+            </section>
+          )}
+
+          <section className="mt-6">
+            <h3 className="text-xl font-bold text-slate-900">
+              주간 돌봄 일정
+            </h3>
+
+            {weeklySchedule.length === 0 ? (
+              <p className="mt-4 rounded-xl border border-dashed border-slate-200 px-5 py-10 text-center text-sm text-slate-400">
+                표시할 주간 일정이 없습니다.
+              </p>
+            ) : (
+              <div className="mt-4 grid items-start gap-4 md:grid-cols-2">
+                {orderedWeeklySchedule.map(
+                  (daySchedule) => {
+                    const isOpen = openDays.has(
+                      daySchedule.day
+                    );
+
+                    return (
+                    <article
+                      key={daySchedule.day}
+                      className="overflow-hidden rounded-xl border border-[#ead7c8]"
+                    >
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        onClick={() =>
+                          toggleDay(daySchedule.day)
+                        }
+                        className="flex w-full items-center justify-between gap-3 bg-[#fffaf6] px-4 py-3 text-left transition hover:bg-[#f8eee6]"
+                      >
+                        <h4 className="font-bold text-slate-900">
+                          {daySchedule.day}
+                        </h4>
+                        <span className="flex items-center gap-3">
+                          <span className="text-xs text-slate-400">
+                            일정{" "}
+                            {daySchedule.tasks.length}개
+                          </span>
+                          <span
+                            aria-hidden="true"
+                            className="flex h-6 w-6 items-center justify-center rounded-full border border-[#ddcdbd] bg-white text-sm font-bold text-slate-600"
+                          >
+                            {isOpen ? "−" : "+"}
+                          </span>
+                        </span>
+                      </button>
+
+                      {isOpen &&
+                        (daySchedule.tasks.length === 0 ? (
+                          <p className="border-t border-[#ead7c8] p-4 text-sm text-slate-400">
+                            등록된 일정이 없습니다.
+                          </p>
+                        ) : (
+                          <div className="divide-y divide-[#f0e2d6] border-t border-[#ead7c8]">
+                            {daySchedule.tasks.map(
+                              (task, taskIndex) => (
+                                <div
+                                  key={`${daySchedule.day}-${task.time ?? "time"}-${task.title ?? "task"}-${taskIndex}`}
+                                  className="p-4"
+                                >
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {task.time && (
+                                      <span className="font-bold text-slate-900">
+                                        {task.time}
+                                      </span>
+                                    )}
+                                    {task.category && (
+                                      <span className="rounded-md border border-orange-200 bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-600">
+                                        {task.category}
+                                      </span>
+                                    )}
+                                    <span className="font-semibold text-slate-800">
+                                      {task.title ||
+                                        "돌봄 일정"}
+                                    </span>
+                                    {task.priority && (
+                                      <span className="ml-auto text-xs font-semibold text-[#b85c3d]">
+                                        {task.priority}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {task.detail && (
+                                    <p className="mt-3 text-sm leading-6 text-slate-500">
+                                      {task.detail}
+                                    </p>
+                                  )}
+                                  {task.reason && (
+                                    <p className="mt-2 text-xs leading-5 text-slate-400">
+                                      선정 이유: {task.reason}
+                                    </p>
+                                  )}
+                                </div>
+                              )
+                            )}
+                          </div>
+                        ))}
+                    </article>
+                    );
+                  }
+                )}
+              </div>
+            )}
+          </section>
+        </div>
+
+        <footer className="flex shrink-0 justify-end border-t border-[#ead7c8] bg-[#fbfaf8] px-6 py-4">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg bg-[#1f3b2d] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#162c21]"
+          >
+            닫기
+          </button>
         </footer>
       </section>
     </div>

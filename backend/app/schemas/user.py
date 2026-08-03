@@ -10,7 +10,7 @@ class UserCreate(BaseModel):
     email: EmailStr
     name: str | None = Field(default=None, max_length=50)
     password: str = Field(..., min_length=8, max_length=128)
-    role: UserRole = UserRole.USER
+    role: UserRole
 
 
 class UserRead(BaseModel):
@@ -27,6 +27,7 @@ class UserRead(BaseModel):
     is_verified: bool
     created_at: datetime
     updated_at: datetime
+    last_login_at: datetime | None = None
 
 
 class AdminUserCreate(BaseModel):
@@ -65,6 +66,12 @@ class AdminUserRead(BaseModel):
 class AdminPasswordResetRead(BaseModel):
     user_id: UUID
     temporary_password: str
+
+
+class AdminUserCreateRead(BaseModel):
+    user: AdminUserRead
+    temporary_password: str | None = None
+
 
 class UserUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=50)

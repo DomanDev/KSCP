@@ -2,7 +2,20 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { apiClient } from "@/lib/apiClient";
+import { ApiError, apiClient } from "@/lib/apiClient";
+import {
+  formatAssignmentHourlyRate,
+  formatAssignmentPeriod,
+  getAssignmentProgress,
+  getAssignmentStatusBadgeClass,
+  getAssignmentStatusLabel,
+  getCurrentPatientAssignment,
+  getGuardianCaregiverAssignments,
+  getPatientAssignments,
+  type GuardianCaregiverAssignment,
+} from "../_lib/caregiverAssignmentApi";
+import CareProgressSteps
+  from "../_components/CareProgressSteps";
 
 type ViewMode = "card" | "list";
 
@@ -30,14 +43,13 @@ type PatientListItem = {
   gender: string;
   condition: string;
   address: string;
+  careStatus: string;
   status: string;
   progress: string;
   relation: string;
-  caregiver: {
-    name: string;
-    phone: string;
-    wage: string;
-  } | null;
+  assignment:
+  GuardianCaregiverAssignment | null;
+  pendingRequestCount: number;
   lastRecord: string | null;
 };
 
@@ -70,18 +82,80 @@ const patientActions = [
   },
 ];
 
-function mapPatientToListItem(patient: PatientApiResponse): PatientListItem {
+function mapPatientToListItem(
+  patient: PatientApiResponse,
+  assignmentRows:
+    GuardianCaregiverAssignment[]
+): PatientListItem {
+  const patientAssignments =
+    getPatientAssignments(
+      assignmentRows,
+      patient.id
+    );
+
+  const currentAssignment =
+    getCurrentPatientAssignment(
+      assignmentRows,
+      patient.id
+    );
+
+  const latestAssignment =
+    patientAssignments[0] ?? null;
+
+  const statusSource =
+    currentAssignment ??
+    latestAssignment;
+
+  const careStatus =
+    statusSource?.status ??
+    patient.care_status;
+
+  const pendingRequestCount =
+    patientAssignments.filter(
+      (assignment) =>
+        assignment.status ===
+        "REQUESTED"
+    ).length;
+
+  const statusText =
+    careStatus === "REQUESTED" &&
+    pendingRequestCount > 1
+      ? `간병인 수락 대기 ${pendingRequestCount}건`
+      : getAssignmentStatusLabel(
+          careStatus
+        );
+
   return {
     id: patient.id,
     name: patient.name,
-    age: getAgeText(patient.birth_date),
-    gender: patient.gender ?? "-",
-    condition: patient.diagnosis || "진단 정보 없음",
-    address: patient.address || "주소 정보 없음",
-    status: getCareStatusText(patient.care_status),
-    progress: "25%",
-    relation: patient.relation || "-",
-    caregiver: null,
+    age:
+      getAgeText(
+        patient.birth_date
+      ),
+    gender:
+      patient.gender ?? "-",
+    condition:
+      patient.diagnosis ||
+      "진단 정보 없음",
+    address:
+      patient.address ||
+      "주소 정보 없음",
+
+    careStatus,
+    status: statusText,
+
+    progress:
+      getAssignmentProgress(
+        careStatus
+      ),
+
+    relation:
+      patient.relation || "-",
+
+    assignment:
+      currentAssignment,
+
+    pendingRequestCount,
     lastRecord: null,
   };
 }
@@ -101,20 +175,14 @@ function getAgeText(birthDate: string | null) {
   return `${currentYear - birthYear}세`;
 }
 
-function getCareStatusText(status: string) {
-  if (status === "REGISTERED") {
-    return "간병인 미배정";
-  }
-
-  return status;
-}
-
 export default function GuardianPatientsPage() {
   const [viewMode, setViewMode] = useState<ViewMode>("card");
   const [searchTerm, setSearchTerm] = useState("");
   const [patients, setPatients] = useState<PatientListItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
+  const [deletingPatientId,setDeletingPatientId,] = useState<string | null>(null);
+  const [actionMessage,setActionMessage,] = useState("");
 
   useEffect(() => {
     async function fetchPatients() {
@@ -122,8 +190,26 @@ export default function GuardianPatientsPage() {
         setIsLoading(true);
         setErrorMessage("");
 
-        const result = await apiClient<PatientApiResponse[]>("/api/patients/");
-        setPatients(result.map(mapPatientToListItem));
+        const [
+          patientResult,
+          assignmentResult,
+        ] = await Promise.all([
+          apiClient<
+            PatientApiResponse[]
+          >("/api/patients/"),
+
+          getGuardianCaregiverAssignments(),
+        ]);
+
+        setPatients(
+          patientResult.map(
+            (patient) =>
+              mapPatientToListItem(
+                patient,
+                assignmentResult
+              )
+          )
+        );
       } catch (error) {
         console.error(error);
         setErrorMessage("환자 목록을 불러오지 못했습니다. 로그인 상태와 백엔드 서버를 확인해 주세요.");
@@ -133,7 +219,115 @@ export default function GuardianPatientsPage() {
     }
 
     void fetchPatients();
-  }, []);
+    }, []);
+      const handleDeletePatient =
+      async (
+        patient: PatientListItem
+      ) => {
+        if (
+          deletingPatientId !== null
+        ) {
+          return;
+        }
+
+        const confirmed =
+          window.confirm(
+            [
+              `${patient.name} 환자를 삭제하시겠습니까?`,
+              "",
+              "환자 정보와 연결된 설문 정보가 함께 삭제될 수 있습니다.",
+              "삭제 후에는 복구할 수 없습니다.",
+            ].join("\n")
+          );
+
+        if (!confirmed) {
+          return;
+        }
+
+        try {
+          setDeletingPatientId(
+            patient.id
+          );
+
+          setActionMessage("");
+          setErrorMessage("");
+
+          await apiClient<void>(
+            `/api/patients/${patient.id}`,
+            {
+              method: "DELETE",
+            }
+          );
+
+          setPatients(
+            (current) =>
+              current.filter(
+                (item) =>
+                  item.id !==
+                  patient.id
+              )
+          );
+
+          setActionMessage(
+            `${patient.name} 환자 정보를 삭제했습니다.`
+          );
+        } catch (error) {
+          console.error(
+            "[GUARDIAN_PATIENT_DELETE_FAILED]",
+            {
+              status:
+                error instanceof
+                  ApiError
+                  ? error.status
+                  : "UNKNOWN",
+            }
+          );
+
+          if (
+            error instanceof ApiError &&
+            error.status === 409
+          ) {
+            window.alert(
+              error.message ||
+                (
+                  "간병인 매칭 또는 " +
+                  "돌봄 기록이 있는 환자는 " +
+                  "삭제할 수 없습니다."
+                )
+            );
+
+            return;
+          }
+
+          if (
+            error instanceof ApiError &&
+            error.status === 404
+          ) {
+            setPatients(
+              (current) =>
+                current.filter(
+                  (item) =>
+                    item.id !==
+                    patient.id
+                )
+            );
+
+            window.alert(
+              "이미 삭제되었거나 조회할 수 없는 환자입니다."
+            );
+
+            return;
+          }
+
+          window.alert(
+            "환자 정보를 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요."
+          );
+        } finally {
+          setDeletingPatientId(
+            null
+          );
+        }
+      };
 
   const filteredPatients = useMemo(() => {
     const keyword = searchTerm.trim().toLowerCase();
@@ -147,8 +341,33 @@ export default function GuardianPatientsPage() {
     );
   }, [patients, searchTerm]);
 
-  const waitingCount = patients.filter((patient) => !patient.caregiver).length;
-  const activeCount = patients.filter((patient) => patient.caregiver).length;
+  const activeCount =
+    patients.filter(
+      (patient) =>
+        patient.careStatus ===
+        "ACTIVE"
+    ).length;
+
+  const acceptedCount =
+    patients.filter(
+      (patient) =>
+        patient.careStatus ===
+        "ACCEPTED"
+    ).length;
+
+  const requestWaitingCount =
+    patients.filter(
+      (patient) =>
+        patient.careStatus ===
+        "REQUESTED"
+    ).length;
+
+  const unassignedCount =
+    patients.filter(
+      (patient) =>
+        patient.assignment ===
+        null
+    ).length;
 
   return (
     <>
@@ -161,8 +380,15 @@ export default function GuardianPatientsPage() {
             </div>
 
             <p className="mt-2 text-sm text-slate-500">
-              등록 {patients.length}명 · 진행 중 {activeCount} · 수락 대기 0 ·
-              미배정 {waitingCount}
+              등록 {patients.length}명
+              {" · "}
+              돌봄 중 {activeCount}명
+              {" · "}
+              수락 완료 {acceptedCount}명
+              {" · "}
+              수락 대기 {requestWaitingCount}명
+              {" · "}
+              미배정 {unassignedCount}명
             </p>
           </div>
 
@@ -184,6 +410,12 @@ export default function GuardianPatientsPage() {
       {errorMessage && (
         <section className="mb-5 rounded-3xl border border-red-200 bg-red-50 p-5 text-sm font-semibold text-red-600">
           {errorMessage}
+        </section>
+      )}
+
+      {actionMessage && (
+        <section className="mb-5 rounded-3xl border border-emerald-200 bg-emerald-50 p-5 text-sm font-semibold text-emerald-700">
+          {actionMessage}
         </section>
       )}
 
@@ -262,11 +494,12 @@ export default function GuardianPatientsPage() {
                       <h2 className="text-lg font-bold">{patient.name}</h2>
 
                       <span
-                        className={`rounded-md border px-2 py-1 text-xs font-semibold ${
-                          patient.caregiver
-                            ? "border-blue-200 bg-blue-50 text-blue-600"
-                            : "border-slate-200 bg-slate-50 text-slate-500"
-                        }`}
+                        className={
+                          `rounded-md border px-2 py-1 text-xs font-semibold ` +
+                          getAssignmentStatusBadgeClass(
+                            patient.careStatus
+                          )
+                        }
                       >
                         {patient.status}
                       </span>
@@ -278,60 +511,114 @@ export default function GuardianPatientsPage() {
                   </div>
                 </div>
 
-                <PatientOptionMenu patientId={patient.id} />
+                <PatientOptionMenu
+                  patient={patient}
+                  isDeleting={
+                    deletingPatientId ===
+                    patient.id
+                  }
+                  onDelete={
+                    handleDeletePatient
+                  }
+                />
               </div>
 
               <div className="mt-5">
-                <div className="mb-2 flex items-center justify-between text-sm">
-                  <span className="text-slate-500">케어 진행도</span>
-                  <span className="font-semibold text-blue-600">
-                    {patient.progress}
-                  </span>
-                </div>
-
-                <div className="h-2 rounded-full bg-slate-100">
-                  <div
-                    className="h-2 rounded-full bg-gradient-to-r from-blue-500 to-emerald-500"
-                    style={{ width: patient.progress }}
-                  />
-                </div>
+                <CareProgressSteps
+                  status={
+                    patient.careStatus
+                  }
+                />
               </div>
 
               <div className="mt-5">
-                {!patient.caregiver ? (
-                  <div className="rounded-xl border border-[#ead7c8] bg-slate-50 p-4">
+                {patient.assignment ? (
+                  <div className="rounded-xl border border-[#ead7c8] bg-[#fffaf6] p-4">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="flex items-center gap-2 text-sm text-slate-500">
-                        <span>♡</span>
-                        <span>간병인 미배정</span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[#b85c3d]">
+                            ♡
+                          </span>
+
+                          <p className="truncate font-bold text-slate-800">
+                            {patient.assignment
+                              .caregiver_name ??
+                              "간병인 이름 없음"}
+                          </p>
+
+                          <span
+                            className={
+                              `rounded-md border px-2 py-1 text-xs font-semibold ` +
+                              getAssignmentStatusBadgeClass(
+                                patient.assignment
+                                  .status
+                              )
+                            }
+                          >
+                            {getAssignmentStatusLabel(
+                              patient.assignment
+                                .status
+                            )}
+                          </span>
+                        </div>
+
+                        <p className="mt-2 text-xs text-slate-500">
+                          {formatAssignmentHourlyRate(
+                            patient.assignment
+                              .hourly_rate
+                          )}
+                          {" · "}
+                          {formatAssignmentPeriod(
+                            patient.assignment
+                              .start_date,
+                            patient.assignment
+                              .end_date
+                          )}
+                        </p>
+
+                        {patient.pendingRequestCount >
+                          1 && (
+                          <p className="mt-1 text-xs font-semibold text-yellow-700">
+                            현재 수락 대기 요청이
+                            {" "}
+                            {patient.pendingRequestCount}
+                            건 있습니다.
+                          </p>
+                        )}
                       </div>
 
                       <Link
-                        href={`/guardian/caregivers?patientId=${patient.id}`}
-                        className="inline-flex justify-center rounded-lg bg-[#b85c3d] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
+                        href={
+                          `/guardian/caregivers?patientId=` +
+                          patient.id
+                        }
+                        className="inline-flex shrink-0 justify-center rounded-lg border border-[#ddcdbd] bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
                       >
-                        찾기
+                        요청 현황
                       </Link>
                     </div>
                   </div>
                 ) : (
-                  <div className="group relative rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="text-emerald-600">♥</span>
-                        <p className="truncate font-bold text-slate-800">
-                          {patient.caregiver.name}
-                          <span className="ml-2 text-sm font-normal text-slate-500">
-                            {patient.caregiver.wage}
-                          </span>
-                        </p>
+                  <div className="rounded-xl border border-[#ead7c8] bg-slate-50 p-4">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex items-center gap-2 text-sm text-slate-500">
+                        <span>♡</span>
+
+                        <span>
+                          {patient.status}
+                        </span>
                       </div>
 
-                      <span className="text-emerald-600">⌕</span>
-                    </div>
-
-                    <div className="pointer-events-none absolute left-4 top-full z-20 mt-2 hidden max-w-[220px] rounded-xl border border-[#ead7c8] bg-white px-4 py-3 text-sm font-semibold text-slate-700 shadow-lg group-hover:block">
-                      전화번호: {patient.caregiver.phone}
+                      <Link
+                        href={
+                          `/guardian/caregivers?patientId=` +
+                          patient.id
+                        }
+                        className="inline-flex justify-center rounded-lg bg-[#b85c3d] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
+                      >
+                        간병인 찾기
+                      </Link>
                     </div>
                   </div>
                 )}
@@ -362,101 +649,163 @@ export default function GuardianPatientsPage() {
         </section>
       ) : (
         <section className="overflow-x-auto rounded-3xl border border-[#ead7c8] bg-white shadow-sm">
-          <table className="w-full min-w-[960px] text-left text-sm">
-            <thead className="bg-slate-50 text-slate-500">
+          <table className="w-full min-w-[1240px] text-center text-sm">
+            <thead className="bg-slate-50 text-center text-slate-500">
               <tr>
-                <th className="px-5 py-4 font-semibold">이름</th>
-                <th className="px-5 py-4 font-semibold">나이 · 성별</th>
-                <th className="px-5 py-4 font-semibold">인지 상태</th>
-                <th className="px-5 py-4 font-semibold">케어 상태</th>
-                <th className="px-5 py-4 font-semibold">담당 간병인</th>
-                <th className="px-5 py-4 font-semibold">관계</th>
-                <th className="px-5 py-4 font-semibold">관리</th>
+                <th className="px-5 py-4 text-center font-semibold">
+                  이름
+                </th>
+
+                <th className="px-5 py-4 text-center font-semibold">
+                  나이 · 성별
+                </th>
+
+                <th className="px-5 py-4 text-center font-semibold">
+                  진단 상태
+                </th>
+
+                <th className="px-5 py-4 text-center font-semibold">
+                  케어 상태
+                </th>
+                <th className="px-5 py-4 text-center font-semibold">
+                  케어 진행
+                </th>
+                <th className="px-5 py-4 text-center font-semibold">
+                  간병인
+                </th>
+
+                <th className="px-5 py-4 text-center font-semibold">
+                  관계
+                </th>
+
+                <th className="px-5 py-4 text-center font-semibold">
+                  관리
+                </th>
               </tr>
             </thead>
 
             <tbody className="divide-y divide-[#f0e2d6]">
-              {filteredPatients.map((patient) => (
-                <tr key={patient.id} className="bg-white hover:bg-[#fffaf6]">
-                  <td className="px-5 py-4">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 font-bold text-blue-500">
-                        {patient.name[0]}
-                      </div>
-
-                      <span className="font-bold text-slate-800">
-                        {patient.name}
-                      </span>
-                    </div>
-                  </td>
-
-                  <td className="px-5 py-4 text-slate-700">
-                    {patient.age} · {patient.gender}
-                  </td>
-
-                  <td className="px-5 py-4 text-slate-700">
-                    {patient.condition}
-                  </td>
-
-                  <td className="px-5 py-4">
-                    <span
-                      className={`rounded-md border px-2 py-1 text-xs font-semibold ${
-                        patient.caregiver
-                          ? patient.progress === "100%"
-                            ? "border-green-200 bg-green-50 text-green-600"
-                            : "border-blue-200 bg-blue-50 text-blue-600"
-                          : "border-yellow-200 bg-yellow-50 text-yellow-700"
-                      }`}
-                    >
-                      {patient.status}
-                    </span>
-                  </td>
-
-                  <td className="px-5 py-4">
-                    {patient.caregiver ? (
-                      <div className="group relative inline-flex items-center gap-1 font-semibold text-slate-800">
-                        <span className="text-emerald-500">♙</span>
-                        <span>{patient.caregiver.name}</span>
-
-                        <div className="pointer-events-none absolute left-0 top-7 z-20 hidden rounded-xl border border-[#ead7c8] bg-white px-4 py-3 text-sm font-semibold text-slate-700 shadow-lg group-hover:block">
-                          전화번호: {patient.caregiver.phone}
+              {filteredPatients.map(
+                (patient) => (
+                  <tr
+                    key={patient.id}
+                    className="bg-white text-center hover:bg-[#fffaf6]"
+                  >
+                    <td className="px-5 py-4 text-center">
+                      <div className="flex items-center justify-center gap-3">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 font-bold text-blue-500">
+                          {patient.name[0]}
                         </div>
+
+                        <span className="font-bold text-slate-800">
+                          {patient.name}
+                        </span>
                       </div>
-                    ) : (
-                      <span className="text-slate-400">미배정</span>
-                    )}
-                  </td>
+                    </td>
 
-                  <td className="px-5 py-4 text-slate-700">
-                    {patient.relation}
-                  </td>
+                    <td className="px-5 py-4 text-center text-slate-700">
+                      {patient.age}
+                      {" · "}
+                      {patient.gender}
+                    </td>
 
-                  <td className="px-5 py-4">
-                    <div className="flex flex-wrap gap-2">
-                      <Link
-                        href={`/guardian/patients/${patient.id}`}
-                        className="rounded-lg border border-[#ead7c8] bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-[#fff8f3] hover:text-[#b85c3d]"
+                    <td className="px-5 py-4 text-center text-slate-700">
+                      {patient.condition}
+                    </td>
+
+                    <td className="px-5 py-4 text-center">
+                      <span
+                        className={
+                          `inline-flex items-center justify-center rounded-md border px-2 py-1 text-xs font-semibold ` +
+                          getAssignmentStatusBadgeClass(
+                            patient.careStatus
+                          )
+                        }
                       >
-                        ◉ 상세
-                      </Link>
+                        {patient.status}
+                      </span>
+                    </td>
 
-                      <Link
-                        href={`/guardian/patients/${patient.id}/edit`}
-                        className="rounded-lg border border-[#ead7c8] bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-[#fff8f3] hover:text-[#b85c3d]"
-                      >
-                        ✎ 수정
-                      </Link>
+                    <td className="px-5 py-4 text-center">
+                      <CareProgressSteps
+                        status={
+                          patient.careStatus
+                        }
+                        compact
+                      />
+                    </td>
 
-                      <button
-                        type="button"
-                        className="rounded-lg border border-[#ead7c8] bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-red-50 hover:text-red-500"
-                      >
-                        ▢ 삭제
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                    <td className="px-5 py-4 text-center">
+                      {patient.assignment ? (
+                        <div className="flex flex-col items-center justify-center">
+                          <p className="font-semibold text-slate-800">
+                            {patient.assignment
+                              .caregiver_name ??
+                              "이름 없음"}
+                          </p>
+
+                          <p className="mt-1 text-xs text-slate-500">
+                            {formatAssignmentHourlyRate(
+                              patient.assignment
+                                .hourly_rate
+                            )}
+                          </p>
+                        </div>
+                      ) : (
+                        <span className="text-slate-400">
+                          미배정
+                        </span>
+                      )}
+                    </td>
+
+                    <td className="px-5 py-4 text-center text-slate-700">
+                      {patient.relation}
+                    </td>
+
+                    <td className="px-5 py-4 text-center">
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <Link
+                          href={
+                            `/guardian/patients/` +
+                            patient.id
+                          }
+                          className="inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-[#ead7c8] bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-[#fff8f3] hover:text-[#b85c3d]"
+                        >
+                          ◉ 상세
+                        </Link>
+
+                        <Link
+                          href={
+                            `/guardian/patients/` +
+                            `${patient.id}/edit`
+                          }
+                          className="inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-[#ead7c8] bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-[#fff8f3] hover:text-[#b85c3d]"
+                        >
+                          ✎ 수정
+                        </Link>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleDeletePatient(
+                              patient
+                            )
+                          }
+                          disabled={
+                            deletingPatientId !== null
+                          }
+                          className="inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-[#ead7c8] bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-red-50 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {deletingPatientId ===
+                          patient.id
+                            ? "삭제 중..."
+                            : "▢ 삭제"}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              )}
             </tbody>
           </table>
         </section>
@@ -469,7 +818,17 @@ export default function GuardianPatientsPage() {
   );
 }
 
-function PatientOptionMenu({ patientId }: { patientId: string }) {
+function PatientOptionMenu({
+  patient,
+  isDeleting,
+  onDelete,
+}: {
+  patient: PatientListItem;
+  isDeleting: boolean;
+  onDelete: (
+    patient: PatientListItem
+  ) => Promise<void>;
+}) {
   return (
     <div className="group relative shrink-0">
       <button
@@ -482,14 +841,20 @@ function PatientOptionMenu({ patientId }: { patientId: string }) {
 
       <div className="absolute right-0 top-9 z-30 hidden w-36 overflow-hidden rounded-2xl border border-[#ead7c8] bg-white shadow-lg group-hover:block">
         <Link
-          href={`/guardian/patients/${patientId}`}
+          href={
+            `/guardian/patients/` +
+            patient.id
+          }
           className="block px-4 py-3 text-sm font-medium text-slate-700 hover:bg-[#fff8f3] hover:text-[#b85c3d]"
         >
           상세보기
         </Link>
 
         <Link
-          href={`/guardian/patients/${patientId}/edit`}
+          href={
+            `/guardian/patients/` +
+            `${patient.id}/edit`
+          }
           className="block px-4 py-3 text-sm font-medium text-slate-700 hover:bg-[#fff8f3] hover:text-[#b85c3d]"
         >
           정보 수정
@@ -497,9 +862,15 @@ function PatientOptionMenu({ patientId }: { patientId: string }) {
 
         <button
           type="button"
-          className="block w-full px-4 py-3 text-left text-sm font-medium text-red-500 hover:bg-red-50"
+          onClick={() =>
+            void onDelete(patient)
+          }
+          disabled={isDeleting}
+          className="block w-full px-4 py-3 text-left text-sm font-medium text-red-500 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          삭제
+          {isDeleting
+            ? "삭제 중..."
+            : "삭제"}
         </button>
       </div>
     </div>

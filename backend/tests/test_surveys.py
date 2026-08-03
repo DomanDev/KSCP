@@ -36,7 +36,7 @@ def survey_response_context():
     normal_user = User(
         email=normal_user_email,
         password_hash=AuthService.hash_password("test-password-123"),
-        role=UserRole.USER.value,
+        role=UserRole.CAREGIVER.value,
     )
     survey = Survey(
         title=title,

@@ -69,3 +69,34 @@ class AdminPatientSummary(BaseModel):
     schedule_count: int
     created_at: datetime
     updated_at: datetime
+
+
+class AdminPatientAssignmentSummary(BaseModel):
+    id: UUID
+    caregiver_id: UUID
+    caregiver_name: str
+    status: str
+    start_date: date
+    end_date: date
+
+
+class AdminPatientWorkflowSummary(BaseModel):
+    survey_response_id: UUID | None = None
+    survey_response_status: str | None = None
+    survey_submitted_at: datetime | None = None
+    ai_request_id: UUID | None = None
+    ai_request_status: str | None = None
+    ai_report_id: UUID | None = None
+    ai_generation_status: str | None = None
+    report_revision_id: UUID | None = None
+    review_status: str | None = None
+
+
+class AdminPatientDetail(AdminPatientSummary):
+    relation: str | None
+    phone: str | None
+    diagnosis: str | None
+    address: str | None
+    memo: str | None
+    assignments: list[AdminPatientAssignmentSummary]
+    workflow: AdminPatientWorkflowSummary

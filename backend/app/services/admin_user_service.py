@@ -7,6 +7,7 @@ from uuid import UUID
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from app.models.audit_log import AuditLog, AuditLogAction
 from app.models.caregiver import Caregiver
 from app.models.caregiver_assignment import CaregiverAssignment
 from app.models.patient import Patient
@@ -81,6 +82,9 @@ class AdminUserService:
             is_verified=True,
         )
         db.add(user)
+        if role == UserRole.CAREGIVER:
+            db.flush()
+            AuthService.create_caregiver_profile(db, user)
         db.commit()
         db.refresh(user)
         return user
@@ -97,8 +101,8 @@ class AdminUserService:
         if role is not None:
             role_value = role.value if isinstance(role, UserRole) else str(role)
             AdminUserService._validate_managed_role(role_value)
-            if user.id == current_admin.id and role_value != UserRole.ADMIN.value:
-                raise ValueError("Current admin role cannot be downgraded.")
+            if role_value != user.role:
+                raise ValueError("User role cannot be changed after registration.")
             update_data["role"] = role_value
 
         if update_data.get("is_active") is False and user.id == current_admin.id:
@@ -172,6 +176,17 @@ class AdminUserService:
                 caregiver_to_user[caregiver_id]: count for caregiver_id, count in rows
             }
 
+        last_login_rows = (
+            db.query(AuditLog.actor_user_id, func.max(AuditLog.created_at))
+            .filter(
+                AuditLog.actor_user_id.in_(user_ids),
+                AuditLog.action == AuditLogAction.USER_LOGGED_IN.value,
+            )
+            .group_by(AuditLog.actor_user_id)
+            .all()
+        )
+        last_login_by_user_id = dict(last_login_rows)
+
         return [
             AdminUserRead(
                 id=user.id,
@@ -183,7 +198,7 @@ class AdminUserService:
                 is_verified=user.is_verified,
                 patient_count=patient_counts.get(user.id, 0),
                 assignment_count=assignment_counts.get(user.id, 0),
-                last_login_at=None,
+                last_login_at=last_login_by_user_id.get(user.id),
                 created_at=user.created_at,
                 updated_at=user.updated_at,
             )

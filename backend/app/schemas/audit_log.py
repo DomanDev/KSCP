@@ -10,6 +10,7 @@ class AuditLogRead(BaseModel):
     actor_user_id: UUID | None
     actor_name: str | None = None
     actor_role: str
+    actor_account_role: str | None = None
     action: str
     target_type: str
     target_id: UUID | None
@@ -20,3 +21,11 @@ class AuditLogRead(BaseModel):
     user_agent: str | None
     metadata: dict[str, Any] | None
     created_at: datetime
+
+
+class AuditLogListResponse(BaseModel):
+    items: list[AuditLogRead]
+    total: int
+    skip: int
+    limit: int
+    snapshot_at: datetime

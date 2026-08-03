@@ -457,6 +457,41 @@ export default function AdminAIApprovalsPage() {
     );
   }
 
+  async function deleteAIRequest(
+    item: AIApprovalSummary
+  ) {
+    if (
+      item.ai_request_id === null ||
+      !isRejectedOrFailed(item)
+    ) {
+      setActionMessage(
+        "생성 실패 또는 반려된 AI 요청만 삭제할 수 있습니다."
+      );
+      return;
+    }
+
+    const patientLabel =
+      item.patient_name ?? "이 환자";
+    const confirmed = window.confirm(
+      `${patientLabel}의 실패·반려 AI 요청을 삭제하시겠습니까?\n삭제된 요청은 복구할 수 없습니다.`
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    await runAction(
+      "실패·반려 AI 요청을 삭제했습니다.",
+      () =>
+        apiClient(
+          `/api/admin/ai-approvals/${item.ai_request_id}`,
+          {
+            method: "DELETE",
+          }
+        )
+    );
+  }
+
   async function createRevision(
     item: AIApprovalSummary,
     refreshDetail = false
@@ -623,16 +658,16 @@ export default function AdminAIApprovalsPage() {
         )}
 
         <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[1380px] table-fixed border-collapse text-left text-sm">
+          <table className="w-full min-w-[860px] table-fixed border-collapse text-left text-sm 2xl:min-w-[1220px]">
             <thead>
               <tr className="border-b border-[#ead7c8] bg-[#fbfaf8] text-slate-700">
                 <th className="w-[160px] px-3 py-3 text-center font-bold">
                   환자
                 </th>
-                <th className="w-[80px] px-4 py-3 text-center font-bold">
+                <th className="hidden w-[80px] px-4 py-3 text-center font-bold 2xl:table-cell">
                   성별
                 </th>
-                <th className="w-[70px] px-4 py-3 text-center font-bold">
+                <th className="hidden w-[70px] px-4 py-3 text-center font-bold 2xl:table-cell">
                   나이
                 </th>
                 <th className="w-[120px] px-4 py-3 text-center font-bold">
@@ -641,23 +676,23 @@ export default function AdminAIApprovalsPage() {
                 <th className="w-[190px] px-4 py-3 text-center font-bold">
                   생성일
                 </th>
-                <th className="w-[190px] px-4 py-3 text-center font-bold">
+                <th className="hidden w-[190px] px-4 py-3 text-center font-bold 2xl:table-cell">
                   승인일
                 </th>
                 <th className="w-[110px] px-4 py-3 text-center font-bold">
                   상태
                 </th>
-                <th className="w-[80px] px-4 py-3 text-center font-bold">
+                <th className="hidden w-[80px] px-4 py-3 text-center font-bold 2xl:table-cell">
                   항목
                 </th>
-                <th className="w-[100px] px-4 py-3 text-center font-bold">
+                <th className="hidden w-[100px] px-4 py-3 text-center font-bold 2xl:table-cell">
                   수정이력
                 </th>
                 <th className="w-[105px] px-2 py-3 text-center font-bold">
                   내용
                 </th>
 
-                <th className="w-[135px] px-2 py-3 text-center font-bold">
+                <th className="sticky right-0 z-10 w-[150px] bg-[#fbfaf8] px-2 py-3 text-center font-bold">
                   액션
                 </th>
               </tr>
@@ -680,7 +715,7 @@ export default function AdminAIApprovalsPage() {
                 filteredRows.map((item) => (
                   <tr
                     key={item.id}
-                    className="border-b border-[#ead7c8] text-slate-700 last:border-b-0 hover:bg-[#fffaf6]"
+                    className="group border-b border-[#ead7c8] text-slate-700 last:border-b-0 hover:bg-[#fffaf6]"
                   >
                     <td className="px-3 py-4 text-center align-middle">
                       <div className="mx-auto w-fit text-center">
@@ -693,11 +728,11 @@ export default function AdminAIApprovalsPage() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-4 text-center align-middle">
+                    <td className="hidden px-4 py-4 text-center align-middle 2xl:table-cell">
                       {getGenderLabel(item.patient_gender)}
                     </td>
 
-                    <td className="px-4 py-4 text-center align-middle">
+                    <td className="hidden px-4 py-4 text-center align-middle 2xl:table-cell">
                       {item.patient_age ?? "-"}
                     </td>
 
@@ -709,7 +744,7 @@ export default function AdminAIApprovalsPage() {
                       {formatDateTime(item.created_at)}
                     </td>
 
-                    <td className="whitespace-nowrap px-4 py-4 text-center align-middle">
+                    <td className="hidden whitespace-nowrap px-4 py-4 text-center align-middle 2xl:table-cell">
                       {formatDateTime(item.approved_at)}
                     </td>
 
@@ -721,11 +756,11 @@ export default function AdminAIApprovalsPage() {
                       </span>
                     </td>
 
-                    <td className="px-4 py-4 text-center align-middle">
+                    <td className="hidden px-4 py-4 text-center align-middle 2xl:table-cell">
                       {item.score ?? item.answer_count}
                     </td>
 
-                    <td className="px-4 py-4 text-center align-middle">
+                    <td className="hidden px-4 py-4 text-center align-middle 2xl:table-cell">
                       {item.has_revision ? "있음" : "-"}
                     </td>
                     <td className="px-2 py-4 text-center align-middle">
@@ -739,7 +774,7 @@ export default function AdminAIApprovalsPage() {
                       </button>
                     </td>
 
-                    <td className="px-2 py-4 text-center align-middle">
+                    <td className="sticky right-0 z-10 bg-white px-2 py-4 text-center align-middle group-hover:bg-[#fffaf6]">
                       <div className="flex w-full items-center justify-center">
                         <RowActionButtons
                           item={item}
@@ -750,6 +785,7 @@ export default function AdminAIApprovalsPage() {
                           onCreateRevision={createRevision}
                           onCompleteReview={completeReview}
                           onRequestApproval={requestApproval}
+                          onDelete={deleteAIRequest}
                         />
                       </div>
                     </td>
@@ -847,6 +883,7 @@ function RowActionButtons({
   onCreateRevision,
   onCompleteReview,
   onRequestApproval,
+  onDelete,
 }: {
   item: AIApprovalSummary;
   isWorking: boolean;
@@ -863,7 +900,26 @@ function RowActionButtons({
     revisionId: string,
     patientName: string | null
   ) => void;
+  onDelete: (
+    item: AIApprovalSummary
+  ) => Promise<void>;
 }) {
+  if (isRejectedOrFailed(item)) {
+    if (item.ai_request_id === null) {
+      return null;
+    }
+
+    return (
+      <ActionButton
+        disabled={isWorking}
+        onClick={() => void onDelete(item)}
+        tone="danger"
+      >
+        삭제
+      </ActionButton>
+    );
+  }
+
   if (
     item.generation_status === "PENDING"
   ) {
@@ -954,17 +1010,24 @@ function ActionButton({
   children,
   disabled,
   onClick,
+  tone = "primary",
 }: {
   children: ReactNode;
   disabled: boolean;
   onClick: () => void;
+  tone?: "primary" | "danger";
 }) {
+  const toneClass =
+    tone === "danger"
+      ? "border border-red-200 bg-red-50 text-red-700 hover:border-red-300 hover:bg-red-100 hover:text-red-800"
+      : "bg-[#b85c3d] text-white hover:bg-[#a64f34]";
+
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="whitespace-nowrap rounded-md bg-[#b85c3d] px-3 py-1.5 font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:opacity-50"
+      className={`whitespace-nowrap rounded-md px-3 py-1.5 font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${toneClass}`}
     >
       {children}
     </button>

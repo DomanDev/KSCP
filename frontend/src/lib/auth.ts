@@ -1,6 +1,6 @@
 import { apiClient } from "./apiClient";
 
-export type UserRole = "USER" | "ADMIN" | "GUARDIAN" | "CAREGIVER";
+export type UserRole = "ADMIN" | "GUARDIAN" | "CAREGIVER";
 
 type LoginResponse = {
   access_token: string;
@@ -13,16 +13,45 @@ type DevLoginResponse = {
   role: UserRole;
 };
 
-type MeResponse = {
+export type MeResponse = {
   id: string;
   email: string;
   name: string | null;
+  phone: string | null;
+  birth_date: string | null;
+  gender: string | null;
+  address: string | null;
   role: UserRole;
   is_active: boolean;
   is_verified: boolean;
+  created_at: string;
+  updated_at: string;
+  last_login_at: string | null;
 };
 
-export async function devLogin(role: Exclude<UserRole, "USER">) {
+export type PublicRegistrationRole = "GUARDIAN" | "CAREGIVER";
+
+export type RegisterPayload = {
+  email: string;
+  name?: string;
+  password: string;
+  role: PublicRegistrationRole;
+};
+
+export type UpdateMePayload = {
+  name?: string;
+  phone?: string | null;
+  birth_date?: string | null;
+  gender?: string | null;
+  address?: string | null;
+};
+
+export type ChangePasswordPayload = {
+  current_password: string;
+  new_password: string;
+};
+
+export async function devLogin(role: UserRole) {
   const result = await apiClient<DevLoginResponse>("/api/auth/dev-login", {
     method: "POST",
     body: JSON.stringify({ role }),
@@ -52,14 +81,46 @@ export async function login(email: string, password: string) {
   }
 }
 
+export async function register(payload: RegisterPayload) {
+  return apiClient<MeResponse>("/api/auth/register", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
 export function getRoleHome(role: UserRole) {
   if (role === "ADMIN") return "/dashboard";
   if (role === "CAREGIVER") return "/caregiver";
-  return "/guardian";
+  if (role === "GUARDIAN") return "/guardian";
+  throw new Error("Unsupported user role.");
 }
 
 export async function getMe() {
   return apiClient<MeResponse>("/api/auth/me");
+}
+
+export async function updateMe(
+  payload: UpdateMePayload
+) {
+  return apiClient<MeResponse>(
+    "/api/auth/me",
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function changeMyPassword(
+  payload: ChangePasswordPayload
+) {
+  return apiClient<void>(
+    "/api/auth/me/password",
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
 }
 
 export function logout() {

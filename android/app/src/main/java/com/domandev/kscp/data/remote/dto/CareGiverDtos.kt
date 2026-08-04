@@ -67,22 +67,26 @@ data class CaregiverProfileDto(
 @Serializable
 data class CaregiverProfileUpdateRequestDto(
     @SerialName("experience_years")
-    val experienceYears: Int,
+    val experienceYears: Int? = null,
 
-    val introduction: String,
+    val introduction: String? = null,
 
-    val services: List<String>,
+    val services: List<String>? = null,
 
     @SerialName("service_regions")
-    val serviceRegions: List<String>,
+    val serviceRegions: List<String>? = null,
 
-    val languages: List<String>,
+    val languages: List<String>? = null,
 
-    val certifications: List<String>,
+    val certifications: List<String>? = null,
 
     @SerialName("preferred_work_types")
-    val preferredWorkTypes: List<String>,
+    val preferredWorkTypes:
+        List<String>? = null,
+
+    val availability:
+        Map<String, List<Int>>? = null,
 
     @SerialName("base_hourly_rate")
-    val baseHourlyRate: Int,
+    val baseHourlyRate: Int? = null,
 )

@@ -1,11 +1,13 @@
 package com.domandev.kscp.feature.profile
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,10 +42,14 @@ fun CaregiverProfileHubScreen(
     ) {
         Row(
             modifier =
-                Modifier.padding(
-                    horizontal = 24.dp,
-                    vertical = 12.dp,
-                ),
+                Modifier
+                    .horizontalScroll(
+                        rememberScrollState(),
+                    )
+                    .padding(
+                        horizontal = 24.dp,
+                        vertical = 12.dp,
+                    ),
             horizontalArrangement =
                 Arrangement.spacedBy(10.dp),
         ) {
@@ -72,6 +78,19 @@ fun CaregiverProfileHubScreen(
                     Text("간병인 정보")
                 },
             )
+
+            FilterChip(
+                selected =
+                    selectedSection ==
+                        "availability",
+                onClick = {
+                    selectedSection =
+                        "availability"
+                },
+                label = {
+                    Text("근무 가능시간")
+                },
+            )
         }
 
         Box(
@@ -93,8 +112,16 @@ fun CaregiverProfileHubScreen(
                             Modifier.fillMaxSize(),
                     )
 
-                else ->
+                "caregiver" ->
                     CaregiverDetailProfileScreen(
+                        caregiverRepository =
+                            caregiverRepository,
+                        modifier =
+                            Modifier.fillMaxSize(),
+                    )
+
+                else ->
+                    CaregiverAvailabilityScreen(
                         caregiverRepository =
                             caregiverRepository,
                         modifier =

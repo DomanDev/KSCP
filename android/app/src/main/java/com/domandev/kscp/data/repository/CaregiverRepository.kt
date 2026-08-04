@@ -3,8 +3,10 @@ package com.domandev.kscp.data.repository
 import com.domandev.kscp.data.remote.api.CaregiverApi
 import com.domandev.kscp.data.remote.dto.CaregiverProfileDto
 import com.domandev.kscp.data.remote.dto.CaregiverProfileUpdateRequestDto
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 data class CaregiverProfile(
@@ -17,6 +19,8 @@ data class CaregiverProfile(
     val languages: List<String>,
     val certifications: List<String>,
     val preferredWorkTypes: List<String>,
+    val availability:
+        Map<String, List<Int>>,
     val baseHourlyRate: String,
     val rating: String?,
     val reviewCount: Int,
@@ -52,16 +56,46 @@ class CaregiverRepository(
                         experienceYears,
                     introduction =
                         introduction,
-                    services = services,
+                    services =
+                        services,
                     serviceRegions =
                         serviceRegions,
-                    languages = languages,
+                    languages =
+                        languages,
                     certifications =
                         certifications,
                     preferredWorkTypes =
                         preferredWorkTypes,
                     baseHourlyRate =
                         baseHourlyRate,
+                ),
+            )
+            .toDomain()
+    }
+
+    suspend fun updateAvailability(
+        availability:
+            Map<String, List<Int>>,
+    ): CaregiverProfile {
+        val normalizedAvailability =
+            availability
+                .mapValues { (_, hours) ->
+                    hours
+                        .filter {
+                            it in 0..23
+                        }
+                        .distinct()
+                        .sorted()
+                }
+                .filterValues {
+                    it.isNotEmpty()
+                }
+
+        return caregiverApi
+            .updateMyProfile(
+                CaregiverProfileUpdateRequestDto(
+                    availability =
+                        normalizedAvailability,
                 ),
             )
             .toDomain()
@@ -88,6 +122,9 @@ private fun CaregiverProfileDto.toDomain():
         preferredWorkTypes =
             preferredWorkTypes
                 .toStringList(),
+        availability =
+            availability
+                .toAvailabilityMap(),
         baseHourlyRate =
             baseHourlyRate
                 .toPlainText()
@@ -114,6 +151,40 @@ private fun List<JsonElement>.toStringList():
                 it.isNotBlank()
             }
     }
+}
+
+private fun JsonObject.toAvailabilityMap():
+    Map<String, List<Int>> {
+    return entries
+        .mapNotNull { (day, value) ->
+            val hourArray =
+                value as? JsonArray
+                    ?: return@mapNotNull null
+
+            val hours =
+                hourArray
+                    .mapNotNull { element ->
+                        val primitive =
+                            element as?
+                                JsonPrimitive
+                                ?: return@mapNotNull null
+
+                        primitive.content
+                            .toIntOrNull()
+                    }
+                    .filter {
+                        it in 0..23
+                    }
+                    .distinct()
+                    .sorted()
+
+            if (hours.isEmpty()) {
+                null
+            } else {
+                day to hours
+            }
+        }
+        .toMap()
 }
 
 private fun JsonElement?.toPlainText():

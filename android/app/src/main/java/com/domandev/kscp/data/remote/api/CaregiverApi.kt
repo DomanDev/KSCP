@@ -1,10 +1,13 @@
 package com.domandev.kscp.data.remote.api
 
+import com.domandev.kscp.data.remote.dto.CaregiverAssignmentDto
 import com.domandev.kscp.data.remote.dto.CaregiverProfileDto
 import com.domandev.kscp.data.remote.dto.CaregiverProfileUpdateRequestDto
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.PATCH
+import retrofit2.http.Path
+import retrofit2.http.Query
 
 interface CaregiverApi {
 
@@ -17,4 +20,36 @@ interface CaregiverApi {
         @Body request:
             CaregiverProfileUpdateRequestDto,
     ): CaregiverProfileDto
+
+    @GET(
+        "api/caregivers/assignments/received",
+    )
+    suspend fun getReceivedAssignments(
+        @Query("limit")
+        limit: Int = 100,
+    ): List<CaregiverAssignmentDto>
+
+    @PATCH(
+        "api/caregivers/assignments/{assignmentId}/accept",
+    )
+    suspend fun acceptAssignment(
+        @Path("assignmentId")
+        assignmentId: String,
+    ): CaregiverAssignmentDto
+
+    @PATCH(
+        "api/caregivers/assignments/{assignmentId}/reject",
+    )
+    suspend fun rejectAssignment(
+        @Path("assignmentId")
+        assignmentId: String,
+    ): CaregiverAssignmentDto
+
+    @PATCH(
+        "api/caregivers/assignments/{assignmentId}/start",
+    )
+    suspend fun startAssignment(
+        @Path("assignmentId")
+        assignmentId: String,
+    ): CaregiverAssignmentDto
 }

@@ -18,6 +18,8 @@ import com.domandev.kscp.data.repository.AuthRepository
 import com.domandev.kscp.feature.profile.ProfileScreen
 import com.domandev.kscp.data.repository.CaregiverRepository
 import com.domandev.kscp.feature.profile.CaregiverProfileHubScreen
+import com.domandev.kscp.data.repository.CaregiverAssignmentRepository
+import com.domandev.kscp.feature.assignment.CaregiverAssignmentsScreen
 
 private data class RoleTab(
     val id: String,
@@ -153,6 +155,7 @@ fun CaregiverAppShell(
     user: UserDto,
     authRepository: AuthRepository,
     caregiverRepository: CaregiverRepository,
+    assignmentRepository: CaregiverAssignmentRepository,
     onUserUpdated: (UserDto) -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -176,10 +179,9 @@ fun CaregiverAppShell(
                 )
 
             "requests" ->
-                FeaturePlaceholderScreen(
-                    title = "배정 요청",
-                    description =
-                        "다음 작업에서 수락·거절·돌봄 시작 기능을 연결합니다.",
+                CaregiverAssignmentsScreen(
+                    assignmentRepository =
+                        assignmentRepository,
                     modifier = modifier,
                 )
 

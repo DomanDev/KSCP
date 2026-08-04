@@ -1,0 +1,974 @@
+package com.domandev.kscp.feature.assignment
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.domandev.kscp.data.repository.CaregiverAssignment
+import com.domandev.kscp.data.repository.CaregiverAssignmentRepository
+import java.text.NumberFormat
+import java.time.LocalDate
+import java.util.Locale
+
+@Composable
+fun CaregiverAssignmentsScreen(
+    assignmentRepository:
+        CaregiverAssignmentRepository,
+    modifier: Modifier = Modifier,
+) {
+    val assignmentsViewModel:
+        CaregiverAssignmentsViewModel =
+        viewModel(
+            factory =
+                CaregiverAssignmentsViewModel
+                    .Factory(
+                        assignmentRepository,
+                    ),
+        )
+
+    val uiState =
+        assignmentsViewModel
+            .uiState
+            .collectAsStateWithLifecycle()
+            .value
+
+    var pendingAction by
+        remember {
+            mutableStateOf<
+                Pair<
+                    CaregiverAssignment,
+                    AssignmentAction,
+                >?
+            >(null)
+        }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(
+                horizontal = 20.dp,
+                vertical = 16.dp,
+            ),
+    ) {
+        Text(
+            text = "배정 요청",
+            style =
+                MaterialTheme
+                    .typography
+                    .headlineLarge,
+            fontWeight =
+                FontWeight.Bold,
+        )
+
+        Spacer(
+            modifier =
+                Modifier.height(6.dp),
+        )
+
+        Text(
+            text =
+                "보호자가 보낸 배정 조건을 확인하고 수락하거나 거절할 수 있습니다.",
+            color =
+                MaterialTheme
+                    .colorScheme
+                    .onSurfaceVariant,
+        )
+
+        Spacer(
+            modifier =
+                Modifier.height(16.dp),
+        )
+
+        AssignmentFilters(
+            selectedFilter =
+                uiState.selectedFilter,
+            onFilterSelected =
+                assignmentsViewModel::
+                    selectFilter,
+        )
+
+        uiState.successMessage?.let {
+            Spacer(
+                modifier =
+                    Modifier.height(12.dp),
+            )
+
+            Surface(
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .primaryContainer,
+                shape =
+                    MaterialTheme
+                        .shapes
+                        .medium,
+            ) {
+                Text(
+                    text = it,
+                    modifier =
+                        Modifier.padding(
+                            14.dp,
+                        ),
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .onPrimaryContainer,
+                )
+            }
+        }
+
+        uiState.errorMessage?.let {
+            Spacer(
+                modifier =
+                    Modifier.height(12.dp),
+            )
+
+            Surface(
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .errorContainer,
+                shape =
+                    MaterialTheme
+                        .shapes
+                        .medium,
+            ) {
+                Column(
+                    modifier =
+                        Modifier.padding(
+                            14.dp,
+                        ),
+                ) {
+                    Text(
+                        text = it,
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .onErrorContainer,
+                    )
+
+                    TextButton(
+                        onClick =
+                            assignmentsViewModel::
+                                loadAssignments,
+                    ) {
+                        Text("다시 불러오기")
+                    }
+                }
+            }
+        }
+
+        Spacer(
+            modifier =
+                Modifier.height(12.dp),
+        )
+
+        when {
+            uiState.isLoading &&
+                !uiState.hasLoaded -> {
+                Box(
+                    modifier =
+                        Modifier.fillMaxSize(),
+                    contentAlignment =
+                        Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
+
+            uiState.visibleAssignments
+                .isEmpty() -> {
+                EmptyAssignmentsContent(
+                    selectedFilter =
+                        uiState.selectedFilter,
+                    modifier =
+                        Modifier.fillMaxSize(),
+                )
+            }
+
+            else -> {
+                LazyColumn(
+                    modifier =
+                        Modifier.fillMaxSize(),
+                    verticalArrangement =
+                        Arrangement.spacedBy(
+                            12.dp,
+                        ),
+                ) {
+                    items(
+                        items =
+                            uiState
+                                .visibleAssignments,
+                        key = {
+                            it.id
+                        },
+                    ) { assignment ->
+                        AssignmentCard(
+                            assignment =
+                                assignment,
+                            onClick = {
+                                assignmentsViewModel
+                                    .selectAssignment(
+                                        assignment.id,
+                                    )
+                            },
+                        )
+                    }
+
+                    item {
+                        Spacer(
+                            modifier =
+                                Modifier.height(
+                                    12.dp,
+                                ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    uiState.selectedAssignment?.let {
+            assignment,
+        ->
+
+        AssignmentDetailDialog(
+            assignment = assignment,
+            isProcessing =
+                uiState
+                    .processingAssignmentId ==
+                    assignment.id,
+            onDismiss =
+                assignmentsViewModel::
+                    closeAssignmentDetail,
+            onAction = { action ->
+                pendingAction =
+                    assignment to action
+            },
+        )
+    }
+
+    pendingAction?.let {
+            (assignment, action),
+        ->
+
+        AssignmentActionConfirmDialog(
+            assignment = assignment,
+            action = action,
+            onDismiss = {
+                pendingAction = null
+            },
+            onConfirm = {
+                pendingAction = null
+
+                assignmentsViewModel
+                    .performAction(
+                        assignmentId =
+                            assignment.id,
+                        action = action,
+                    )
+            },
+        )
+    }
+}
+
+@Composable
+private fun AssignmentFilters(
+    selectedFilter:
+        AssignmentFilter,
+    onFilterSelected:
+        (AssignmentFilter) -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(
+                    rememberScrollState(),
+                ),
+        horizontalArrangement =
+            Arrangement.spacedBy(8.dp),
+    ) {
+        AssignmentFilter.entries
+            .forEach { filter ->
+                FilterChip(
+                    selected =
+                        selectedFilter ==
+                            filter,
+                    onClick = {
+                        onFilterSelected(
+                            filter,
+                        )
+                    },
+                    label = {
+                        Text(
+                            filter.label(),
+                        )
+                    },
+                )
+            }
+    }
+}
+
+@Composable
+private fun AssignmentCard(
+    assignment: CaregiverAssignment,
+    onClick: () -> Unit,
+) {
+    Card(
+        onClick = onClick,
+        modifier =
+            Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier =
+                Modifier.padding(18.dp),
+        ) {
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth(),
+                horizontalArrangement =
+                    Arrangement.SpaceBetween,
+                verticalAlignment =
+                    Alignment.CenterVertically,
+            ) {
+                Text(
+                    text =
+                        assignment.patientName,
+                    style =
+                        MaterialTheme
+                            .typography
+                            .titleMedium,
+                    fontWeight =
+                        FontWeight.Bold,
+                )
+
+                AssignmentStatusBadge(
+                    status =
+                        assignment.status,
+                )
+            }
+
+            Spacer(
+                modifier =
+                    Modifier.height(12.dp),
+            )
+
+            Text(
+                text =
+                    "${assignment.startDate} ~ ${assignment.endDate}",
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .onSurfaceVariant,
+            )
+
+            Spacer(
+                modifier =
+                    Modifier.height(6.dp),
+            )
+
+            Text(
+                text =
+                    "시급: ${formatHourlyRate(assignment.hourlyRate)}",
+            )
+
+            assignment.guardianName?.let {
+                Spacer(
+                    modifier =
+                        Modifier.height(6.dp),
+                )
+
+                Text(
+                    text = "보호자: $it",
+                )
+            }
+
+            Spacer(
+                modifier =
+                    Modifier.height(10.dp),
+            )
+
+            Text(
+                text = "상세보기",
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .primary,
+                fontWeight =
+                    FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AssignmentDetailDialog(
+    assignment:
+        CaregiverAssignment,
+    isProcessing: Boolean,
+    onDismiss: () -> Unit,
+    onAction:
+        (AssignmentAction) -> Unit,
+) {
+    val canStartToday =
+        assignment
+            .isTodayWithinPeriod()
+
+    AlertDialog(
+        onDismissRequest = {
+            if (!isProcessing) {
+                onDismiss()
+            }
+        },
+        title = {
+            Text(
+                text =
+                    "${assignment.patientName} 환자 배정",
+            )
+        },
+        text = {
+            Column(
+                modifier =
+                    Modifier.verticalScroll(
+                        rememberScrollState(),
+                    ),
+            ) {
+                AssignmentStatusBadge(
+                    status =
+                        assignment.status,
+                )
+
+                Spacer(
+                    modifier =
+                        Modifier.height(16.dp),
+                )
+
+                AssignmentDetailRow(
+                    label = "배정 기간",
+                    value =
+                        "${assignment.startDate} ~ ${assignment.endDate}",
+                )
+
+                AssignmentDetailRow(
+                    label = "시급",
+                    value =
+                        formatHourlyRate(
+                            assignment.hourlyRate,
+                        ),
+                )
+
+                AssignmentDetailRow(
+                    label = "보호자",
+                    value =
+                        assignment.guardianName
+                            ?: "정보 없음",
+                )
+
+                AssignmentDetailRow(
+                    label = "환자 성별",
+                    value =
+                        assignment.patientGender
+                            .toGenderLabel(),
+                )
+
+                AssignmentDetailRow(
+                    label = "요청 메모",
+                    value =
+                        assignment.memo
+                            ?: "등록된 메모가 없습니다.",
+                )
+
+                HorizontalDivider(
+                    modifier =
+                        Modifier.padding(
+                            vertical = 16.dp,
+                        ),
+                )
+
+                when (assignment.status) {
+                    CaregiverAssignment
+                        .STATUS_REQUESTED -> {
+                        Button(
+                            onClick = {
+                                onAction(
+                                    AssignmentAction
+                                        .ACCEPT,
+                                )
+                            },
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth(),
+                            enabled =
+                                !isProcessing,
+                        ) {
+                            Text("배정 수락")
+                        }
+
+                        Spacer(
+                            modifier =
+                                Modifier.height(
+                                    10.dp,
+                                ),
+                        )
+
+                        OutlinedButton(
+                            onClick = {
+                                onAction(
+                                    AssignmentAction
+                                        .REJECT,
+                                )
+                            },
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth(),
+                            enabled =
+                                !isProcessing,
+                        ) {
+                            Text("배정 거절")
+                        }
+                    }
+
+                    CaregiverAssignment
+                        .STATUS_ACCEPTED -> {
+                        Button(
+                            onClick = {
+                                onAction(
+                                    AssignmentAction
+                                        .START,
+                                )
+                            },
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth(),
+                            enabled =
+                                !isProcessing &&
+                                canStartToday,
+                        ) {
+                            Text("돌봄 시작")
+                        }
+
+                        if (!canStartToday) {
+                            Spacer(
+                                modifier =
+                                    Modifier.height(
+                                        8.dp,
+                                    ),
+                            )
+
+                            Text(
+                                text =
+                                    "돌봄 시작은 배정 기간 안에서만 가능합니다.",
+                                color =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                style =
+                                    MaterialTheme
+                                        .typography
+                                        .bodySmall,
+                            )
+                        }
+                    }
+
+                    CaregiverAssignment
+                        .STATUS_ACTIVE -> {
+                        Text(
+                            text =
+                                "현재 돌봄이 진행 중입니다.",
+                            color =
+                                MaterialTheme
+                                    .colorScheme
+                                    .primary,
+                            fontWeight =
+                                FontWeight.SemiBold,
+                        )
+                    }
+
+                    else -> {
+                        Text(
+                            text =
+                                "종료되었거나 처리할 수 없는 배정입니다.",
+                            color =
+                                MaterialTheme
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                        )
+                    }
+                }
+
+                if (isProcessing) {
+                    Spacer(
+                        modifier =
+                            Modifier.height(
+                                16.dp,
+                            ),
+                    )
+
+                    Row(
+                        verticalAlignment =
+                            Alignment.CenterVertically,
+                        horizontalArrangement =
+                            Arrangement.spacedBy(
+                                10.dp,
+                            ),
+                    ) {
+                        CircularProgressIndicator()
+
+                        Text(
+                            "배정 상태를 변경하고 있습니다.",
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled =
+                    !isProcessing,
+            ) {
+                Text("닫기")
+            }
+        },
+    )
+}
+
+@Composable
+private fun AssignmentActionConfirmDialog(
+    assignment:
+        CaregiverAssignment,
+    action: AssignmentAction,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val title =
+        when (action) {
+            AssignmentAction.ACCEPT ->
+                "배정 요청 수락"
+
+            AssignmentAction.REJECT ->
+                "배정 요청 거절"
+
+            AssignmentAction.START ->
+                "돌봄 시작"
+        }
+
+    val message =
+        when (action) {
+            AssignmentAction.ACCEPT ->
+                "${assignment.patientName} 환자 배정 요청을 수락하시겠습니까?"
+
+            AssignmentAction.REJECT ->
+                "${assignment.patientName} 환자 배정 요청을 거절하시겠습니까?"
+
+            AssignmentAction.START ->
+                "${assignment.patientName} 환자의 돌봄을 시작하시겠습니까?"
+        }
+
+    AlertDialog(
+        onDismissRequest =
+            onDismiss,
+        title = {
+            Text(title)
+        },
+        text = {
+            Text(message)
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+            ) {
+                Text(
+                    when (action) {
+                        AssignmentAction.ACCEPT ->
+                            "수락"
+
+                        AssignmentAction.REJECT ->
+                            "거절"
+
+                        AssignmentAction.START ->
+                            "시작"
+                    },
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+            ) {
+                Text("취소")
+            }
+        },
+    )
+}
+
+@Composable
+private fun AssignmentDetailRow(
+    label: String,
+    value: String,
+) {
+    Column(
+        modifier =
+            Modifier.padding(
+                bottom = 12.dp,
+            ),
+    ) {
+        Text(
+            text = label,
+            style =
+                MaterialTheme
+                    .typography
+                    .labelMedium,
+            color =
+                MaterialTheme
+                    .colorScheme
+                    .onSurfaceVariant,
+        )
+
+        Spacer(
+            modifier =
+                Modifier.height(3.dp),
+        )
+
+        Text(
+            text = value,
+        )
+    }
+}
+
+@Composable
+private fun AssignmentStatusBadge(
+    status: String,
+) {
+    val containerColor =
+        when (status) {
+            CaregiverAssignment
+                .STATUS_REQUESTED ->
+                MaterialTheme
+                    .colorScheme
+                    .secondaryContainer
+
+            CaregiverAssignment
+                .STATUS_ACCEPTED ->
+                MaterialTheme
+                    .colorScheme
+                    .primaryContainer
+
+            CaregiverAssignment
+                .STATUS_ACTIVE ->
+                MaterialTheme
+                    .colorScheme
+                    .tertiaryContainer
+
+            else ->
+                MaterialTheme
+                    .colorScheme
+                    .surfaceVariant
+        }
+
+    Surface(
+        color = containerColor,
+        shape =
+            MaterialTheme
+                .shapes
+                .small,
+    ) {
+        Text(
+            text =
+                status.toStatusLabel(),
+            modifier =
+                Modifier.padding(
+                    horizontal = 10.dp,
+                    vertical = 5.dp,
+                ),
+            style =
+                MaterialTheme
+                    .typography
+                    .labelMedium,
+            fontWeight =
+                FontWeight.SemiBold,
+        )
+    }
+}
+
+@Composable
+private fun EmptyAssignmentsContent(
+    selectedFilter:
+        AssignmentFilter,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier,
+        contentAlignment =
+            Alignment.Center,
+    ) {
+        Text(
+            text =
+                when (selectedFilter) {
+                    AssignmentFilter.ALL ->
+                        "받은 배정 요청이 없습니다."
+
+                    AssignmentFilter.REQUESTED ->
+                        "응답 대기 중인 요청이 없습니다."
+
+                    AssignmentFilter.CONFIRMED ->
+                        "수락하거나 진행 중인 배정이 없습니다."
+
+                    AssignmentFilter.CLOSED ->
+                        "종료된 배정 내역이 없습니다."
+                },
+            textAlign =
+                TextAlign.Center,
+            color =
+                MaterialTheme
+                    .colorScheme
+                    .onSurfaceVariant,
+        )
+    }
+}
+
+private fun AssignmentFilter.label():
+    String {
+    return when (this) {
+        AssignmentFilter.ALL ->
+            "전체"
+
+        AssignmentFilter.REQUESTED ->
+            "응답 대기"
+
+        AssignmentFilter.CONFIRMED ->
+            "확정·진행"
+
+        AssignmentFilter.CLOSED ->
+            "종료"
+    }
+}
+
+private fun String.toStatusLabel():
+    String {
+    return when (this) {
+        CaregiverAssignment
+            .STATUS_REQUESTED ->
+            "응답 대기"
+
+        CaregiverAssignment
+            .STATUS_ACCEPTED ->
+            "수락 완료"
+
+        CaregiverAssignment
+            .STATUS_ACTIVE ->
+            "돌봄 진행"
+
+        CaregiverAssignment
+            .STATUS_REJECTED ->
+            "거절"
+
+        CaregiverAssignment
+            .STATUS_CANCELLED ->
+            "취소"
+
+        CaregiverAssignment
+            .STATUS_COMPLETED ->
+            "완료"
+
+        else ->
+            this
+    }
+}
+
+private fun String?.toGenderLabel():
+    String {
+    return when (this) {
+        "MALE", "남", "남자" ->
+            "남성"
+
+        "FEMALE", "여", "여자" ->
+            "여성"
+
+        "OTHER", "기타" ->
+            "기타"
+
+        else ->
+            "정보 없음"
+    }
+}
+
+private fun formatHourlyRate(
+    value: String?,
+): String {
+    val amount =
+        value
+            ?.toBigDecimalOrNull()
+            ?.toLong()
+
+    if (amount == null) {
+        return "협의"
+    }
+
+    return NumberFormat
+        .getNumberInstance(
+            Locale.KOREA,
+        )
+        .format(amount) + "원"
+}
+
+private fun CaregiverAssignment
+    .isTodayWithinPeriod():
+    Boolean {
+    return try {
+        val today =
+            LocalDate.now()
+
+        val start =
+            LocalDate.parse(
+                startDate,
+            )
+
+        val end =
+            LocalDate.parse(
+                endDate,
+            )
+
+        !today.isBefore(start) &&
+            !today.isAfter(end)
+
+    } catch (
+        _: Exception
+    ) {
+        false
+    }
+}

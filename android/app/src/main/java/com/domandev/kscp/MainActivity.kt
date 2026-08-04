@@ -31,6 +31,11 @@ class MainActivity : ComponentActivity() {
             application
                 .container
                 .caregiverRepository
+        
+        val assignmentRepository =
+            application
+                .container
+                .caregiverAssignmentRepository
 
         setContent {
             val authViewModel:
@@ -50,6 +55,8 @@ class MainActivity : ComponentActivity() {
                         authRepository,
                     caregiverRepository =
                         caregiverRepository,
+                    assignmentRepository =
+                        assignmentRepository,
                 )
             }
         }

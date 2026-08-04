@@ -5,15 +5,21 @@ import type {
 export type AppIconName =
   | "home"
   | "requests"
+  | "users"
   | "patients"
+  | "assignments"
   | "records"
   | "schedule"
   | "aiSchedule"
+  | "aiApprovals"
   | "caregivers"
+  | "caregiverMatching"
   | "carePlan"
   | "checklist"
   | "profile"
   | "messages"
+  | "notifications"
+  | "audit"
   | "workHours"
   | "healthTest"
   | "bell"
@@ -48,6 +54,22 @@ const iconMap: Record<
     </>
   ),
 
+  users: (
+    <>
+      <circle
+        cx="9"
+        cy="7.5"
+        r="3.5"
+      />
+
+      <path d="M3.5 20a5.5 5.5 0 0 1 11 0" />
+
+      <path d="M16 10.5a3 3 0 1 0-1.4-5.65" />
+
+      <path d="M15.5 15.5A5 5 0 0 1 20.5 20" />
+    </>
+  ),
+
   patients: (
     <>
       <circle
@@ -64,6 +86,22 @@ const iconMap: Record<
     </>
   ),
 
+  assignments: (
+    <>
+      <rect
+        x="4"
+        y="4.5"
+        width="16"
+        height="15"
+        rx="2"
+      />
+
+      <path d="M8 8h8" />
+      <path d="M8 12h5" />
+      <path d="m8 16 1.5 1.5L13 14" />
+    </>
+  ),
+
   caregivers: (
     <>
       <circle
@@ -71,8 +109,30 @@ const iconMap: Record<
         cy="7.5"
         r="3.5"
       />
+
       <path d="M5.5 20a6.5 6.5 0 0 1 13 0" />
       <path d="M18.5 6.5 20 8l2-3" />
+    </>
+  ),
+
+  caregiverMatching: (
+    <>
+      <circle
+        cx="8"
+        cy="8"
+        r="3.2"
+      />
+
+      <path d="M3.5 20a4.7 4.7 0 0 1 9.4 0" />
+
+      <circle
+        cx="17"
+        cy="8"
+        r="3.2"
+      />
+
+      <path d="M13.5 20a4.7 4.7 0 0 1 7 0" />
+      <path d="M11.5 12h1" />
     </>
   ),
 
@@ -113,11 +173,19 @@ const iconMap: Record<
         height="15"
         rx="2"
       />
+
       <path d="M8 3.5v3" />
       <path d="M16 3.5v3" />
       <path d="M4 9h16" />
       <path d="M9 14.5h6" />
       <path d="M12 11.5v6" />
+    </>
+  ),
+
+  aiApprovals: (
+    <>
+      <path d="M12 3.5 14.3 9l5.7.5-4.3 3.8 1.3 5.7-5-3-5 3 1.3-5.7L4 9.5 9.7 9 12 3.5Z" />
+      <path d="m9.5 12.5 1.6 1.6 3.4-3.6" />
     </>
   ),
 
@@ -172,6 +240,21 @@ const iconMap: Record<
     </>
   ),
 
+  notifications: (
+    <>
+      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+
+      <path d="M10 21h4" />
+    </>
+  ),
+
+  audit: (
+    <>
+      <path d="M12 3.5 19 6v5.5c0 4.2-2.8 7.3-7 9-4.2-1.7-7-4.8-7-9V6z" />
+      <path d="m9 12 2 2 4-4" />
+    </>
+  ),
+
   workHours: (
     <>
       <circle
@@ -203,6 +286,7 @@ const iconMap: Record<
       <path d="M21 12H9" />
     </>
   ),
+
   healthTest: (
     <>
       <path d="M20.5 7.5c0 5-8.5 10.5-8.5 10.5S3.5 12.5 3.5 7.5A4.5 4.5 0 0 1 12 5a4.5 4.5 0 0 1 8.5 2.5Z" />

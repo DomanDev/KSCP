@@ -14,10 +14,8 @@ from app.api.endpoints import (
     admin_audit_logs,
     admin_caregivers,
     admin_dashboard,
-    admin_invoices,
     admin_notifications,
     admin_patients,
-    admin_revenue,
     admin_report_revisions,
     admin_survey_responses,
     admin_users,
@@ -128,16 +126,6 @@ app.include_router(
     admin_caregivers.router,
     prefix="/api/admin",
     tags=["Admin Caregivers"],
-)
-app.include_router(
-    admin_invoices.router,
-    prefix="/api/admin/invoices",
-    tags=["Admin Invoices"],
-)
-app.include_router(
-    admin_revenue.router,
-    prefix="/api/admin/revenue",
-    tags=["Admin Revenue"],
 )
 app.include_router(
     admin_notifications.router,

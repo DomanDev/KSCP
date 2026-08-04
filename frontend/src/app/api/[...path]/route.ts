@@ -29,6 +29,7 @@ async function proxyRequest(
     "host",
     "connection",
     "content-length",
+    "expect",
     "accept-encoding",
     "forwarded",
     "x-forwarded-host",

@@ -159,7 +159,7 @@ def ensure_patient_can_be_deleted(
             ),
         )
 
-@router.post("/", response_model=PatientRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=PatientRead, status_code=status.HTTP_201_CREATED)
 def create_patient(
     patient_in: PatientCreate,
     db: Session = Depends(get_db),
@@ -187,7 +187,7 @@ def create_patient(
     return patient
 
 
-@router.get("/", response_model=list[PatientRead])
+@router.get("", response_model=list[PatientRead])
 def list_my_patients(
     db: Session = Depends(get_db),
     current_guardian: User = Depends(require_guardian),

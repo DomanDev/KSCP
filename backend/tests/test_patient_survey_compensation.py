@@ -150,8 +150,9 @@ def test_created_patient_can_be_deleted_after_survey_failure(
 
     # 1. 프론트의 첫 번째 단계와 같이 환자를 생성합니다.
     create_patient_response = client.post(
-        "/api/patients/",
+        "/api/patients",
         headers=guardian_headers,
+        follow_redirects=False,
         json={
             "name": "Compensation Test Patient",
             "birth_date": "1950-01-01",

@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import type { ReactNode } from "react";
 
+import { AppIcon, type AppIconName } from "@/components/icons/AppIcon";
 import { logout } from "@/lib/auth";
 
-type SidebarIconName =
+type SidebarIconName = Extract<
+  AppIconName,
   | "home"
   | "users"
   | "patients"
@@ -15,7 +16,8 @@ type SidebarIconName =
   | "notifications"
   | "aiApprovals"
   | "caregiverMatching"
-  | "audit";
+  | "audit"
+>;
 
 type SidebarItem = {
   label: string;
@@ -30,7 +32,7 @@ const adminMenuItems: SidebarItem[] = [
   { label: "배정 관리", href: "/dashboard/assignments", icon: "assignments" },
   { label: "AI 승인", href: "/dashboard/ai-approvals", icon: "aiApprovals" },
   { label: "감사", href: "/dashboard/audit", icon: "audit" },
-  {  label: "메시지함",  href: "/dashboard/notifications",  icon: "notifications"},
+  { label: "메시지함", href: "/dashboard/notifications", icon: "notifications" },
 ];
 
 export default function Sidebar() {
@@ -134,7 +136,13 @@ function SidebarContent({
                   }`}
                   aria-current={isActive ? "page" : undefined}
                 >
-                  <SidebarIcon name={item.icon} />
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center text-current transition">
+                    <AppIcon
+                      name={item.icon}
+                      size={17}
+                      strokeWidth={2}
+                    />
+                  </span>
                   <span className="text-current">{item.label}</span>
                 </Link>
               </li>
@@ -152,106 +160,14 @@ function SidebarContent({
           }}
           className="flex items-center justify-center gap-2 rounded-xl border border-[#e0cfc0] bg-white px-4 py-3 text-sm font-medium text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
         >
-          <LogoutIcon />
+          <AppIcon
+            name="logout"
+            size={17}
+            strokeWidth={2}
+          />
           <span>로그아웃</span>
         </Link>
       </div>
     </>
-  );
-}
-
-function IconSvg({ children }: { children: ReactNode }) {
-  return (
-    <svg
-      className="h-[17px] w-[17px] text-current"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {children}
-    </svg>
-  );
-}
-
-function SidebarIcon({ name }: { name: SidebarIconName }) {
-  const iconMap: Record<SidebarIconName, ReactNode> = {
-    home: (
-      <IconSvg>
-        <path d="M3 10.5 12 3l9 7.5" />
-        <path d="M5.5 9.5V20h13V9.5" />
-        <path d="M9.5 20v-6h5v6" />
-      </IconSvg>
-    ),
-    users: (
-      <IconSvg>
-        <circle cx="9" cy="7.5" r="3.5" />
-        <path d="M3.5 20a5.5 5.5 0 0 1 11 0" />
-        <path d="M16 10.5a3 3 0 1 0-1.4-5.65" />
-        <path d="M15.5 15.5A5 5 0 0 1 20.5 20" />
-      </IconSvg>
-    ),
-    patients: (
-      <IconSvg>
-        <circle cx="9" cy="7.5" r="3.5" />
-        <path d="M3.5 20a5.5 5.5 0 0 1 11 0" />
-        <path d="M17.5 8.5v5" />
-        <path d="M15 11h5" />
-      </IconSvg>
-    ),
-    assignments: (
-      <IconSvg>
-        <rect x="4" y="4.5" width="16" height="15" rx="2" />
-        <path d="M8 8h8" />
-        <path d="M8 12h5" />
-        <path d="m8 16 1.5 1.5L13 14" />
-      </IconSvg>
-    ),
-    notifications: (
-      <IconSvg>
-        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
-        <path d="M10 21h4" />
-      </IconSvg>
-    ),
-    aiApprovals: (
-      <IconSvg>
-        <path d="M12 3.5 14.3 9l5.7.5-4.3 3.8 1.3 5.7-5-3-5 3 1.3-5.7L4 9.5 9.7 9 12 3.5Z" />
-        <path d="m9.5 12.5 1.6 1.6 3.4-3.6" />
-      </IconSvg>
-    ),
-    caregiverMatching: (
-      <IconSvg>
-        <circle cx="8" cy="8" r="3.2" />
-        <path d="M3.5 20a4.7 4.7 0 0 1 9.4 0" />
-        <circle cx="17" cy="8" r="3.2" />
-        <path d="M13.5 20a4.7 4.7 0 0 1 7 0" />
-        <path d="M11.5 12h1" />
-      </IconSvg>
-    ),
-    audit: (
-      <IconSvg>
-        <path d="M12 3.5 19 6v5.5c0 4.2-2.8 7.3-7 9-4.2-1.7-7-4.8-7-9V6z" />
-        <path d="m9 12 2 2 4-4" />
-      </IconSvg>
-    ),
-  };
-
-  return (
-    <span className="flex h-5 w-5 shrink-0 items-center justify-center text-current transition">
-      {iconMap[name]}
-    </span>
-  );
-}
-
-function LogoutIcon() {
-  return (
-    <IconSvg>
-      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-      <path d="M16 17l5-5-5-5" />
-      <path d="M21 12H9" />
-    </IconSvg>
   );
 }

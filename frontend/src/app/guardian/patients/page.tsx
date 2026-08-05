@@ -175,6 +175,7 @@ export default function GuardianPatientsPage() {
   const [patients, setPatients] = useState<PatientListItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
+  const [warningMessage, setWarningMessage] = useState("");
   const [deletingPatientId,setDeletingPatientId,] = useState<string | null>(null);
   const [actionMessage,setActionMessage,] = useState("");
 
@@ -183,11 +184,12 @@ export default function GuardianPatientsPage() {
       try {
         setIsLoading(true);
         setErrorMessage("");
+        setWarningMessage("");
 
         const [
           patientResult,
           assignmentResult,
-        ] = await Promise.all([
+        ] = await Promise.allSettled([
           apiClient<
             PatientApiResponse[]
           >("/api/patients/"),
@@ -195,15 +197,32 @@ export default function GuardianPatientsPage() {
           getGuardianCaregiverAssignments(),
         ]);
 
+        if (patientResult.status === "rejected") {
+          throw new Error(
+            "Required guardian patient data failed to load."
+          );
+        }
+
+        const assignmentRows =
+          assignmentResult.status === "fulfilled"
+            ? assignmentResult.value
+            : [];
+
         setPatients(
-          patientResult.map(
+          patientResult.value.map(
             (patient) =>
               mapPatientToListItem(
                 patient,
-                assignmentResult
+                assignmentRows
               )
           )
         );
+
+        if (assignmentResult.status === "rejected") {
+          setWarningMessage(
+            "간병인 배정 정보를 불러오지 못했습니다. 환자 목록은 정상적으로 표시합니다."
+          );
+        }
       } catch (error) {
         console.error(error);
         setErrorMessage("환자 목록을 불러오지 못했습니다. 로그인 상태와 백엔드 서버를 확인해 주세요.");
@@ -404,6 +423,12 @@ export default function GuardianPatientsPage() {
       {errorMessage && (
         <section className="mb-5 rounded-3xl border border-red-200 bg-red-50 p-5 text-sm font-semibold text-red-600">
           {errorMessage}
+        </section>
+      )}
+
+      {warningMessage && (
+        <section className="mb-5 rounded-3xl border border-amber-200 bg-amber-50 p-5 text-sm font-semibold text-amber-700">
+          {warningMessage}
         </section>
       )}
 

@@ -227,6 +227,11 @@ export default function GuardianPage() {
     setErrorMessage,
   ] = useState("");
 
+  const [
+    warningMessage,
+    setWarningMessage,
+  ] = useState("");
+
 
   useEffect(() => {
     let isMounted = true;
@@ -239,13 +244,14 @@ export default function GuardianPage() {
       try {
         setIsLoading(true);
         setErrorMessage("");
+        setWarningMessage("");
 
         const [
-          me,
+          meResult,
           patientResult,
           assignmentResult,
           finalResultRows,
-        ] = await Promise.all([
+        ] = await Promise.allSettled([
           apiClient<UserMeResponse>(
             "/api/auth/me"
           ),
@@ -265,9 +271,29 @@ export default function GuardianPage() {
           ),
         ]);
 
+        if (
+          meResult.status === "rejected" ||
+          patientResult.status === "rejected"
+        ) {
+          throw new Error(
+            "Required guardian dashboard data failed to load."
+          );
+        }
+
         if (!isMounted) {
           return;
         }
+
+        const me = meResult.value;
+        const patientRows = patientResult.value;
+        const assignmentRows =
+          assignmentResult.status === "fulfilled"
+            ? assignmentResult.value
+            : [];
+        const approvedResultRows =
+          finalResultRows.status === "fulfilled"
+            ? finalResultRows.value
+            : [];
 
         setGuardianName(
           me.name?.trim() ||
@@ -277,16 +303,25 @@ export default function GuardianPage() {
         );
 
         setPatientRows(
-          patientResult
+          patientRows
         );
 
         setAssignments(
-          assignmentResult
+          assignmentRows
         );
 
         setResultRows(
-          finalResultRows
+          approvedResultRows
         );
+
+        if (
+          assignmentResult.status === "rejected" ||
+          finalResultRows.status === "rejected"
+        ) {
+          setWarningMessage(
+            "일부 배정 또는 승인 결과 정보를 불러오지 못했습니다. 다른 대시보드 정보는 정상적으로 표시합니다."
+          );
+        }
 
       } catch (error) {
         console.error(error);
@@ -518,6 +553,12 @@ export default function GuardianPage() {
       {errorMessage && (
         <section className="mt-6 rounded-3xl border border-red-200 bg-red-50 p-5 text-sm font-semibold text-red-600">
           {errorMessage}
+        </section>
+      )}
+
+      {warningMessage && (
+        <section className="mt-6 rounded-3xl border border-amber-200 bg-amber-50 p-5 text-sm font-semibold text-amber-700">
+          {warningMessage}
         </section>
       )}
 

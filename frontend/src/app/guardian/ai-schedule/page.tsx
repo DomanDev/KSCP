@@ -177,6 +177,9 @@ export default function GuardianAiSchedulePage() {
   const [isRequesting, setIsRequesting] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [warningMessage, setWarningMessage] = useState("");
+  const [isSurveyStateAvailable, setIsSurveyStateAvailable] = useState(false);
+  const [isAiRequestStateAvailable, setIsAiRequestStateAvailable] = useState(false);
   const [requestMessage, setRequestMessage] = useState("");
   const [requestFeedback, setRequestFeedback] = useState<RequestFeedback | null>(null);
 
@@ -185,21 +188,42 @@ export default function GuardianAiSchedulePage() {
       try {
         setIsLoading(true);
         setErrorMessage("");
+        setWarningMessage("");
 
-        const [patientRows, resultRows, surveyResponseRows, aiRequestRows] = await Promise.all([
+        const [patientResult, resultRows, surveyResponseRows, aiRequestRows] = await Promise.allSettled([
           apiClient<PatientApiResponse[]>("/api/patients/"),
           apiClient<UserResultApiResponse[]>("/api/results/me"),
           apiClient<SurveyResponseApiResponse[]>("/api/survey-responses/me"),
           apiClient<AIRequestApiResponse[]>("/api/ai-requests/me"),
         ]);
 
+        if (patientResult.status === "rejected") {
+          throw new Error("Required guardian patient data failed to load.");
+        }
+
+        const patientRows = patientResult.value;
+        const approvedResultRows = resultRows.status === "fulfilled" ? resultRows.value : [];
+        const surveyRows = surveyResponseRows.status === "fulfilled" ? surveyResponseRows.value : [];
+        const requestRows = aiRequestRows.status === "fulfilled" ? aiRequestRows.value : [];
         const mappedPatients = patientRows.map(mapPatient);
-        const mappedSchedules = mapResultsToSchedules(resultRows);
+        const mappedSchedules = mapResultsToSchedules(approvedResultRows);
 
         setPatients(mappedPatients);
         setSchedules(mappedSchedules);
-        setSurveyResponses(surveyResponseRows);
-        setAiRequests(aiRequestRows);
+        setSurveyResponses(surveyRows);
+        setAiRequests(requestRows);
+        setIsSurveyStateAvailable(surveyResponseRows.status === "fulfilled");
+        setIsAiRequestStateAvailable(aiRequestRows.status === "fulfilled");
+
+        if (
+          resultRows.status === "rejected" ||
+          surveyResponseRows.status === "rejected" ||
+          aiRequestRows.status === "rejected"
+        ) {
+          setWarningMessage(
+            "일부 승인 결과 또는 AI 요청 상태를 불러오지 못했습니다. 불러오지 못한 기능은 안전을 위해 비활성화합니다."
+          );
+        }
 
         const queryPatientId = new URLSearchParams(window.location.search).get("patientId");
         const initialPatientId =
@@ -254,6 +278,8 @@ export default function GuardianAiSchedulePage() {
     patientSchedules.find((schedule) => schedule.id === selectedVersionId) ?? patientSchedules[0];
 
   const canRequestSchedule =
+    isSurveyStateAvailable &&
+    isAiRequestStateAvailable &&
     Boolean(selectedSurveyResponse) &&
     !isRequesting &&
     (!selectedAiRequest || selectedAiRequest.status === "COMPLETED");
@@ -312,15 +338,30 @@ export default function GuardianAiSchedulePage() {
       setIsRefreshing(true);
       setRequestMessage("");
 
-      const [resultRows, aiRequestRows] = await Promise.all([
+      const [resultRows, surveyResponseRows, aiRequestRows] = await Promise.allSettled([
         apiClient<UserResultApiResponse[]>("/api/results/me"),
+        apiClient<SurveyResponseApiResponse[]>("/api/survey-responses/me"),
         apiClient<AIRequestApiResponse[]>("/api/ai-requests/me"),
       ]);
 
-      const mappedSchedules = mapResultsToSchedules(resultRows);
+      const mappedSchedules =
+        resultRows.status === "fulfilled" ? mapResultsToSchedules(resultRows.value) : schedules;
 
-      setSchedules(mappedSchedules);
-      setAiRequests(aiRequestRows);
+      if (resultRows.status === "fulfilled") setSchedules(mappedSchedules);
+
+      if (surveyResponseRows.status === "fulfilled") {
+        setSurveyResponses(surveyResponseRows.value);
+        setIsSurveyStateAvailable(true);
+      } else {
+        setIsSurveyStateAvailable(false);
+      }
+
+      if (aiRequestRows.status === "fulfilled") {
+        setAiRequests(aiRequestRows.value);
+        setIsAiRequestStateAvailable(true);
+      } else {
+        setIsAiRequestStateAvailable(false);
+      }
 
       if (selectedPatientId) {
         const newestSchedule = mappedSchedules
@@ -330,7 +371,21 @@ export default function GuardianAiSchedulePage() {
         setSelectedVersionId(newestSchedule?.id ?? "");
       }
 
-      setRequestMessage("최신 AI 요청 상태와 승인 결과를 불러왔습니다.");
+      const hasRefreshFailure =
+        resultRows.status === "rejected" ||
+        surveyResponseRows.status === "rejected" ||
+        aiRequestRows.status === "rejected";
+
+      setWarningMessage(
+        hasRefreshFailure
+          ? "일부 승인 결과 또는 AI 요청 상태를 갱신하지 못했습니다. 불러오지 못한 기능은 안전을 위해 비활성화합니다."
+          : ""
+      );
+      setRequestMessage(
+        hasRefreshFailure
+          ? "불러올 수 있는 최신 정보만 반영했습니다."
+          : "최신 AI 요청 상태와 승인 결과를 불러왔습니다."
+      );
     } catch (error) {
       console.error(error);
       setRequestMessage("최신 상태를 불러오지 못했습니다. 로그인 상태와 백엔드 서버를 확인해 주세요.");
@@ -405,16 +460,30 @@ export default function GuardianAiSchedulePage() {
         </div>
       </header>
 
+      {warningMessage && (
+        <section className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm font-semibold text-amber-700">
+          {warningMessage}
+        </section>
+      )}
+
       {selectedPatient && (
         <section className="mb-5 rounded-2xl border border-[#ead7c8] bg-white px-5 py-4 shadow-sm">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-bold text-slate-800">AI 생성 요청 상태</p>
               <p className="mt-1 text-sm text-slate-500">
-                {getRequestStatusDescription(selectedSurveyResponse, selectedAiRequest)}
+                {isSurveyStateAvailable && isAiRequestStateAvailable
+                  ? getRequestStatusDescription(selectedSurveyResponse, selectedAiRequest)
+                  : "설문 및 AI 요청 상태를 확인할 수 없습니다."}
               </p>
             </div>
-            <RequestStatusBadge surveyResponse={selectedSurveyResponse} aiRequest={selectedAiRequest} />
+            {isSurveyStateAvailable && isAiRequestStateAvailable ? (
+              <RequestStatusBadge surveyResponse={selectedSurveyResponse} aiRequest={selectedAiRequest} />
+            ) : (
+              <span className="w-fit rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-700">
+                상태 확인 불가
+              </span>
+            )}
           </div>
 
           {requestFeedback && (

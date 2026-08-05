@@ -8,6 +8,10 @@ import {
 } from "react";
 
 import {
+  AppIcon,
+  type AppIconName,
+} from "@/components/icons/AppIcon";
+import {
   getAdminDashboardSummary,
   type AdminDashboardSummary,
 } from "./_lib/adminDashboardApi";
@@ -19,6 +23,7 @@ type SummaryCard = {
   description: string;
   bg: string;
   href: string;
+  icon: AppIconName;
 };
 
 
@@ -29,28 +34,40 @@ type OperationMetric = {
   bg: string;
   href?: string;
   isConnected: boolean;
+  icon: AppIconName;
 };
 
 
-const quickActions = [
+type QuickAction = {
+  label: string;
+  href: string;
+  icon: AppIconName;
+};
+
+
+const quickActions: QuickAction[] = [
   {
     label: "AI 스케줄 승인",
     href:
       "/dashboard/ai-approvals",
+    icon: "aiApprovals",
   },
   {
     label: "사용자 관리",
     href: "/dashboard/users",
+    icon: "users",
   },
   {
     label: "배정 관리",
     href:
       "/dashboard/assignments",
+    icon: "assignments",
   },
   {
     label: "알림함",
     href:
       "/dashboard/notifications",
+    icon: "notifications",
   },
 ];
 
@@ -144,6 +161,7 @@ export default function DashboardPage() {
           bg: "bg-blue-500",
           href:
             "/dashboard/users",
+          icon: "users",
         },
         {
           title: "등록 환자",
@@ -163,6 +181,7 @@ export default function DashboardPage() {
           bg: "bg-purple-500",
           href:
             "/dashboard/patients",
+          icon: "patients",
         },
         {
           title: "활성 배정",
@@ -183,6 +202,7 @@ export default function DashboardPage() {
           bg: "bg-emerald-500",
           href:
             "/dashboard/assignments",
+          icon: "assignments",
         },
       ],
       [summary]
@@ -207,6 +227,7 @@ export default function DashboardPage() {
           href:
             "/dashboard/ai-approvals",
           isConnected: true,
+          icon: "aiApprovals",
         },
         {
           title: "완료된 방문",
@@ -215,6 +236,7 @@ export default function DashboardPage() {
             "방문 완료 집계 미구현",
           bg: "bg-emerald-50",
           isConnected: false,
+          icon: "records",
         },
         {
           title: "방문 결근",
@@ -223,6 +245,7 @@ export default function DashboardPage() {
             "결근 상태 데이터 미구현",
           bg: "bg-yellow-50",
           isConnected: false,
+          icon: "schedule",
         },
         {
           title: "감사 로그",
@@ -238,6 +261,7 @@ export default function DashboardPage() {
           href:
             "/dashboard/audit",
           isConnected: true,
+          icon: "audit",
         },
         {
           title: "지원 메시지",
@@ -246,6 +270,7 @@ export default function DashboardPage() {
             "고객 지원 기능 미구현",
           bg: "bg-pink-50",
           isConnected: false,
+          icon: "messages",
         },
       ],
       [summary]
@@ -275,8 +300,13 @@ export default function DashboardPage() {
               href={
                 "/dashboard/ai-approvals"
               }
-              className="rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
+              className="inline-flex items-center gap-2 rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
             >
+              <AppIcon
+                name="aiApprovals"
+                size={17}
+                strokeWidth={2}
+              />
               AI 승인
             </Link>
 
@@ -284,8 +314,13 @@ export default function DashboardPage() {
               href={
                 "/dashboard/assignments"
               }
-              className="rounded-xl bg-[#b85c3d] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#b85c3d] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
             >
+              <AppIcon
+                name="assignments"
+                size={17}
+                strokeWidth={2}
+              />
               배정 관리
             </Link>
           </div>
@@ -313,17 +348,29 @@ export default function DashboardPage() {
               href={card.href}
               className={`rounded-3xl ${card.bg} p-6 text-white shadow-sm transition hover:-translate-y-1 hover:shadow-md`}
             >
-              <p className="text-sm font-semibold opacity-90">
-                {card.title}
-              </p>
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-sm font-semibold opacity-90">
+                    {card.title}
+                  </p>
 
-              <h2 className="mt-4 text-4xl font-bold">
-                {card.value}
-              </h2>
+                  <h2 className="mt-4 text-4xl font-bold">
+                    {card.value}
+                  </h2>
 
-              <p className="mt-2 text-sm opacity-90">
-                {card.description}
-              </p>
+                  <p className="mt-2 text-sm opacity-90">
+                    {card.description}
+                  </p>
+                </div>
+
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/25 text-white">
+                  <AppIcon
+                    name={card.icon}
+                    size={21}
+                    strokeWidth={2}
+                  />
+                </span>
+              </div>
             </Link>
           )
         )}
@@ -347,10 +394,14 @@ export default function DashboardPage() {
               (metric) => {
                 const content = (
                   <>
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-sm text-slate-500">
-                        {metric.title}
-                      </p>
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#b85c3d] shadow-sm">
+                        <AppIcon
+                          name={metric.icon}
+                          size={18}
+                          strokeWidth={2}
+                        />
+                      </span>
 
                       <span
                         className={
@@ -375,6 +426,10 @@ export default function DashboardPage() {
                           : "미연동"}
                       </span>
                     </div>
+
+                    <p className="mt-4 text-sm font-semibold text-slate-500">
+                      {metric.title}
+                    </p>
 
                     <p
                       className={
@@ -438,9 +493,17 @@ export default function DashboardPage() {
                 <Link
                   key={action.label}
                   href={action.href}
-                  className="block w-full rounded-2xl border border-[#ead7c8] bg-white px-4 py-4 text-left font-semibold text-slate-700 transition hover:bg-[#faf7f0] hover:text-[#b85c3d]"
+                  className="flex w-full items-center gap-3 rounded-2xl border border-[#ead7c8] bg-white px-4 py-4 text-left font-semibold text-slate-700 transition hover:bg-[#faf7f0] hover:text-[#b85c3d]"
                 >
-                  {action.label}
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#fffaf6] text-[#b85c3d]">
+                    <AppIcon
+                      name={action.icon}
+                      size={18}
+                      strokeWidth={2}
+                    />
+                  </span>
+
+                  <span>{action.label}</span>
                 </Link>
               )
             )}

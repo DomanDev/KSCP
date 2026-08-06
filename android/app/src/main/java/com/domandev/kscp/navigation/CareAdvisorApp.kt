@@ -18,6 +18,7 @@ import com.domandev.kscp.feature.home.CaregiverAppShell
 import com.domandev.kscp.feature.home.GuardianAppShell
 import com.domandev.kscp.data.repository.CaregiverRepository
 import com.domandev.kscp.data.repository.CaregiverAssignmentRepository
+import com.domandev.kscp.data.repository.CaregiverPatientRepository
 
 @Composable
 fun CareAdvisorApp(
@@ -25,6 +26,7 @@ fun CareAdvisorApp(
     authRepository: AuthRepository,
     caregiverRepository: CaregiverRepository,
     assignmentRepository: CaregiverAssignmentRepository,
+    patientRepository: CaregiverPatientRepository,
 ) {
     val navController =
         rememberNavController()
@@ -209,6 +211,8 @@ fun CareAdvisorApp(
                         caregiverRepository,
                     assignmentRepository =
                         assignmentRepository,
+                    patientRepository =
+                        patientRepository,
                     onUserUpdated =
                         authViewModel::
                             updateCurrentUser,

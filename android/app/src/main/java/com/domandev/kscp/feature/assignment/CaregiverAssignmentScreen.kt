@@ -60,11 +60,15 @@ import com.domandev.kscp.ui.theme.StatusPendingContent
 import com.domandev.kscp.ui.theme.CareDialogSurface
 import com.domandev.kscp.ui.theme.CareOnPrimary
 import com.domandev.kscp.ui.theme.CareSoftPrimary
+import com.domandev.kscp.data.repository.CaregiverPatientRepository
+import com.domandev.kscp.feature.patient.CaregiverPatientDetailDialog
 
 @Composable
 fun CaregiverAssignmentsScreen(
     assignmentRepository:
         CaregiverAssignmentRepository,
+    patientRepository:
+        CaregiverPatientRepository,
     modifier: Modifier = Modifier,
 ) {
     val assignmentsViewModel:
@@ -82,6 +86,12 @@ fun CaregiverAssignmentsScreen(
             .uiState
             .collectAsStateWithLifecycle()
             .value
+    var patientDetailAssignment by
+        remember {
+            mutableStateOf<
+                CaregiverAssignment?
+            >(null)
+        }
 
     var pendingAction by
         remember {
@@ -296,6 +306,13 @@ fun CaregiverAssignmentsScreen(
                 scheduleAssignment =
                     assignment
             },
+            onViewPatient = {
+                assignmentsViewModel
+                    .closeAssignmentDetail()
+
+                patientDetailAssignment =
+                    assignment
+            },
             onAction = { action ->
                 pendingAction =
                     assignment to action
@@ -339,6 +356,22 @@ fun CaregiverAssignmentsScreen(
             },
         )
     }
+
+    patientDetailAssignment
+        ?.let {
+            assignment ->
+
+            CaregiverPatientDetailDialog(
+                patientId =
+                    assignment.patientId,
+                patientRepository =
+                    patientRepository,
+                onDismiss = {
+                    patientDetailAssignment =
+                        null
+                },
+            )
+        }
 }
 
 @Composable
@@ -522,6 +555,7 @@ private fun AssignmentDetailDialog(
     isProcessing: Boolean,
     onDismiss: () -> Unit,
     onViewSchedule: () -> Unit,
+    onViewPatient: () -> Unit,
     onAction:
         (AssignmentAction) -> Unit,
 ) {
@@ -612,6 +646,61 @@ private fun AssignmentDetailDialog(
                             12.dp,
                         ),
                 ) {
+                    if (
+                        assignment.status ==
+                            CaregiverAssignment
+                                .STATUS_ACCEPTED ||
+                        assignment.status ==
+                            CaregiverAssignment
+                                .STATUS_ACTIVE
+                    ) {
+                        OutlinedButton(
+                            onClick =
+                                onViewPatient,
+                            modifier =
+                                Modifier.fillMaxWidth(),
+                            enabled =
+                                !isProcessing,
+                            border =
+                                BorderStroke(
+                                    width = 1.dp,
+                                    color =
+                                        MaterialTheme
+                                            .colorScheme
+                                            .outlineVariant,
+                                ),
+                            colors =
+                                ButtonDefaults
+                                    .outlinedButtonColors(
+                                        containerColor =
+                                            MaterialTheme
+                                                .colorScheme
+                                                .surface,
+                                        contentColor =
+                                            MaterialTheme
+                                                .colorScheme
+                                                .onSurface,
+                                        disabledContainerColor =
+                                            MaterialTheme
+                                                .colorScheme
+                                                .surface,
+                                        disabledContentColor =
+                                            MaterialTheme
+                                                .colorScheme
+                                                .onSurface
+                                                .copy(
+                                                    alpha = 0.38f,
+                                                ),
+                                    ),
+                        ) {
+                            Text(
+                                text = "환자 정보 보기",
+                                fontWeight =
+                                    FontWeight.SemiBold,
+                            )
+                        }
+                    }
+
                     if (assignment.canViewSchedule) {
                         OutlinedButton(
                             onClick =

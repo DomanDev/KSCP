@@ -9,6 +9,7 @@ import com.domandev.kscp.data.remote.api.CaregiverApi
 import com.domandev.kscp.data.repository.AuthRepository
 import com.domandev.kscp.data.repository.CaregiverRepository
 import com.domandev.kscp.data.repository.CaregiverAssignmentRepository
+import com.domandev.kscp.data.repository.CaregiverPatientRepository
 
 class AppContainer(
     context: Context,
@@ -53,6 +54,12 @@ class AppContainer(
 
     val caregiverAssignmentRepository =
         CaregiverAssignmentRepository(
+            caregiverApi =
+                caregiverApi,
+        )
+
+    val caregiverPatientRepository =
+        CaregiverPatientRepository(
             caregiverApi =
                 caregiverApi,
         )

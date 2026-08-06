@@ -51,6 +51,7 @@ import com.domandev.kscp.feature.schedule.CaregiverScheduleScreen
 import kotlinx.coroutines.launch
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.ui.graphics.Color
+import com.domandev.kscp.data.repository.CaregiverPatientRepository
 
 private data class RoleTab(
     val id: String,
@@ -200,8 +201,8 @@ fun CaregiverAppShell(
     user: UserDto,
     authRepository: AuthRepository,
     caregiverRepository: CaregiverRepository,
-    assignmentRepository:
-        CaregiverAssignmentRepository,
+    assignmentRepository: CaregiverAssignmentRepository,
+    patientRepository:CaregiverPatientRepository,
     onUserUpdated: (UserDto) -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -234,6 +235,8 @@ fun CaregiverAppShell(
                 CaregiverAssignmentsScreen(
                     assignmentRepository =
                         assignmentRepository,
+                    patientRepository =
+                        patientRepository,
                     modifier = modifier,
                 )
 

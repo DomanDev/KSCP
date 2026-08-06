@@ -129,6 +129,9 @@ type GuardianSummaryCard = {
   icon: AppIconName;
 };
 
+// 청구 backend 재연동 전까지 실제 금액처럼 보이는 값을 만들지 않습니다.
+const TEMP_TOTAL_BILLING_AMOUNT: number | null = null;
+
 const patientActions: Array<{
   label: string;
   icon: AppIconName;
@@ -461,6 +464,14 @@ export default function GuardianPage() {
           bg: "bg-yellow-500",
           icon: "caregivers",
         },
+        {
+          title: "총 청구액",
+          value: formatBillingAmount(TEMP_TOTAL_BILLING_AMOUNT),
+          description: "",
+          href: "/guardian/billing",
+          bg: "bg-violet-500",
+          icon: "billing",
+        },
       ],
       [
         inProgressCareCount,
@@ -525,9 +536,11 @@ export default function GuardianPage() {
                     {card.value}
                   </h2>
 
-                  <p className="mt-2 text-sm opacity-90">
-                    {card.description}
-                  </p>
+                  {card.description && (
+                    <p className="mt-2 text-sm opacity-90">
+                      {card.description}
+                    </p>
+                  )}
                 </div>
 
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/25 text-white">
@@ -1383,4 +1396,14 @@ function getPatientInitial(
     patientName.trim()[0] ||
     "환"
   );
+}
+
+function formatBillingAmount(
+  amount: number | null
+): string {
+  if (amount === null) {
+    return "-";
+  }
+
+  return `${new Intl.NumberFormat("ko-KR").format(amount)}원`;
 }

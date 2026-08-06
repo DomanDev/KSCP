@@ -18,6 +18,7 @@ type GuardianSidebarIconName =
     | "patients"
     | "aiSchedule"
     | "caregivers"
+    | "billing"
     | "healthTest"
     | "messages"
   >;
@@ -31,6 +32,7 @@ const guardianMenuItems: {
   { label: "환자 관리", href: "/guardian/patients", icon: "patients" },
   { label: "AI 케어 스케줄", href: "/guardian/ai-schedule", icon: "aiSchedule" },
   { label: "간병인 배정", href: "/guardian/caregivers", icon: "caregivers" },
+  { label: "청구", href: "/guardian/billing", icon: "billing" },
   { label: "시니어 건강 테스트", href: "/guardian/health-test", icon: "healthTest" },
   { label: "메시지함", href: "/guardian/messages", icon: "messages" },
 ];

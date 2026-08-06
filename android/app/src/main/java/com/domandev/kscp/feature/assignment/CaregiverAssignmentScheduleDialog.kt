@@ -24,6 +24,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import com.domandev.kscp.data.repository.CaregiverAssignment
 import com.domandev.kscp.data.repository.CaregiverAssignmentRepository
 import com.domandev.kscp.data.repository.CaregiverScheduleDay
@@ -147,6 +152,26 @@ fun CaregiverAssignmentScheduleDialog(
                         Spacer(
                             modifier =
                                 Modifier.height(
+                                    6.dp,
+                                ),
+                        )
+
+                        Text(
+                            text =
+                                "요일을 선택하면 상세 돌봄 일정을 확인할 수 있습니다.",
+                            style =
+                                MaterialTheme
+                                    .typography
+                                    .bodySmall,
+                            color =
+                                MaterialTheme
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                        )
+
+                        Spacer(
+                            modifier =
+                                Modifier.height(
                                     16.dp,
                                 ),
                         )
@@ -179,13 +204,11 @@ fun CaregiverAssignmentScheduleDialog(
                                             .days
                                             .lastIndex
                                     ) {
-                                        HorizontalDivider(
+                                        Spacer(
                                             modifier =
-                                                Modifier
-                                                    .padding(
-                                                        vertical =
-                                                            16.dp,
-                                                    ),
+                                                Modifier.height(
+                                                    12.dp,
+                                                ),
                                         )
                                     }
                                 }
@@ -208,49 +231,162 @@ fun CaregiverAssignmentScheduleDialog(
 private fun ScheduleDaySection(
     day: CaregiverScheduleDay,
 ) {
-    Column(
+    var isExpanded by
+        rememberSaveable(
+            day.day,
+        ) {
+            mutableStateOf(false)
+        }
+
+    Card(
         modifier =
             Modifier.fillMaxWidth(),
     ) {
-        Text(
-            text =
-                "${day.day} · ${day.tasks.size}개 항목",
-            style =
-                MaterialTheme
-                    .typography
-                    .titleMedium,
-            fontWeight =
-                FontWeight.Bold,
-        )
-
-        Spacer(
+        Column(
             modifier =
-                Modifier.height(10.dp),
-        )
-
-        if (day.tasks.isEmpty()) {
-            Text(
-                text =
-                    "등록된 케어 항목이 없습니다.",
+                Modifier.fillMaxWidth(),
+        ) {
+            Surface(
+                onClick = {
+                    isExpanded =
+                        !isExpanded
+                },
                 color =
                     MaterialTheme
                         .colorScheme
-                        .onSurfaceVariant,
-            )
-        } else {
-            day.tasks.forEach {
-                task ->
-
-                ScheduleTaskCard(
-                    task = task,
-                )
-
-                Spacer(
+                        .surfaceVariant,
+            ) {
+                Row(
                     modifier =
-                        Modifier.height(
-                            10.dp,
-                        ),
-                )
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal =
+                                    16.dp,
+                                vertical =
+                                    15.dp,
+                            ),
+                    horizontalArrangement =
+                        Arrangement
+                            .SpaceBetween,
+                    verticalAlignment =
+                        Alignment
+                            .CenterVertically,
+                ) {
+                    Column {
+                        Text(
+                            text = day.day,
+                            style =
+                                MaterialTheme
+                                    .typography
+                                    .titleMedium,
+                            fontWeight =
+                                FontWeight.Bold,
+                        )
+
+                        Spacer(
+                            modifier =
+                                Modifier.height(
+                                    3.dp,
+                                ),
+                        )
+
+                        Text(
+                            text =
+                                "일정 ${day.tasks.size}개",
+                            style =
+                                MaterialTheme
+                                    .typography
+                                    .bodySmall,
+                            color =
+                                MaterialTheme
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                        )
+                    }
+
+                    Surface(
+                        shape =
+                            MaterialTheme
+                                .shapes
+                                .large,
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .surface,
+                    ) {
+                        Text(
+                            text =
+                                if (isExpanded) {
+                                    "▲"
+                                } else {
+                                    "▼"
+                                },
+                            modifier =
+                                Modifier.padding(
+                                    horizontal =
+                                        13.dp,
+                                    vertical =
+                                        9.dp,
+                                ),
+                            color =
+                                MaterialTheme
+                                    .colorScheme
+                                    .primary,
+                            fontWeight =
+                                FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+
+            if (isExpanded) {
+                HorizontalDivider()
+
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                ) {
+                    if (
+                        day.tasks.isEmpty()
+                    ) {
+                        Text(
+                            text =
+                                "등록된 일정이 없습니다.",
+                            color =
+                                MaterialTheme
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                        )
+                    } else {
+                        day.tasks
+                            .forEachIndexed {
+                                    index,
+                                    task,
+                                ->
+
+                                ScheduleTaskCard(
+                                    task = task,
+                                )
+
+                                if (
+                                    index <
+                                    day.tasks
+                                        .lastIndex
+                                ) {
+                                    Spacer(
+                                        modifier =
+                                            Modifier
+                                                .height(
+                                                    10.dp,
+                                                ),
+                                    )
+                                }
+                            }
+                    }
+                }
             }
         }
     }

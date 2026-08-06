@@ -75,6 +75,13 @@ fun CaregiverAssignmentsScreen(
             >(null)
         }
 
+    var scheduleAssignment by
+        remember {
+            mutableStateOf<
+                CaregiverAssignment?
+            >(null)
+        }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -274,6 +281,13 @@ fun CaregiverAssignmentsScreen(
             onDismiss =
                 assignmentsViewModel::
                     closeAssignmentDetail,
+            onViewSchedule = {
+                assignmentsViewModel
+                    .closeAssignmentDetail()
+
+                scheduleAssignment =
+                    assignment
+            },
             onAction = { action ->
                 pendingAction =
                     assignment to action
@@ -300,6 +314,20 @@ fun CaregiverAssignmentsScreen(
                             assignment.id,
                         action = action,
                     )
+            },
+        )
+    }
+
+    scheduleAssignment?.let {
+            assignment,
+        ->
+
+        CaregiverAssignmentScheduleDialog(
+            assignment = assignment,
+            assignmentRepository =
+                assignmentRepository,
+            onDismiss = {
+                scheduleAssignment = null
             },
         )
     }
@@ -441,6 +469,7 @@ private fun AssignmentDetailDialog(
         CaregiverAssignment,
     isProcessing: Boolean,
     onDismiss: () -> Unit,
+    onViewSchedule: () -> Unit,
     onAction:
         (AssignmentAction) -> Unit,
 ) {
@@ -518,6 +547,24 @@ private fun AssignmentDetailDialog(
                             vertical = 16.dp,
                         ),
                 )
+
+                if (assignment.canViewSchedule) {
+                    OutlinedButton(
+                        onClick =
+                            onViewSchedule,
+                        modifier =
+                            Modifier.fillMaxWidth(),
+                        enabled =
+                            !isProcessing,
+                    ) {
+                        Text("AI 케어 일정 보기")
+                    }
+
+                    Spacer(
+                        modifier =
+                            Modifier.height(12.dp),
+                    )
+                }
 
                 when (assignment.status) {
                     CaregiverAssignment

@@ -1,7 +1,10 @@
 package com.domandev.kscp.data.repository
 
 import com.domandev.kscp.data.remote.api.CaregiverApi
+import com.domandev.kscp.data.remote.dto.CareScheduleDayDto
+import com.domandev.kscp.data.remote.dto.CareScheduleTaskDto
 import com.domandev.kscp.data.remote.dto.CaregiverAssignmentDto
+import com.domandev.kscp.data.remote.dto.CaregiverAssignmentScheduleDto
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -39,6 +42,12 @@ data class CaregiverAssignment(
         get() =
             status == STATUS_ACCEPTED
 
+    val canViewSchedule: Boolean
+        get() =
+            reportRevisionId != null &&
+                status in
+                SCHEDULE_VISIBLE_STATUSES
+
     companion object {
         const val STATUS_REQUESTED =
             "REQUESTED"
@@ -57,8 +66,44 @@ data class CaregiverAssignment(
 
         const val STATUS_COMPLETED =
             "COMPLETED"
+
+        private val SCHEDULE_VISIBLE_STATUSES =
+            setOf(
+                STATUS_REQUESTED,
+                STATUS_ACCEPTED,
+                STATUS_ACTIVE,
+                STATUS_COMPLETED,
+            )
     }
 }
+
+data class CaregiverAssignmentSchedule(
+    val assignmentId: String,
+    val patientId: String,
+    val patientName: String,
+    val reportRevisionId: String,
+    val assignmentStatus: String,
+    val startDate: String,
+    val endDate: String,
+    val approvedAt: String?,
+    val days:
+        List<CaregiverScheduleDay>,
+)
+
+data class CaregiverScheduleDay(
+    val day: String,
+    val tasks:
+        List<CaregiverScheduleTask>,
+)
+
+data class CaregiverScheduleTask(
+    val time: String,
+    val category: String,
+    val title: String,
+    val detail: String,
+    val reason: String,
+    val priority: String,
+)
 
 class CaregiverAssignmentRepository(
     private val caregiverApi:
@@ -74,6 +119,16 @@ class CaregiverAssignmentRepository(
             .map {
                 it.toDomain()
             }
+    }
+
+    suspend fun getAssignmentSchedule(
+        assignmentId: String,
+    ): CaregiverAssignmentSchedule {
+        return caregiverApi
+            .getAssignmentSchedule(
+                assignmentId,
+            )
+            .toDomain()
     }
 
     suspend fun acceptAssignment(
@@ -144,6 +199,84 @@ private fun CaregiverAssignmentDto.toDomain():
         requestedAt = requestedAt,
         approvedAt = approvedAt,
         cancelledAt = cancelledAt,
+    )
+}
+
+private fun CaregiverAssignmentScheduleDto
+    .toDomain():
+    CaregiverAssignmentSchedule {
+    return CaregiverAssignmentSchedule(
+        assignmentId = assignmentId,
+        patientId = patientId,
+        patientName =
+            patientName.ifBlank {
+                "이름 미등록 환자"
+            },
+        reportRevisionId =
+            reportRevisionId,
+        assignmentStatus =
+            assignmentStatus,
+        startDate = startDate,
+        endDate = endDate,
+        approvedAt = approvedAt,
+        days =
+            result.weeklySchedule
+                .map {
+                    it.toDomain()
+                },
+    )
+}
+
+private fun CareScheduleDayDto.toDomain():
+    CaregiverScheduleDay {
+    return CaregiverScheduleDay(
+        day =
+            day
+                ?.trim()
+                ?.takeIf {
+                    it.isNotBlank()
+                }
+                ?: "요일 미정",
+        tasks =
+            tasks.map {
+                it.toDomain()
+            },
+    )
+}
+
+private fun CareScheduleTaskDto.toDomain():
+    CaregiverScheduleTask {
+    return CaregiverScheduleTask(
+        time =
+            time
+                ?.trim()
+                ?.takeIf {
+                    it.isNotBlank()
+                }
+                ?: "시간 미정",
+        category =
+            category
+                ?.trim()
+                .orEmpty(),
+        title =
+            title
+                ?.trim()
+                ?.takeIf {
+                    it.isNotBlank()
+                }
+                ?: "케어 항목",
+        detail =
+            detail
+                ?.trim()
+                .orEmpty(),
+        reason =
+            reason
+                ?.trim()
+                .orEmpty(),
+        priority =
+            priority
+                ?.trim()
+                .orEmpty(),
     )
 }
 

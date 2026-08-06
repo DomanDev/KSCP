@@ -44,6 +44,7 @@ import com.domandev.kscp.data.remote.dto.UserDto
 import com.domandev.kscp.data.repository.AuthRepository
 import com.domandev.kscp.data.repository.CaregiverAssignmentRepository
 import com.domandev.kscp.data.repository.CaregiverRepository
+import com.domandev.kscp.data.repository.CaregiverCareRecordRepository
 import com.domandev.kscp.feature.assignment.CaregiverAssignmentsScreen
 import com.domandev.kscp.feature.profile.CaregiverProfileHubScreen
 import com.domandev.kscp.feature.profile.ProfileScreen
@@ -52,6 +53,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.ui.graphics.Color
 import com.domandev.kscp.data.repository.CaregiverPatientRepository
+import com.domandev.kscp.feature.record.CaregiverChecklistScreen
 
 private data class RoleTab(
     val id: String,
@@ -203,6 +205,7 @@ fun CaregiverAppShell(
     caregiverRepository: CaregiverRepository,
     assignmentRepository: CaregiverAssignmentRepository,
     patientRepository:CaregiverPatientRepository,
+    careRecordRepository: CaregiverCareRecordRepository,
     onUserUpdated: (UserDto) -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -248,10 +251,13 @@ fun CaregiverAppShell(
                 )
 
             "records" ->
-                FeaturePlaceholderScreen(
-                    description =
-                        "체크리스트와 일일 돌봄 기록을 작성하는 화면입니다.",
-                    modifier = modifier,
+                CaregiverChecklistScreen(
+                    assignmentRepository =
+                        assignmentRepository,
+                    careRecordRepository =
+                        careRecordRepository,
+                    modifier =
+                        modifier,
                 )
 
             "profile" ->

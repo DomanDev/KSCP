@@ -6,11 +6,14 @@ import com.domandev.kscp.data.remote.dto.CaregiverProfileDto
 import com.domandev.kscp.data.remote.dto.CaregiverProfileUpdateRequestDto
 import com.domandev.kscp.data.remote.dto.CaregiverAssignedPatientDto
 import com.domandev.kscp.data.remote.dto.CaregiverSurveySummaryDto
+import com.domandev.kscp.data.remote.dto.CaregiverCareRecordDto
+import com.domandev.kscp.data.remote.dto.ScheduleChecklistUpsertRequestDto
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.Path
 import retrofit2.http.Query
+import retrofit2.http.PUT
 
 interface CaregiverApi {
 
@@ -40,6 +43,23 @@ interface CaregiverApi {
         assignmentId: String,
     ): CaregiverAssignmentScheduleDto
 
+    @GET("api/caregivers/care-records/daily")
+    suspend fun getDailyCareRecord(
+        @Query("assignment_id")
+        assignmentId: String,
+
+        @Query("care_date")
+        careDate: String,
+    ): CaregiverCareRecordDto
+
+    @PUT(
+        "api/caregivers/care-records/daily/schedule-checklist",
+    )
+    suspend fun upsertDailyScheduleChecklist(
+        @Body request:
+            ScheduleChecklistUpsertRequestDto,
+    ): CaregiverCareRecordDto
+
     @GET("api/caregivers/patients")
     suspend fun getAssignedPatients():
         List<CaregiverAssignedPatientDto>
@@ -59,7 +79,7 @@ interface CaregiverApi {
         @Path("patientId")
         patientId: String,
     ): CaregiverSurveySummaryDto
-    
+
     @PATCH(
         "api/caregivers/assignments/{assignmentId}/accept",
     )

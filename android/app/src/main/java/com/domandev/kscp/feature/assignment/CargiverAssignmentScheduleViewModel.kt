@@ -1,5 +1,6 @@
 package com.domandev.kscp.feature.assignment
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -59,6 +60,12 @@ class CaregiverAssignmentScheduleViewModel(
             } catch (
                 exception: Exception
             ) {
+                Log.e(
+                    "CaregiverSchedule",
+                    "배정 케어 일정 조회 실패: assignmentId=$assignmentId",
+                    exception,
+                )
+
                 _uiState.update {
                     it.copy(
                         isLoading = false,

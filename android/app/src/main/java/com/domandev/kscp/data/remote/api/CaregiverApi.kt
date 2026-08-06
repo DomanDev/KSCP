@@ -1,9 +1,9 @@
 package com.domandev.kscp.data.remote.api
 
 import com.domandev.kscp.data.remote.dto.CaregiverAssignmentDto
+import com.domandev.kscp.data.remote.dto.CaregiverAssignmentScheduleDto
 import com.domandev.kscp.data.remote.dto.CaregiverProfileDto
 import com.domandev.kscp.data.remote.dto.CaregiverProfileUpdateRequestDto
-import com.domandev.kscp.data.remote.dto.CaregiverAssignmentScheduleDto
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.PATCH
@@ -30,16 +30,17 @@ interface CaregiverApi {
         limit: Int = 100,
     ): List<CaregiverAssignmentDto>
 
-    @PATCH(
-        "api/caregivers/assignments/{assignmentId}/accept",
-    )
     @GET(
-    "api/caregivers/assignments/{assignmentId}/schedule",
+        "api/caregivers/assignments/{assignmentId}/schedule",
     )
     suspend fun getAssignmentSchedule(
         @Path("assignmentId")
         assignmentId: String,
     ): CaregiverAssignmentScheduleDto
+
+    @PATCH(
+        "api/caregivers/assignments/{assignmentId}/accept",
+    )
     suspend fun acceptAssignment(
         @Path("assignmentId")
         assignmentId: String,

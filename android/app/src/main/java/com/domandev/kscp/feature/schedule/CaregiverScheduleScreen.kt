@@ -115,33 +115,20 @@ fun CaregiverScheduleScreen(
                         12.dp,
                     ),
             ) {
-                    item {
-                        Text(
-                            text = "내 일정",
-                            style =
-                                MaterialTheme
-                                    .typography
-                                    .headlineMedium,
-                            fontWeight =
-                                FontWeight.Bold,
-                        )
-
-                        Spacer(
-                            modifier =
-                                Modifier.height(
-                                    6.dp,
-                                ),
-                        )
-
+                item {
                         Text(
                             text =
                                 "담당 환자의 최종 승인 케어 일정을 주간 단위로 확인합니다.",
+                            modifier =
+                                Modifier.fillMaxWidth(),
                             color =
                                 MaterialTheme
                                     .colorScheme
                                     .onSurfaceVariant,
+                            textAlign =
+                                TextAlign.Center,
                         )
-                    }
+                }
 
                 item {
                     WeekNavigationCard(

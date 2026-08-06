@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -81,28 +82,17 @@ fun ProfileScreen(
             .padding(24.dp),
     ) {
         Text(
-            text = "내 정보",
-            style =
-                MaterialTheme
-                    .typography
-                    .headlineLarge,
-            fontWeight =
-                FontWeight.Bold,
-        )
-
-        Spacer(
-            modifier =
-                Modifier.height(8.dp),
-        )
-
-        Text(
             text = "$roleLabel 계정",
+            modifier =
+                Modifier.fillMaxWidth(),
             color =
                 MaterialTheme
                     .colorScheme
                     .primary,
             fontWeight =
                 FontWeight.SemiBold,
+            textAlign =
+                TextAlign.Center,
         )
 
         Spacer(

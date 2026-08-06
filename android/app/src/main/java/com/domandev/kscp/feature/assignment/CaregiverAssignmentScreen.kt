@@ -90,28 +90,18 @@ fun CaregiverAssignmentsScreen(
                 vertical = 16.dp,
             ),
     ) {
-        Text(
-            text = "배정 요청",
-            style =
-                MaterialTheme
-                    .typography
-                    .headlineLarge,
-            fontWeight =
-                FontWeight.Bold,
-        )
-
-        Spacer(
-            modifier =
-                Modifier.height(6.dp),
-        )
 
         Text(
             text =
                 "보호자가 보낸 배정 조건을 확인하고 수락하거나 거절할 수 있습니다.",
+            modifier =
+                Modifier.fillMaxWidth(),
             color =
                 MaterialTheme
                     .colorScheme
                     .onSurfaceVariant,
+            textAlign =
+                TextAlign.Center,
         )
 
         Spacer(

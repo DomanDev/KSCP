@@ -85,4 +85,5 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     testImplementation(libs.okhttp.mockwebserver)
+    implementation(libs.androidx.compose.material.icons.extended)
 }

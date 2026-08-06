@@ -44,15 +44,29 @@ fun CaregiverHomeScreen(
 
 @Composable
 fun FeaturePlaceholderScreen(
-    title: String,
     description: String,
     modifier: Modifier = Modifier,
 ) {
-    RoleHomeContent(
-        title = title,
-        description = description,
-        modifier = modifier,
-    )
+    Column(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .padding(24.dp),
+        verticalArrangement =
+            Arrangement.Center,
+        horizontalAlignment =
+            Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = description,
+            color =
+                MaterialTheme
+                    .colorScheme
+                    .onSurfaceVariant,
+            textAlign =
+                TextAlign.Center,
+        )
+    }
 }
 
 @Composable

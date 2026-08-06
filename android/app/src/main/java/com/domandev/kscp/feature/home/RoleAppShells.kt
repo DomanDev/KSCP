@@ -20,6 +20,7 @@ import com.domandev.kscp.data.repository.CaregiverRepository
 import com.domandev.kscp.feature.profile.CaregiverProfileHubScreen
 import com.domandev.kscp.data.repository.CaregiverAssignmentRepository
 import com.domandev.kscp.feature.assignment.CaregiverAssignmentsScreen
+import com.domandev.kscp.feature.schedule.CaregiverScheduleScreen
 
 private data class RoleTab(
     val id: String,
@@ -186,10 +187,9 @@ fun CaregiverAppShell(
                 )
 
             "schedule" ->
-                FeaturePlaceholderScreen(
-                    title = "내 일정",
-                    description =
-                        "배정된 환자의 날짜별 돌봄 일정을 확인하는 화면입니다.",
+                CaregiverScheduleScreen(
+                    assignmentRepository =
+                        assignmentRepository,
                     modifier = modifier,
                 )
 

@@ -8,6 +8,7 @@ import com.domandev.kscp.data.remote.dto.CaregiverAssignmentScheduleDto
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.coroutines.CancellationException
 
 data class CaregiverAssignment(
     val id: String,
@@ -105,6 +106,20 @@ data class CaregiverScheduleTask(
     val priority: String,
 )
 
+data class CaregiverAssignedSchedule(
+    val assignment:
+        CaregiverAssignment,
+    val schedule:
+        CaregiverAssignmentSchedule,
+)
+
+data class CaregiverAssignedScheduleLoadResult(
+    val schedules:
+        List<CaregiverAssignedSchedule>,
+    val assignedPatientCount: Int,
+    val missingScheduleCount: Int,
+)
+
 class CaregiverAssignmentRepository(
     private val caregiverApi:
         CaregiverApi,
@@ -129,6 +144,82 @@ class CaregiverAssignmentRepository(
                 assignmentId,
             )
             .toDomain()
+    }
+
+    suspend fun getAssignedSchedules():
+        CaregiverAssignedScheduleLoadResult {
+        val assignments =
+            getReceivedAssignments()
+                .filter {
+                    it.status ==
+                        CaregiverAssignment
+                            .STATUS_ACCEPTED ||
+                        it.status ==
+                        CaregiverAssignment
+                            .STATUS_ACTIVE
+                }
+
+        val schedules =
+            mutableListOf<
+                CaregiverAssignedSchedule
+            >()
+
+        for (assignment in assignments) {
+            if (!assignment.canViewSchedule) {
+                continue
+            }
+
+            try {
+                val schedule =
+                    getAssignmentSchedule(
+                        assignment.id,
+                    )
+
+                schedules +=
+                    CaregiverAssignedSchedule(
+                        assignment =
+                            assignment,
+                        schedule =
+                            schedule,
+                    )
+            } catch (
+                exception:
+                    CancellationException
+            ) {
+                throw exception
+            } catch (
+                _: Exception
+            ) {
+                // 특정 환자의 일정 조회에 실패해도
+                // 나머지 환자 일정은 계속 표시한다.
+            }
+        }
+
+        val sortedSchedules =
+            schedules.sortedWith(
+                compareBy<
+                    CaregiverAssignedSchedule
+                > {
+                    it.assignment.patientName
+                }.thenBy {
+                    it.assignment.startDate
+                },
+            )
+
+        return CaregiverAssignedScheduleLoadResult(
+            schedules =
+                sortedSchedules,
+            assignedPatientCount =
+                assignments
+                    .map {
+                        it.patientId
+                    }
+                    .distinct()
+                    .size,
+            missingScheduleCount =
+                assignments.size -
+                    schedules.size,
+        )
     }
 
     suspend fun acceptAssignment(

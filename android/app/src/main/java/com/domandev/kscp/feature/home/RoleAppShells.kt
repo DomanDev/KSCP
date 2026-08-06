@@ -49,6 +49,8 @@ import com.domandev.kscp.feature.profile.CaregiverProfileHubScreen
 import com.domandev.kscp.feature.profile.ProfileScreen
 import com.domandev.kscp.feature.schedule.CaregiverScheduleScreen
 import kotlinx.coroutines.launch
+import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.ui.graphics.Color
 
 private data class RoleTab(
     val id: String,
@@ -296,7 +298,16 @@ private fun RoleScaffold(
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            ModalDrawerSheet {
+            ModalDrawerSheet(
+                drawerContainerColor =
+                    MaterialTheme
+                        .colorScheme
+                        .surface,
+                drawerContentColor =
+                    MaterialTheme
+                        .colorScheme
+                        .onSurface,
+            ) {
                 Spacer(
                     modifier =
                         Modifier.height(
@@ -382,6 +393,32 @@ private fun RoleScaffold(
                                 drawerState.close()
                             }
                         },
+                        colors =
+                            NavigationDrawerItemDefaults
+                                .colors(
+                                    selectedContainerColor =
+                                        MaterialTheme
+                                            .colorScheme
+                                            .primaryContainer,
+                                    selectedIconColor =
+                                        MaterialTheme
+                                            .colorScheme
+                                            .primary,
+                                    selectedTextColor =
+                                        MaterialTheme
+                                            .colorScheme
+                                            .onPrimaryContainer,
+                                    unselectedContainerColor =
+                                        Color.Transparent,
+                                    unselectedIconColor =
+                                        MaterialTheme
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                    unselectedTextColor =
+                                        MaterialTheme
+                                            .colorScheme
+                                            .onSurface,
+                                ),
                         modifier =
                             Modifier.padding(
                                 horizontal = 12.dp,

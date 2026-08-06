@@ -1,58 +1,105 @@
 package com.domandev.kscp.ui.theme
 
-import android.app.Activity
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
-)
+private val CareAdvisorLightColorScheme =
+    lightColorScheme(
+        primary =
+            CarePrimary,
+        onPrimary =
+            CareOnPrimary,
+        primaryContainer =
+            CarePrimaryContainer,
+        onPrimaryContainer =
+            CareOnPrimaryContainer,
+        inversePrimary =
+            CareInversePrimary,
 
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
+        secondary =
+            CareSecondary,
+        onSecondary =
+            CareOnSecondary,
+        secondaryContainer =
+            CareSecondaryContainer,
+        onSecondaryContainer =
+            CareOnSecondaryContainer,
 
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
-)
+        tertiary =
+            CareTertiary,
+        onTertiary =
+            CareOnTertiary,
+        tertiaryContainer =
+            CareTertiaryContainer,
+        onTertiaryContainer =
+            CareOnTertiaryContainer,
+
+        background =
+            CareBackground,
+        onBackground =
+            CareOnBackground,
+
+        surface =
+            CareSurface,
+        onSurface =
+            CareOnSurface,
+
+        surfaceVariant =
+            CareSurfaceVariant,
+        onSurfaceVariant =
+            CareOnSurfaceVariant,
+
+        surfaceDim =
+            CareSurfaceDim,
+        surfaceBright =
+            CareSurfaceBright,
+
+        surfaceContainerLowest =
+            CareSurfaceContainerLowest,
+        surfaceContainerLow =
+            CareSurfaceContainerLow,
+        surfaceContainer =
+            CareSurfaceContainer,
+        surfaceContainerHigh =
+            CareSurfaceContainerHigh,
+        surfaceContainerHighest =
+            CareSurfaceContainerHighest,
+
+        outline =
+            CareOutline,
+        outlineVariant =
+            CareOutlineVariant,
+
+        inverseSurface =
+            CareInverseSurface,
+        inverseOnSurface =
+            CareInverseOnSurface,
+
+        scrim =
+            CareScrim,
+
+        error =
+            CareError,
+        onError =
+            CareOnError,
+        errorContainer =
+            CareErrorContainer,
+        onErrorContainer =
+            CareOnErrorContainer,
+    )
 
 @Composable
 fun CareAdvisorTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
-    content: @Composable () -> Unit
+    content:
+        @Composable () -> Unit,
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
-
     MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
+        colorScheme =
+            CareAdvisorLightColorScheme,
+        typography =
+            Typography,
+        content =
+            content,
     )
 }

@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.domandev.kscp.data.repository.CaregiverAssignment
@@ -43,6 +44,7 @@ import java.text.NumberFormat
 import java.time.LocalDate
 import java.util.Locale
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChipDefaults
 import com.domandev.kscp.ui.theme.StatusAcceptedContainer
@@ -55,7 +57,6 @@ import com.domandev.kscp.ui.theme.StatusNegativeContainer
 import com.domandev.kscp.ui.theme.StatusNegativeContent
 import com.domandev.kscp.ui.theme.StatusPendingContainer
 import com.domandev.kscp.ui.theme.StatusPendingContent
-import androidx.compose.material3.ButtonDefaults
 import com.domandev.kscp.ui.theme.CareDialogSurface
 import com.domandev.kscp.ui.theme.CareOnPrimary
 import com.domandev.kscp.ui.theme.CareSoftPrimary
@@ -603,132 +604,215 @@ private fun AssignmentDetailDialog(
                         ),
                 )
 
-                if (assignment.canViewSchedule) {
-                    OutlinedButton(
-                        onClick =
-                            onViewSchedule,
-                        modifier =
-                            Modifier.fillMaxWidth(),
-                        enabled =
-                            !isProcessing,
-                    ) {
-                        Text("AI 케어 일정 보기")
-                    }
-
-                    Spacer(
-                        modifier =
-                            Modifier.height(12.dp),
-                    )
-                }
-
-                when (assignment.status) {
-                    CaregiverAssignment
-                        .STATUS_REQUESTED -> {
-                        Button(
-                            onClick = {
-                                onAction(
-                                    AssignmentAction
-                                        .ACCEPT,
-                                )
-                            },
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth(),
-                            enabled =
-                                !isProcessing,
-                        ) {
-                            Text("배정 수락")
-                        }
-
-                        Spacer(
-                            modifier =
-                                Modifier.height(
-                                    10.dp,
-                                ),
-                        )
-
+                Column(
+                    modifier =
+                        Modifier.fillMaxWidth(),
+                    verticalArrangement =
+                        Arrangement.spacedBy(
+                            12.dp,
+                        ),
+                ) {
+                    if (assignment.canViewSchedule) {
                         OutlinedButton(
-                            onClick = {
-                                onAction(
-                                    AssignmentAction
-                                        .REJECT,
-                                )
-                            },
+                            onClick =
+                                onViewSchedule,
                             modifier =
-                                Modifier
-                                    .fillMaxWidth(),
+                                Modifier.fillMaxWidth(),
                             enabled =
                                 !isProcessing,
-                        ) {
-                            Text("배정 거절")
-                        }
+                            border =
+                                BorderStroke(
+                                    width = 1.dp,
+                                    color =
+                                        MaterialTheme
+                                            .colorScheme
+                                            .outlineVariant,
+                                ),
+                            colors =
+                                ButtonDefaults
+                                    .outlinedButtonColors(
+                                        containerColor =
+                                            MaterialTheme
+                                                .colorScheme
+                                                .surface,
+                                        contentColor =
+                                            MaterialTheme
+                                                .colorScheme
+                                                .onSurface,
+                                        disabledContainerColor =
+                                            MaterialTheme
+                                                .colorScheme
+                                                .surface,
+                                        disabledContentColor =
+                                            MaterialTheme
+                                                .colorScheme
+                                                .onSurface
+                                                .copy(
+                                                    alpha = 0.38f,
+                                                ),
+                                    ),
+                                ) {
+                                    Text(
+                                        text =
+                                            "AI 케어 일정 보기",
+                                        fontWeight =
+                                            FontWeight.SemiBold,
+                                    )
+                                }
                     }
 
-                    CaregiverAssignment
-                        .STATUS_ACCEPTED -> {
-                        Button(
-                            onClick = {
-                                onAction(
-                                    AssignmentAction
-                                        .START,
-                                )
-                            },
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth(),
-                            enabled =
-                                !isProcessing &&
-                                canStartToday,
-                        ) {
-                            Text("돌봄 시작")
+                    when (assignment.status) {
+                        CaregiverAssignment
+                            .STATUS_REQUESTED -> {
+                            Button(
+                                onClick = {
+                                    onAction(
+                                        AssignmentAction
+                                            .ACCEPT,
+                                    )
+                                },
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth(),
+                                enabled =
+                                    !isProcessing,
+                                colors =
+                                    ButtonDefaults
+                                        .buttonColors(
+                                            containerColor =
+                                                CareSoftPrimary,
+                                            contentColor =
+                                                CareOnPrimary,
+                                        ),
+                            ) {
+                                Text("배정 수락")
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    onAction(
+                                        AssignmentAction
+                                            .REJECT,
+                                    )
+                                },
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth(),
+                                enabled =
+                                    !isProcessing,
+                                border =
+                                    BorderStroke(
+                                        width = 1.dp,
+                                        color =
+                                            MaterialTheme
+                                                .colorScheme
+                                                .error
+                                                .copy(
+                                                    alpha =
+                                                        0.45f,
+                                                ),
+                                    ),
+                                colors =
+                                    ButtonDefaults
+                                        .outlinedButtonColors(
+                                            containerColor =
+                                                MaterialTheme
+                                                    .colorScheme
+                                                    .errorContainer
+                                                    .copy(
+                                                        alpha = 0.35f,
+                                                    ),
+                                            contentColor =
+                                                MaterialTheme
+                                                    .colorScheme
+                                                    .error,
+                                            disabledContainerColor =
+                                                MaterialTheme
+                                                    .colorScheme
+                                                    .errorContainer
+                                                    .copy(
+                                                        alpha = 0.18f,
+                                                    ),
+                                            disabledContentColor =
+                                                MaterialTheme
+                                                    .colorScheme
+                                                    .error
+                                                    .copy(
+                                                        alpha = 0.38f,
+                                                    ),
+                                        ),
+                            ) {
+                                Text("배정 거절")
+                            }
                         }
 
-                        if (!canStartToday) {
-                            Spacer(
+                        CaregiverAssignment
+                            .STATUS_ACCEPTED -> {
+                            Button(
+                                onClick = {
+                                    onAction(
+                                        AssignmentAction
+                                            .START,
+                                    )
+                                },
                                 modifier =
-                                    Modifier.height(
-                                        8.dp,
-                                    ),
-                            )
+                                    Modifier
+                                        .fillMaxWidth(),
+                                enabled =
+                                    !isProcessing &&
+                                        canStartToday,
+                                colors =
+                                    ButtonDefaults
+                                        .buttonColors(
+                                            containerColor =
+                                                CareSoftPrimary,
+                                            contentColor =
+                                                CareOnPrimary,
+                                        ),
+                            ) {
+                                Text("돌봄 시작")
+                            }
 
+                            if (!canStartToday) {
+                                Text(
+                                    text =
+                                        "돌봄 시작은 배정 기간 안에서만 가능합니다.",
+                                    color =
+                                        MaterialTheme
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                    style =
+                                        MaterialTheme
+                                            .typography
+                                            .bodySmall,
+                                )
+                            }
+                        }
+
+                        CaregiverAssignment
+                            .STATUS_ACTIVE -> {
                             Text(
                                 text =
-                                    "돌봄 시작은 배정 기간 안에서만 가능합니다.",
+                                    "현재 돌봄이 진행 중입니다.",
+                                color =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .primary,
+                                fontWeight =
+                                    FontWeight.SemiBold,
+                            )
+                        }
+
+                        else -> {
+                            Text(
+                                text =
+                                    "종료되었거나 처리할 수 없는 배정입니다.",
                                 color =
                                     MaterialTheme
                                         .colorScheme
                                         .onSurfaceVariant,
-                                style =
-                                    MaterialTheme
-                                        .typography
-                                        .bodySmall,
                             )
                         }
-                    }
-
-                    CaregiverAssignment
-                        .STATUS_ACTIVE -> {
-                        Text(
-                            text =
-                                "현재 돌봄이 진행 중입니다.",
-                            color =
-                                MaterialTheme
-                                    .colorScheme
-                                    .primary,
-                            fontWeight =
-                                FontWeight.SemiBold,
-                        )
-                    }
-
-                    else -> {
-                        Text(
-                            text =
-                                "종료되었거나 처리할 수 없는 배정입니다.",
-                            color =
-                                MaterialTheme
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                        )
                     }
                 }
 
@@ -762,6 +846,14 @@ private fun AssignmentDetailDialog(
                 onClick = onDismiss,
                 enabled =
                     !isProcessing,
+                colors =
+                    ButtonDefaults
+                        .textButtonColors(
+                            contentColor =
+                                MaterialTheme
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                        ),
             ) {
                 Text("닫기")
             }

@@ -48,9 +48,7 @@ import java.util.Locale
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.CardDefaults
-import com.domandev.kscp.ui.theme.CareScheduleHeader
 import com.domandev.kscp.ui.theme.CareSoftPrimary
 import com.domandev.kscp.ui.theme.CareTodayHeader
 
@@ -706,7 +704,9 @@ private fun ScheduleDateSection(
                     if (isToday) {
                         CareTodayHeader
                     } else {
-                        CareScheduleHeader
+                        MaterialTheme
+                            .colorScheme
+                            .surface
                     },
             ) {
                 Row(

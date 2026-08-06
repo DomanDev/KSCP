@@ -47,6 +47,12 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.CardDefaults
+import com.domandev.kscp.ui.theme.CareScheduleHeader
+import com.domandev.kscp.ui.theme.CareSoftPrimary
+import com.domandev.kscp.ui.theme.CareTodayHeader
 
 private val dayTitleFormatter =
     DateTimeFormatter.ofPattern(
@@ -316,6 +322,28 @@ private fun WeekNavigationCard(
     Card(
         modifier =
             Modifier.fillMaxWidth(),
+        colors =
+            CardDefaults
+                .cardColors(
+                    containerColor =
+                        MaterialTheme
+                            .colorScheme
+                            .surface,
+                ),
+        elevation =
+            CardDefaults
+                .cardElevation(
+                    defaultElevation =
+                        0.dp,
+                ),
+        border =
+            BorderStroke(
+                width = 1.dp,
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .outlineVariant,
+            ),
     ) {
         Column(
             modifier =
@@ -516,6 +544,28 @@ private fun ScheduleSummaryCard(
     Card(
         modifier =
             Modifier.fillMaxWidth(),
+        colors =
+            CardDefaults
+                .cardColors(
+                    containerColor =
+                        MaterialTheme
+                            .colorScheme
+                            .surface,
+                ),
+        elevation =
+            CardDefaults
+                .cardElevation(
+                    defaultElevation =
+                        0.dp,
+                ),
+        border =
+            BorderStroke(
+                width = 1.dp,
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .outlineVariant,
+            ),
     ) {
         Column(
             modifier =
@@ -544,9 +594,7 @@ private fun ScheduleSummaryCard(
                 text =
                     "담당 환자 ${patientCount}명 · 일정 ${eventCount}건",
                 color =
-                    MaterialTheme
-                        .colorScheme
-                        .primary,
+                    CareSoftPrimary,
                 fontWeight =
                     FontWeight.SemiBold,
             )
@@ -622,6 +670,28 @@ private fun ScheduleDateSection(
     Card(
         modifier =
             Modifier.fillMaxWidth(),
+        colors =
+            CardDefaults
+                .cardColors(
+                    containerColor =
+                        MaterialTheme
+                            .colorScheme
+                            .surface,
+                ),
+        elevation =
+            CardDefaults
+                .cardElevation(
+                    defaultElevation =
+                        0.dp,
+                ),
+        border =
+            BorderStroke(
+                width = 1.dp,
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .outlineVariant,
+            ),
     ) {
         Column(
             modifier =
@@ -634,13 +704,9 @@ private fun ScheduleDateSection(
                 },
                 color =
                     if (isToday) {
-                        MaterialTheme
-                            .colorScheme
-                            .primaryContainer
+                        CareTodayHeader
                     } else {
-                        MaterialTheme
-                            .colorScheme
-                            .surfaceVariant
+                        CareScheduleHeader
                     },
             ) {
                 Row(
@@ -685,9 +751,7 @@ private fun ScheduleDateSection(
                                 Text(
                                     text = "  오늘",
                                     color =
-                                        MaterialTheme
-                                            .colorScheme
-                                            .primary,
+                                        CareSoftPrimary,
                                     style =
                                         MaterialTheme
                                             .typography
@@ -727,9 +791,7 @@ private fun ScheduleDateSection(
                                 "▼"
                             },
                         color =
-                            MaterialTheme
-                                .colorScheme
-                                .primary,
+                            CareSoftPrimary,
                         fontWeight =
                             FontWeight.Bold,
                     )
@@ -802,8 +864,20 @@ private fun ScheduleEventCard(
         color =
             MaterialTheme
                 .colorScheme
-                .surfaceVariant,
-        tonalElevation = 1.dp,
+                .surface,
+        contentColor =
+            MaterialTheme
+                .colorScheme
+                .onSurface,
+        tonalElevation = 0.dp,
+        border =
+            BorderStroke(
+                width = 1.dp,
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .outlineVariant,
+            ),
     ) {
         Column(
             modifier =
@@ -820,9 +894,7 @@ private fun ScheduleEventCard(
                             event.endTime,
                     ),
                 color =
-                    MaterialTheme
-                        .colorScheme
-                        .primary,
+                    CareSoftPrimary,
                 fontWeight =
                     FontWeight.Bold,
             )

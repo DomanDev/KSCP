@@ -169,3 +169,21 @@ val StatusNegativeContainer =
 
 val StatusNegativeContent =
     Color(0xFFA33A3A)
+
+/*
+ * Softer component colors
+ *
+ * 전역 브랜드 색보다 조금 밝은 강조색과
+ * 일정·팝업 전용 밝은 표면 색상입니다.
+ */
+val CareSoftPrimary =
+    Color(0xFFB45A3E)
+
+val CareDialogSurface =
+    Color(0xFFFFFDFC)
+
+val CareScheduleHeader =
+    Color(0xFFFAF7F4)
+
+val CareTodayHeader =
+    Color(0xFFFFF1EB)

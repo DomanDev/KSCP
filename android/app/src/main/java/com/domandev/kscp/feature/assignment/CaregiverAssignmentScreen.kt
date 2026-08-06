@@ -42,6 +42,23 @@ import com.domandev.kscp.data.repository.CaregiverAssignmentRepository
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.util.Locale
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChipDefaults
+import com.domandev.kscp.ui.theme.StatusAcceptedContainer
+import com.domandev.kscp.ui.theme.StatusAcceptedContent
+import com.domandev.kscp.ui.theme.StatusActiveContainer
+import com.domandev.kscp.ui.theme.StatusActiveContent
+import com.domandev.kscp.ui.theme.StatusClosedContainer
+import com.domandev.kscp.ui.theme.StatusClosedContent
+import com.domandev.kscp.ui.theme.StatusNegativeContainer
+import com.domandev.kscp.ui.theme.StatusNegativeContent
+import com.domandev.kscp.ui.theme.StatusPendingContainer
+import com.domandev.kscp.ui.theme.StatusPendingContent
+import androidx.compose.material3.ButtonDefaults
+import com.domandev.kscp.ui.theme.CareDialogSurface
+import com.domandev.kscp.ui.theme.CareOnPrimary
+import com.domandev.kscp.ui.theme.CareSoftPrimary
 
 @Composable
 fun CaregiverAssignmentsScreen(
@@ -356,6 +373,26 @@ private fun AssignmentFilters(
                             filter.label(),
                         )
                     },
+                    colors =
+                        FilterChipDefaults
+                            .filterChipColors(
+                                containerColor =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .surface,
+                                labelColor =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                selectedContainerColor =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .primaryContainer,
+                                selectedLabelColor =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .primary,
+                            ),
                 )
             }
     }
@@ -370,6 +407,30 @@ private fun AssignmentCard(
         onClick = onClick,
         modifier =
             Modifier.fillMaxWidth(),
+        colors =
+            CardDefaults.cardColors(
+                containerColor =
+                    MaterialTheme
+                        .colorScheme
+                        .surface,
+                contentColor =
+                    MaterialTheme
+                        .colorScheme
+                        .onSurface,
+            ),
+        elevation =
+            CardDefaults.cardElevation(
+                defaultElevation = 0.dp,
+                pressedElevation = 1.dp,
+            ),
+        border =
+            BorderStroke(
+                width = 1.dp,
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .outlineVariant,
+            ),
     ) {
         Column(
             modifier =
@@ -473,6 +534,10 @@ private fun AssignmentDetailDialog(
                 onDismiss()
             }
         },
+        containerColor =
+            CareDialogSurface,
+        tonalElevation =
+            0.dp,
         title = {
             Text(
                 text =
@@ -811,34 +876,46 @@ private fun AssignmentDetailRow(
 private fun AssignmentStatusBadge(
     status: String,
 ) {
-    val containerColor =
+    val colors =
         when (status) {
             CaregiverAssignment
                 .STATUS_REQUESTED ->
-                MaterialTheme
-                    .colorScheme
-                    .secondaryContainer
+                StatusPendingContainer to
+                    StatusPendingContent
 
             CaregiverAssignment
                 .STATUS_ACCEPTED ->
-                MaterialTheme
-                    .colorScheme
-                    .primaryContainer
+                StatusAcceptedContainer to
+                    StatusAcceptedContent
 
             CaregiverAssignment
                 .STATUS_ACTIVE ->
-                MaterialTheme
-                    .colorScheme
-                    .tertiaryContainer
+                StatusActiveContainer to
+                    StatusActiveContent
+
+            CaregiverAssignment
+                .STATUS_REJECTED,
+            CaregiverAssignment
+                .STATUS_CANCELLED,
+            ->
+                StatusNegativeContainer to
+                    StatusNegativeContent
+
+            CaregiverAssignment
+                .STATUS_COMPLETED ->
+                StatusClosedContainer to
+                    StatusClosedContent
 
             else ->
-                MaterialTheme
-                    .colorScheme
-                    .surfaceVariant
+                StatusClosedContainer to
+                    StatusClosedContent
         }
 
     Surface(
-        color = containerColor,
+        color =
+            colors.first,
+        contentColor =
+            colors.second,
         shape =
             MaterialTheme
                 .shapes
@@ -852,6 +929,8 @@ private fun AssignmentStatusBadge(
                     horizontal = 10.dp,
                     vertical = 5.dp,
                 ),
+            color =
+                colors.second,
             style =
                 MaterialTheme
                     .typography

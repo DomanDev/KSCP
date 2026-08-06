@@ -53,7 +53,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.ui.graphics.Color
 import com.domandev.kscp.data.repository.CaregiverPatientRepository
-import com.domandev.kscp.feature.record.CaregiverChecklistScreen
+import com.domandev.kscp.feature.record.CaregiverRecordHubScreen
 
 private data class RoleTab(
     val id: String,
@@ -251,9 +251,11 @@ fun CaregiverAppShell(
                 )
 
             "records" ->
-                CaregiverChecklistScreen(
+                CaregiverRecordHubScreen(
                     assignmentRepository =
                         assignmentRepository,
+                    patientRepository =
+                        patientRepository,
                     careRecordRepository =
                         careRecordRepository,
                     modifier =

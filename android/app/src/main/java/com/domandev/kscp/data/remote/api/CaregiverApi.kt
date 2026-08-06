@@ -8,6 +8,7 @@ import com.domandev.kscp.data.remote.dto.CaregiverAssignedPatientDto
 import com.domandev.kscp.data.remote.dto.CaregiverSurveySummaryDto
 import com.domandev.kscp.data.remote.dto.CaregiverCareRecordDto
 import com.domandev.kscp.data.remote.dto.ScheduleChecklistUpsertRequestDto
+import com.domandev.kscp.data.remote.dto.DailyCareRecordUpsertRequestDto
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.PATCH
@@ -50,6 +51,14 @@ interface CaregiverApi {
 
         @Query("care_date")
         careDate: String,
+    ): CaregiverCareRecordDto
+
+    @PUT(
+        "api/caregivers/care-records/daily",
+    )
+    suspend fun upsertDailyCareRecord(
+        @Body request:
+            DailyCareRecordUpsertRequestDto,
     ): CaregiverCareRecordDto
 
     @PUT(

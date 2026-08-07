@@ -21,13 +21,17 @@ import {
 } from "../../_lib/seniorCare";
 
 import {
+  completeCareAssignment,
   formatAssignmentHourlyRate,
   formatAssignmentPeriod,
+  getAssignmentDisplayStatusBadgeClass,
+  getAssignmentDisplayStatusLabel,
   getAssignmentStatusBadgeClass,
   getAssignmentStatusLabel,
   getCurrentPatientAssignment,
   getGuardianCaregiverAssignments,
   getPatientAssignments,
+  isCompletionPending,
   isConfirmedAssignmentStatus,
   type GuardianCaregiverAssignment,
 } from "../../_lib/caregiverAssignmentApi";
@@ -980,6 +984,35 @@ export default function GuardianPatientDetailPage() {
   const [seniorTests, setSeniorTests] = useState<SeniorTest[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
+  const [
+    isCompletionModalOpen,
+    setIsCompletionModalOpen,
+  ] = useState(false);
+
+  const [
+    completionRating,
+    setCompletionRating,
+  ] = useState(0);
+
+  const [
+    completionComment,
+    setCompletionComment,
+  ] = useState("");
+
+  const [
+    isCompletingCare,
+    setIsCompletingCare,
+  ] = useState(false);
+
+  const [
+    completionErrorMessage,
+    setCompletionErrorMessage,
+  ] = useState("");
+
+  const [
+    completionSuccessMessage,
+    setCompletionSuccessMessage,
+  ] = useState("");
 
     useEffect(() => {
       async function fetchPatient() {
@@ -1111,6 +1144,102 @@ export default function GuardianPatientDetailPage() {
     };
   }, [patient]);
 
+  const handleCompleteCare =
+    async () => {
+      if (
+        !patient ||
+        !patient.currentAssignment
+      ) {
+        return;
+      }
+
+      const assignment =
+        patient.currentAssignment;
+
+      if (
+        !isCompletionPending(
+          assignment
+        )
+      ) {
+        return;
+      }
+
+      if (
+        completionRating < 1 ||
+        completionRating > 5
+      ) {
+        setCompletionErrorMessage(
+          "별점을 1점 이상 선택해 주세요."
+        );
+        return;
+      }
+
+      try {
+        setIsCompletingCare(true);
+        setCompletionErrorMessage("");
+
+        const updatedAssignment =
+          await completeCareAssignment(
+            assignment.id,
+            {
+              rating:
+                completionRating,
+              comment:
+                completionComment
+                  .trim() ||
+                null,
+            }
+          );
+
+        setPatient((current) => {
+          if (!current) {
+            return current;
+          }
+
+          return {
+            ...current,
+
+            currentAssignment:
+              null,
+
+            caregiver:
+              null,
+
+            assignments:
+              current.assignments.map(
+                (item) =>
+                  item.id ===
+                  updatedAssignment.id
+                    ? updatedAssignment
+                    : item
+              ),
+          };
+        });
+
+        setIsCompletionModalOpen(
+          false
+        );
+
+        setCompletionRating(0);
+        setCompletionComment("");
+
+        setCompletionSuccessMessage(
+          "돌봄 완료가 확정되었습니다."
+        );
+      } catch (error) {
+        console.error(error);
+
+        setCompletionErrorMessage(
+          getApiErrorMessage(
+            error
+          ) ??
+            "돌봄 완료 처리에 실패했습니다."
+        );
+      } finally {
+        setIsCompletingCare(false);
+      }
+    };
+
   const handleDeletePatient = async () => {
     if (!patient) {
       return;
@@ -1226,6 +1355,12 @@ export default function GuardianPatientDetailPage() {
         </Link>
       </div>
 
+      {completionSuccessMessage && (
+        <section className="mb-5 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-semibold text-emerald-700">
+          {completionSuccessMessage}
+        </section>
+      )}
+
       <header className="mb-5 rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm sm:p-6">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-5">
@@ -1315,17 +1450,13 @@ export default function GuardianPatientDetailPage() {
                       <span
                         className={
                           `rounded-md border px-2 py-1 text-xs font-semibold ` +
-                          getAssignmentStatusBadgeClass(
-                            patient
-                              .currentAssignment
-                              .status
+                          getAssignmentDisplayStatusBadgeClass(
+                            patient.currentAssignment
                           )
                         }
                       >
-                        {getAssignmentStatusLabel(
-                          patient
-                            .currentAssignment
-                            .status
+                        {getAssignmentDisplayStatusLabel(
+                          patient.currentAssignment
                         )}
                       </span>
                     </div>
@@ -1372,15 +1503,36 @@ export default function GuardianPatientDetailPage() {
                   </div>
                 </div>
 
-                <Link
-                  href={
-                    `/guardian/caregivers?patientId=` +
-                    patient.id
-                  }
-                  className="w-fit rounded-xl border border-[#ead7c8] bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
-                >
-                  배정 요청 관리
-                </Link>
+                <div className="flex flex-wrap gap-2">
+                  <Link
+                    href={
+                      `/guardian/caregivers?patientId=` +
+                      patient.id
+                    }
+                    className="w-fit rounded-xl border border-[#ead7c8] bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
+                  >
+                    배정 요청 관리
+                  </Link>
+
+                  {isCompletionPending(
+                    patient.currentAssignment
+                  ) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCompletionRating(0);
+                        setCompletionComment("");
+                        setCompletionErrorMessage("");
+                        setIsCompletionModalOpen(
+                          true
+                        );
+                      }}
+                      className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700"
+                    >
+                      돌봄 완료
+                    </button>
+                  )}
+                </div>
               </div>
             ) : (
               <div className="py-8 text-center">
@@ -1522,15 +1674,13 @@ export default function GuardianPatientDetailPage() {
                           <span
                             className={
                               `rounded-md border px-2 py-1 text-xs font-semibold ` +
-                              getAssignmentStatusBadgeClass(
+                              getAssignmentDisplayStatusBadgeClass(
                                 assignment
-                                  .status
                               )
                             }
                           >
-                            {getAssignmentStatusLabel(
+                            {getAssignmentDisplayStatusLabel(
                               assignment
-                                .status
                             )}
                           </span>
                         </td>
@@ -1648,6 +1798,174 @@ export default function GuardianPatientDetailPage() {
       <footer className="mt-20 border-t border-[#ead7c8] py-8 text-center text-sm text-slate-500">
         CareAdvisor © 2026 — 비의료 재가 돌봄 플랫폼
       </footer>
+
+      {isCompletionModalOpen &&
+        patient.currentAssignment && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+            <section className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-sm font-semibold text-[#b85c3d]">
+                    돌봄 완료
+                  </p>
+
+                  <h2 className="mt-1 text-xl font-bold text-slate-900">
+                    간병인 리뷰 작성
+                  </h2>
+
+                  <p className="mt-2 text-sm leading-6 text-slate-500">
+                    {
+                      patient
+                        .currentAssignment
+                        .caregiver_name ??
+                      "담당 간병인"
+                    }
+                    님의 돌봄을 평가해 주세요.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={
+                    isCompletingCare
+                  }
+                  onClick={() =>
+                    setIsCompletionModalOpen(
+                      false
+                    )
+                  }
+                  className="text-xl text-slate-400 hover:text-slate-700"
+                >
+                  ×
+                </button>
+              </div>
+
+              <div className="mt-6">
+                <p className="text-sm font-semibold text-slate-700">
+                  별점
+                  <span className="ml-1 text-red-500">
+                    *
+                  </span>
+                </p>
+
+                <div className="mt-3 flex gap-2">
+                  {[1, 2, 3, 4, 5].map(
+                    (rating) => (
+                      <button
+                        key={rating}
+                        type="button"
+                        disabled={
+                          isCompletingCare
+                        }
+                        onClick={() =>
+                          setCompletionRating(
+                            rating
+                          )
+                        }
+                        className={
+                          "text-3xl transition " +
+                          (
+                            rating <=
+                            completionRating
+                              ? "text-amber-400"
+                              : "text-slate-200 hover:text-amber-300"
+                          )
+                        }
+                        aria-label={`${rating}점`}
+                      >
+                        ★
+                      </button>
+                    )
+                  )}
+                </div>
+
+                {completionRating > 0 && (
+                  <p className="mt-2 text-sm font-semibold text-amber-600">
+                    {completionRating}점
+                  </p>
+                )}
+              </div>
+
+              <div className="mt-6">
+                <label
+                  htmlFor="caregiver-review"
+                  className="text-sm font-semibold text-slate-700"
+                >
+                  후기
+                  <span className="ml-2 font-normal text-slate-400">
+                    선택
+                  </span>
+                </label>
+
+                <textarea
+                  id="caregiver-review"
+                  value={
+                    completionComment
+                  }
+                  maxLength={1000}
+                  disabled={
+                    isCompletingCare
+                  }
+                  onChange={(event) =>
+                    setCompletionComment(
+                      event.target.value
+                    )
+                  }
+                  placeholder="간병인의 돌봄에 대한 후기를 작성해 주세요."
+                  className="mt-3 min-h-32 w-full resize-none rounded-2xl border border-[#ead7c8] p-4 text-sm text-slate-700 outline-none transition focus:border-[#b85c3d]"
+                />
+
+                <p className="mt-2 text-right text-xs text-slate-400">
+                  {
+                    completionComment.length
+                  }
+                  /1000
+                </p>
+              </div>
+
+              {completionErrorMessage && (
+                <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">
+                  {
+                    completionErrorMessage
+                  }
+                </p>
+              )}
+
+              <div className="mt-6 flex justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={
+                    isCompletingCare ||
+                    completionRating === 0
+                  }
+                  onClick={() => {
+                    void handleCompleteCare();
+                  }}
+                  className="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                >
+                  {isCompletingCare
+                    ? "처리 중..."
+                    : "돌봄 완료 확정"}
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    isCompletingCare
+                  }
+                  onClick={() =>
+                    setIsCompletionModalOpen(
+                      false
+                    )
+                  }
+                  className="rounded-xl border border-[#ead7c8] bg-white px-5 py-3 text-sm font-semibold text-slate-600"
+                >
+                  취소
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+
     </>
   );
 }

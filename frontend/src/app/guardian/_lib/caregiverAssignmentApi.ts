@@ -23,9 +23,24 @@ export type GuardianCaregiverAssignment = {
   approved_by: string | null;
   cancelled_by: string | null;
 
+  caregiver_completion_requested_by:
+    | string
+    | null;
+
+  guardian_completed_by:
+    | string
+    | null;
+
   requested_at: string;
   approved_at: string | null;
   cancelled_at: string | null;
+
+  caregiver_completion_requested_at:
+    | string
+    | null;
+
+  completed_at: string | null;
+
   created_at: string;
   updated_at: string;
 };
@@ -305,4 +320,74 @@ function getAssignmentTimestamp(
   return Number.isNaN(timestamp)
     ? 0
     : timestamp;
+}
+
+export type CompleteCareAssignmentPayload = {
+  rating: number;
+  comment?: string | null;
+};
+
+export async function completeCareAssignment(
+  assignmentId: string,
+  payload: CompleteCareAssignmentPayload
+) {
+  return apiClient<
+    GuardianCaregiverAssignment
+  >(
+    `/api/caregivers/assignments/${assignmentId}/complete`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function isCompletionPending(
+  assignment:
+    GuardianCaregiverAssignment | null
+) {
+  return Boolean(
+    assignment &&
+      assignment.status === "ACTIVE" &&
+      assignment
+        .caregiver_completion_requested_at
+  );
+}
+
+export function getAssignmentDisplayStatusLabel(
+  assignment:
+    GuardianCaregiverAssignment
+) {
+  if (
+    isCompletionPending(
+      assignment
+    )
+  ) {
+    return "돌봄 완료 확인 필요";
+  }
+
+  return getAssignmentStatusLabel(
+    assignment.status
+  );
+}
+
+export function getAssignmentDisplayStatusBadgeClass(
+  assignment:
+    GuardianCaregiverAssignment
+) {
+  if (
+    isCompletionPending(
+      assignment
+    )
+  ) {
+    return (
+      "border-amber-200 " +
+      "bg-amber-50 " +
+      "text-amber-700"
+    );
+  }
+
+  return getAssignmentStatusBadgeClass(
+    assignment.status
+  );
 }

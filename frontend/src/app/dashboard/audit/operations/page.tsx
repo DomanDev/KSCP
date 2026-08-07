@@ -319,61 +319,76 @@ export default function AdminOperationalEventsPage() {
 
       <section className="rounded-lg border border-[#ead7c8] bg-white p-4 shadow-sm sm:p-5">
         <div className="flex flex-wrap gap-3">
-          <select
+          <label className="relative min-w-[140px] flex-1 sm:flex-none">
+            <span className="pointer-events-none absolute left-3 top-1.5 text-[10px] text-slate-400">분류</span>
+            <select
             value={category}
             onChange={(e) => { snapshotAtRef.current = null; setCategory(e.target.value); setPage(1); }}
             aria-label="운영 로그 분류"
-            className="min-w-[140px] flex-1 rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm sm:flex-none"
+            className="w-full rounded-lg border border-[#ddcdbd] bg-white px-3 pb-1.5 pt-5 text-sm text-slate-700"
           >
-            <option value="">전체 분류</option>
+            <option value="">전체</option>
             <option value="AI">AI</option>
             <option value="NOTIFICATION">알림</option>
             <option value="CARE">돌봄</option>
           </select>
-          <select
+          </label>
+          <label className="relative min-w-[190px] flex-[2] sm:flex-none">
+            <span className="pointer-events-none absolute left-3 top-1.5 text-[10px] text-slate-400">로그 유형</span>
+            <select
             value={eventType}
             onChange={(e) => { snapshotAtRef.current = null; setEventType(e.target.value); setPage(1); }}
             aria-label="로그 유형"
-            className="min-w-[190px] flex-[2] rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm sm:flex-none"
+            className="w-full rounded-lg border border-[#ddcdbd] bg-white px-3 pb-1.5 pt-5 text-sm text-slate-700"
           >
-            <option value="">전체 로그 유형</option>
+            <option value="">전체</option>
             {Object.entries(eventTypeLabels).map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
             ))}
           </select>
-          <select
+          </label>
+          <label className="relative min-w-[140px] flex-1 sm:flex-none">
+            <span className="pointer-events-none absolute left-3 top-1.5 text-[10px] text-slate-400">심각도</span>
+            <select
             value={severity}
             onChange={(e) => { snapshotAtRef.current = null; setSeverity(e.target.value); setPage(1); }}
             aria-label="심각도"
-            className="min-w-[140px] flex-1 rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm sm:flex-none"
+            className="w-full rounded-lg border border-[#ddcdbd] bg-white px-3 pb-1.5 pt-5 text-sm text-slate-700"
           >
-            <option value="">전체 심각도</option>
+            <option value="">전체</option>
             <option value="CRITICAL">CRITICAL</option>
             <option value="HIGH">HIGH</option>
             <option value="MEDIUM">MEDIUM</option>
             <option value="LOW">LOW</option>
             <option value="INFO">INFO</option>
           </select>
-          <select
+          </label>
+          <label className="relative min-w-[140px] flex-1 sm:flex-none">
+            <span className="pointer-events-none absolute left-3 top-1.5 text-[10px] text-slate-400">상태</span>
+            <select
             value={status}
             onChange={(e) => { snapshotAtRef.current = null; setStatus(e.target.value); setPage(1); }}
             aria-label="처리 상태"
-            className="min-w-[140px] flex-1 rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm sm:flex-none"
+            className="w-full rounded-lg border border-[#ddcdbd] bg-white px-3 pb-1.5 pt-5 text-sm text-slate-700"
           >
-            <option value="">전체 상태</option>
+            <option value="">전체</option>
             <option value="OPEN">미확인</option>
             <option value="ACKNOWLEDGED">확인됨</option>
             <option value="RESOLVED">해결됨</option>
           </select>
-          <select
+          </label>
+          <label className="relative min-w-[130px] flex-1 sm:flex-none">
+            <span className="pointer-events-none absolute left-3 top-1.5 text-[10px] text-slate-400">순서</span>
+            <select
             value={sortOrder}
             onChange={(e) => { snapshotAtRef.current = null; setSortOrder(e.target.value as "asc" | "desc"); setPage(1); }}
             aria-label="시간 정렬"
-            className="min-w-[130px] flex-1 rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm sm:flex-none"
+            className="w-full rounded-lg border border-[#ddcdbd] bg-white px-3 pb-1.5 pt-5 text-sm text-slate-700"
           >
             <option value="desc">최신순</option>
             <option value="asc">오래된순</option>
           </select>
+          </label>
           <button
             type="button"
             onClick={resetFilters}

@@ -36,7 +36,6 @@ type AuditLogListResponse = {
   snapshot_at: string;
 };
 
-type AuditSortBy = "created_at" | "action" | "actor_role" | "target_type";
 type AuditSortOrder = "asc" | "desc";
 type AuditRiskLevel = "INFO" | "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
 type AuditReviewStatus = "" | "unacknowledged" | "acknowledged";
@@ -135,7 +134,6 @@ function buildAuditQuery({
   action,
   riskLevel,
   reviewStatus,
-  sortBy,
   sortOrder,
   page,
   snapshotAt,
@@ -144,7 +142,6 @@ function buildAuditQuery({
   action: string;
   riskLevel: string;
   reviewStatus: AuditReviewStatus;
-  sortBy: AuditSortBy;
   sortOrder: AuditSortOrder;
   page: number;
   snapshotAt: string | null;
@@ -152,7 +149,7 @@ function buildAuditQuery({
   const query = new URLSearchParams({
     skip: String((page - 1) * PAGE_SIZE),
     limit: String(PAGE_SIZE),
-    sort_by: sortBy,
+    sort_by: "created_at",
     sort_order: sortOrder,
   });
 
@@ -286,7 +283,6 @@ export default function AdminAuditPage() {
   const [action, setAction] = useState("");
   const [riskLevel, setRiskLevel] = useState("");
   const [reviewStatus, setReviewStatus] = useState<AuditReviewStatus>("");
-  const [sortBy, setSortBy] = useState<AuditSortBy>("created_at");
   const [sortOrder, setSortOrder] = useState<AuditSortOrder>("desc");
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
@@ -303,7 +299,6 @@ export default function AdminAuditPage() {
       action,
       riskLevel,
       reviewStatus,
-      sortBy,
       sortOrder,
       page,
       snapshotAt: snapshotAtRef.current,
@@ -345,7 +340,7 @@ export default function AdminAuditPage() {
       isCancelled = true;
       window.clearTimeout(timer);
     };
-  }, [targetType, action, riskLevel, reviewStatus, sortBy, sortOrder, page]);
+  }, [targetType, action, riskLevel, reviewStatus, sortOrder, page]);
 
   async function acknowledgeRiskLog(auditLogId: string) {
     try {
@@ -369,7 +364,6 @@ export default function AdminAuditPage() {
     setAction("");
     setRiskLevel("");
     setReviewStatus("");
-    setSortBy("created_at");
     setSortOrder("desc");
     setPage(1);
   }
@@ -383,104 +377,103 @@ export default function AdminAuditPage() {
 
       <section className="rounded-lg border border-[#ead7c8] bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-center gap-3">
-          <select
-            value={targetType}
-            onChange={(event) => {
-              snapshotAtRef.current = null;
-              setTargetType(event.target.value);
-              setPage(1);
-            }}
-            aria-label="감사 대상"
-            className="min-w-[180px] rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm text-slate-600 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
-          >
-            <option value="">전체 대상</option>
-            {targetTypeOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          <label className="relative min-w-[180px]">
+            <span className="pointer-events-none absolute left-3 top-1.5 text-[10px] text-slate-400">대상</span>
+            <select
+              value={targetType}
+              onChange={(event) => {
+                snapshotAtRef.current = null;
+                setTargetType(event.target.value);
+                setPage(1);
+              }}
+              aria-label="감사 대상"
+              className="w-full rounded-lg border border-[#ddcdbd] bg-white px-3 pb-1.5 pt-5 text-sm text-slate-700 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
+            >
+              <option value="">전체</option>
+              {targetTypeOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
 
-          <select
-            value={action}
-            onChange={(event) => {
-              snapshotAtRef.current = null;
-              setAction(event.target.value);
-              setPage(1);
-            }}
-            aria-label="감사 행위"
-            className="min-w-[210px] rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm text-slate-600 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
-          >
-            <option value="">전체 행위</option>
-            {actionOptions.map((option) => (
-              <option key={option} value={option}>
-                {actionLabels[option]}
-              </option>
-            ))}
-          </select>
+          <label className="relative min-w-[210px]">
+            <span className="pointer-events-none absolute left-3 top-1.5 text-[10px] text-slate-400">활동</span>
+            <select
+              value={action}
+              onChange={(event) => {
+                snapshotAtRef.current = null;
+                setAction(event.target.value);
+                setPage(1);
+              }}
+              aria-label="감사 활동"
+              className="w-full rounded-lg border border-[#ddcdbd] bg-white px-3 pb-1.5 pt-5 text-sm text-slate-700 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
+            >
+              <option value="">전체</option>
+              {actionOptions.map((option) => (
+                <option key={option} value={option}>
+                  {actionLabels[option]}
+                </option>
+              ))}
+            </select>
+          </label>
 
-          <select
-            value={riskLevel}
-            onChange={(event) => {
-              snapshotAtRef.current = null;
-              setRiskLevel(event.target.value);
-              setPage(1);
-            }}
-            aria-label="위험도"
-            className="min-w-[130px] rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm text-slate-600 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
-          >
-            <option value="">전체 위험도</option>
-            <option value="CRITICAL">CRITICAL</option>
-            <option value="HIGH">HIGH</option>
-            <option value="MEDIUM">MEDIUM</option>
-            <option value="LOW">LOW</option>
-            <option value="INFO">INFO</option>
-          </select>
+          <label className="relative min-w-[130px]">
+            <span className="pointer-events-none absolute left-3 top-1.5 text-[10px] text-slate-400">위험도</span>
+            <select
+              value={riskLevel}
+              onChange={(event) => {
+                snapshotAtRef.current = null;
+                setRiskLevel(event.target.value);
+                setPage(1);
+              }}
+              aria-label="위험도"
+              className="w-full rounded-lg border border-[#ddcdbd] bg-white px-3 pb-1.5 pt-5 text-sm text-slate-700 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
+            >
+              <option value="">전체</option>
+              <option value="CRITICAL">CRITICAL</option>
+              <option value="HIGH">HIGH</option>
+              <option value="MEDIUM">MEDIUM</option>
+              <option value="LOW">LOW</option>
+              <option value="INFO">INFO</option>
+            </select>
+          </label>
 
-          <select
-            value={reviewStatus}
-            onChange={(event) => {
-              snapshotAtRef.current = null;
-              setReviewStatus(event.target.value as AuditReviewStatus);
-              setPage(1);
-            }}
-            aria-label="확인 상태"
-            className="min-w-[150px] rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm text-slate-600 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
-          >
-            <option value="">전체 확인 상태</option>
-            <option value="unacknowledged">미확인 위험 로그</option>
-            <option value="acknowledged">확인 완료 위험 로그</option>
-          </select>
+          <label className="relative min-w-[170px]">
+            <span className="pointer-events-none absolute left-3 top-1.5 text-[10px] text-slate-400">확인 상태</span>
+            <select
+              value={reviewStatus}
+              onChange={(event) => {
+                snapshotAtRef.current = null;
+                setReviewStatus(event.target.value as AuditReviewStatus);
+                setPage(1);
+              }}
+              aria-label="확인 상태"
+              className="w-full rounded-lg border border-[#ddcdbd] bg-white px-3 pb-1.5 pt-5 text-sm text-slate-700 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
+            >
+              <option value="">전체</option>
+              <option value="unacknowledged">미확인 위험 로그</option>
+              <option value="acknowledged">확인 완료 위험 로그</option>
+            </select>
+          </label>
 
-          <select
-            value={sortBy}
-            onChange={(event) => {
-              snapshotAtRef.current = null;
-              setSortBy(event.target.value as AuditSortBy);
-              setPage(1);
-            }}
-            aria-label="정렬 기준"
-            className="min-w-[150px] rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm text-slate-600 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
-          >
-            <option value="created_at">시간</option>
-            <option value="action">액션</option>
-            <option value="actor_role">사용자 역할</option>
-            <option value="target_type">엔티티</option>
-          </select>
-
-          <select
-            value={sortOrder}
-            onChange={(event) => {
-              snapshotAtRef.current = null;
-              setSortOrder(event.target.value as AuditSortOrder);
-              setPage(1);
-            }}
-            aria-label="정렬 방향"
-            className="min-w-[130px] rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm text-slate-600 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
-          >
-            <option value="desc">내림차순</option>
-            <option value="asc">오름차순</option>
-          </select>
+          <label className="relative min-w-[130px]">
+            <span className="pointer-events-none absolute left-3 top-1.5 text-[10px] text-slate-400">순서</span>
+            <select
+              value={sortOrder}
+              onChange={(event) => {
+                snapshotAtRef.current = null;
+                setSortOrder(event.target.value as AuditSortOrder);
+                setPage(1);
+              }}
+              aria-label="정렬 순서"
+              className="w-full rounded-lg border border-[#ddcdbd] bg-white px-3 pb-1.5 pt-5 text-sm text-slate-700 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
+            >
+              <option value="desc">최신순</option>
+              <option value="asc">오래된순</option>
+            </select>
+          </label>
 
           <button
             type="button"

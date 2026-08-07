@@ -43,6 +43,16 @@ from app.models.in_app_notification import (
     InAppNotificationPriority,
     InAppNotificationType,
 )
+from app.models.operational_event import (
+    OperationalEvent,
+    OperationalEventCategory,
+    OperationalEventOccurrence,
+    OperationalEventOccurrenceType,
+    OperationalEventSeverity,
+    OperationalEventStatus,
+    OperationalEventTargetType,
+    OperationalEventType,
+)
 
 __all__ = [
     "AuditActorRole",
@@ -81,4 +91,12 @@ __all__ = [
     "InAppNotificationCategory",
     "InAppNotificationPriority",
     "InAppNotificationType",
+    "OperationalEvent",
+    "OperationalEventCategory",
+    "OperationalEventOccurrence",
+    "OperationalEventOccurrenceType",
+    "OperationalEventSeverity",
+    "OperationalEventStatus",
+    "OperationalEventTargetType",
+    "OperationalEventType",
 ]

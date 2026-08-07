@@ -252,14 +252,14 @@ export default function DashboardPage() {
           value:
             summary
               ? String(
-                  summary.unacknowledged_risk_log_count
+                  summary.open_high_risk_operational_log_count
                 )
               : "-",
           description:
-            "확인이 필요한 고위험 감사 기록",
+            "확인이 필요한 HIGH·CRITICAL 운영 로그",
           bg: "bg-red-50",
           href:
-            "/dashboard/audit",
+            "/dashboard/audit/operations",
           isConnected: true,
           icon: "audit",
         },

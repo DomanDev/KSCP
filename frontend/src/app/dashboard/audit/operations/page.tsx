@@ -190,7 +190,7 @@ export default function AdminOperationalEventsPage() {
         if (!isCancelled) {
           setEvents([]);
           setTotal(0);
-          setErrorMessage("운영 이벤트를 불러오지 못했습니다. 관리자 권한과 서버 상태를 확인해 주세요.");
+          setErrorMessage("운영 로그를 불러오지 못했습니다. 관리자 권한과 서버 상태를 확인해 주세요.");
         }
       } finally {
         if (!isCancelled) setIsLoading(false);
@@ -227,7 +227,7 @@ export default function AdminOperationalEventsPage() {
       setOccurrences(history.items);
     } catch (error) {
       console.error(error);
-      setErrorMessage("운영 이벤트 상세 이력을 불러오지 못했습니다.");
+      setErrorMessage("운영 로그 상세 이력을 불러오지 못했습니다.");
     } finally {
       setIsDetailLoading(false);
     }
@@ -254,8 +254,8 @@ export default function AdminOperationalEventsPage() {
       console.error(error);
       setErrorMessage(
         action === "acknowledge"
-          ? "운영 이벤트 확인 처리에 실패했습니다."
-          : "운영 이벤트 해결 처리에 실패했습니다."
+          ? "운영 로그 확인 처리에 실패했습니다."
+          : "운영 로그 해결 처리에 실패했습니다."
       );
     } finally {
       setTransitioningId(null);
@@ -307,7 +307,7 @@ export default function AdminOperationalEventsPage() {
           <select
             value={category}
             onChange={(e) => { snapshotAtRef.current = null; setCategory(e.target.value); setPage(1); }}
-            aria-label="운영 이벤트 분류"
+            aria-label="운영 로그 분류"
             className="min-w-[140px] flex-1 rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm sm:flex-none"
           >
             <option value="">전체 분류</option>
@@ -391,9 +391,9 @@ export default function AdminOperationalEventsPage() {
             </thead>
             <tbody>
               {isLoading ? (
-                <tr><td colSpan={7} className="px-4 py-12 text-center text-slate-500">운영 이벤트를 불러오는 중입니다.</td></tr>
+                <tr><td colSpan={7} className="px-4 py-12 text-center text-slate-500">운영 로그를 불러오는 중입니다.</td></tr>
               ) : events.length === 0 ? (
-                <tr><td colSpan={7} className="px-4 py-12 text-center text-slate-500">표시할 운영 이벤트가 없습니다.</td></tr>
+                <tr><td colSpan={7} className="px-4 py-12 text-center text-slate-500">표시할 운영 로그가 없습니다.</td></tr>
               ) : events.map((event) => (
                 <tr key={event.id} className="border-b border-[#ead7c8] text-slate-700 last:border-0 hover:bg-[#fffaf6]">
                   <td className="px-4 py-4">{formatDateTime(event.last_occurred_at)}</td>
@@ -411,9 +411,9 @@ export default function AdminOperationalEventsPage() {
 
         <div className="divide-y divide-[#ead7c8] lg:hidden">
           {isLoading ? (
-            <p className="px-4 py-12 text-center text-sm text-slate-500">운영 이벤트를 불러오는 중입니다.</p>
+            <p className="px-4 py-12 text-center text-sm text-slate-500">운영 로그를 불러오는 중입니다.</p>
           ) : events.length === 0 ? (
-            <p className="px-4 py-12 text-center text-sm text-slate-500">표시할 운영 이벤트가 없습니다.</p>
+            <p className="px-4 py-12 text-center text-sm text-slate-500">표시할 운영 로그가 없습니다.</p>
           ) : events.map((event) => (
             <article key={event.id} className="space-y-3 p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">

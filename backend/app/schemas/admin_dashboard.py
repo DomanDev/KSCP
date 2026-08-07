@@ -17,4 +17,4 @@ class AdminDashboardSummary(
 
     pending_ai_requests: int
     audit_log_count: int
-    unacknowledged_risk_log_count: int
+    open_high_risk_operational_log_count: int

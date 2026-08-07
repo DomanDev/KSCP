@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 
 const tabs = [
   { label: "감사 로그", href: "/dashboard/audit" },
-  { label: "운영 이벤트", href: "/dashboard/audit/operations" },
+  { label: "운영 로그", href: "/dashboard/audit/operations" },
 ];
 
 export function LogViewTabs() {

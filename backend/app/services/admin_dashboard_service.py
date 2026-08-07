@@ -20,7 +20,7 @@ from app.models.user import (
 from app.schemas.admin_dashboard import (
     AdminDashboardSummary,
 )
-from app.services.audit_service import AuditService
+from app.services.operational_event_service import OperationalEventService
 
 
 class AdminDashboardService:
@@ -149,8 +149,8 @@ class AdminDashboardService:
             ).scalar()
             or 0
         )
-        unacknowledged_risk_log_count = (
-            AuditService.count_unacknowledged_risk_logs(db)
+        open_high_risk_operational_log_count = (
+            OperationalEventService.count_open_high_risk_events(db)
         )
 
         return AdminDashboardSummary(
@@ -176,7 +176,7 @@ class AdminDashboardService:
             audit_log_count=(
                 audit_log_count
             ),
-            unacknowledged_risk_log_count=(
-                unacknowledged_risk_log_count
+            open_high_risk_operational_log_count=(
+                open_high_risk_operational_log_count
             ),
         )

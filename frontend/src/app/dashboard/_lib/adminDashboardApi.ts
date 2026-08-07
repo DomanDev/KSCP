@@ -17,6 +17,7 @@ export type AdminDashboardSummary = {
 
   pending_ai_requests: number;
   audit_log_count: number;
+  unacknowledged_risk_log_count: number;
 };
 
 

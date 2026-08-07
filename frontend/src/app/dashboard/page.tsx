@@ -248,16 +248,16 @@ export default function DashboardPage() {
           icon: "schedule",
         },
         {
-          title: "감사 로그",
+          title: "미확인 위험 로그",
           value:
             summary
               ? String(
-                  summary.audit_log_count
+                  summary.unacknowledged_risk_log_count
                 )
               : "-",
           description:
-            "전체 감사 기록 기준",
-          bg: "bg-blue-50",
+            "확인이 필요한 고위험 감사 기록",
+          bg: "bg-red-50",
           href:
             "/dashboard/audit",
           isConnected: true,

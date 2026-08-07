@@ -19,6 +19,11 @@ type AuditLog = {
   ip_address: string | null;
   user_agent: string | null;
   metadata: Record<string, unknown> | null;
+  risk_level: "INFO" | "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  requires_review: boolean;
+  acknowledged_by_user_id: string | null;
+  acknowledged_by_name: string | null;
+  acknowledged_at: string | null;
   created_at: string;
 };
 
@@ -32,6 +37,8 @@ type AuditLogListResponse = {
 
 type AuditSortBy = "created_at" | "action" | "actor_role" | "target_type";
 type AuditSortOrder = "asc" | "desc";
+type AuditRiskLevel = "INFO" | "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+type AuditReviewStatus = "" | "unacknowledged" | "acknowledged";
 
 const PAGE_SIZE = 20;
 
@@ -42,6 +49,11 @@ const targetTypeLabels: Record<string, string> = {
   REPORT_REVISION: "검토본",
   FINAL_RESULT: "최종 결과",
   SYSTEM: "시스템",
+  PATIENT: "환자",
+  CAREGIVER_ASSIGNMENT: "간병인 배정",
+  CARE_RECORD: "돌봄 기록",
+  NOTIFICATION: "알림",
+  AUDIT_LOG: "감사 로그",
 };
 
 const actionLabels: Record<string, string> = {
@@ -62,6 +74,29 @@ const actionLabels: Record<string, string> = {
   USER_ACCOUNT_DISABLED: "사용자 계정 비활성화",
   USER_REQUESTED_AI_REPORT: "AI 보고서 생성 요청",
   ADMIN_DELETED_AI_REQUEST: "AI 생성 요청 삭제",
+  ADMIN_CREATED_USER: "관리자 사용자 생성",
+  ADMIN_UPDATED_USER: "관리자 사용자 정보 수정",
+  USER_ROLE_CHANGED: "사용자 역할 변경",
+  USER_ACCOUNT_ENABLED: "사용자 계정 활성화",
+  ADMIN_RESET_USER_PASSWORD: "관리자 비밀번호 재설정",
+  USER_CHANGED_PASSWORD: "사용자 비밀번호 변경",
+  PATIENT_DELETED: "환자 삭제",
+  ADMIN_VIEWED_PATIENT_DETAIL: "관리자 환자 상세 조회",
+  CAREGIVER_VIEWED_APPROVED_SCHEDULE: "간병인 승인 스케줄 조회",
+  CAREGIVER_ASSIGNMENT_REQUESTED: "간병인 배정 요청",
+  CAREGIVER_ASSIGNMENT_ACCEPTED: "간병인 배정 수락",
+  CAREGIVER_ASSIGNMENT_STARTED: "간병인 배정 시작",
+  CAREGIVER_ASSIGNMENT_REJECTED: "간병인 배정 거절",
+  CAREGIVER_ASSIGNMENT_CANCELLED: "간병인 배정 취소",
+  ADMIN_ACTIVATED_CAREGIVER_ASSIGNMENT: "관리자 배정 활성화",
+  CARE_RECORD_CREATED: "돌봄 기록 생성",
+  CARE_RECORD_UPDATED: "돌봄 기록 수정",
+  CARE_CHECKLIST_UPDATED: "돌봄 체크리스트 수정",
+  CARE_RECORD_RISK_DETECTED: "고위험 돌봄 기록 감지",
+  NOTIFICATION_DELIVERY_FAILED: "알림 전송 실패",
+  NOTIFICATION_RETRY_SUCCEEDED: "알림 재전송 성공",
+  AUDIT_RISK_ACKNOWLEDGED: "위험 로그 확인",
+  REPEATED_LOGIN_FAILURE_DETECTED: "반복 로그인 실패 감지",
 };
 
 const roleLabels: Record<string, string> = {
@@ -83,6 +118,14 @@ const metadataKeyLabels: Record<string, string> = {
   survey_response_id: "설문 응답 ID",
   report_revision_id: "검토본 ID",
   result_id: "결과 ID",
+  patient_id: "환자 ID",
+  assignment_id: "배정 ID",
+  care_record_id: "돌봄 기록 ID",
+  notification_id: "알림 ID",
+  risk_category: "위험 분류",
+  role_before: "변경 전 역할",
+  role_after: "변경 후 역할",
+  failure_count: "실패 횟수",
 };
 
 const targetTypeOptions = Object.entries(targetTypeLabels).map(
@@ -94,6 +137,8 @@ const actionOptions = Object.keys(actionLabels);
 function buildAuditQuery({
   targetType,
   action,
+  riskLevel,
+  reviewStatus,
   sortBy,
   sortOrder,
   page,
@@ -101,6 +146,8 @@ function buildAuditQuery({
 }: {
   targetType: string;
   action: string;
+  riskLevel: string;
+  reviewStatus: AuditReviewStatus;
   sortBy: AuditSortBy;
   sortOrder: AuditSortOrder;
   page: number;
@@ -118,6 +165,13 @@ function buildAuditQuery({
   }
   if (action.trim()) {
     query.set("action", action.trim());
+  }
+  if (riskLevel) {
+    query.set("risk_level", riskLevel);
+  }
+  if (reviewStatus) {
+    query.set("requires_review", "true");
+    query.set("acknowledged", String(reviewStatus === "acknowledged"));
   }
   if (snapshotAt) {
     query.set("created_to", snapshotAt);
@@ -187,6 +241,22 @@ function actionBadgeClass(action: string) {
   return "border-blue-200 bg-blue-50 text-blue-700";
 }
 
+function riskBadgeClass(riskLevel: AuditRiskLevel) {
+  if (riskLevel === "CRITICAL") {
+    return "border-red-300 bg-red-100 text-red-800";
+  }
+  if (riskLevel === "HIGH") {
+    return "border-orange-300 bg-orange-50 text-orange-800";
+  }
+  if (riskLevel === "MEDIUM") {
+    return "border-amber-200 bg-amber-50 text-amber-800";
+  }
+  if (riskLevel === "LOW") {
+    return "border-sky-200 bg-sky-50 text-sky-700";
+  }
+  return "border-slate-200 bg-slate-50 text-slate-600";
+}
+
 function formatMetadataValue(value: unknown) {
   if (typeof value === "boolean") {
     return value ? "성공" : "실패";
@@ -218,6 +288,8 @@ export default function AdminAuditPage() {
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [targetType, setTargetType] = useState("");
   const [action, setAction] = useState("");
+  const [riskLevel, setRiskLevel] = useState("");
+  const [reviewStatus, setReviewStatus] = useState<AuditReviewStatus>("");
   const [sortBy, setSortBy] = useState<AuditSortBy>("created_at");
   const [sortOrder, setSortOrder] = useState<AuditSortOrder>("desc");
   const [page, setPage] = useState(1);
@@ -233,6 +305,8 @@ export default function AdminAuditPage() {
     const query = buildAuditQuery({
       targetType,
       action,
+      riskLevel,
+      reviewStatus,
       sortBy,
       sortOrder,
       page,
@@ -275,12 +349,30 @@ export default function AdminAuditPage() {
       isCancelled = true;
       window.clearTimeout(timer);
     };
-  }, [targetType, action, sortBy, sortOrder, page]);
+  }, [targetType, action, riskLevel, reviewStatus, sortBy, sortOrder, page]);
+
+  async function acknowledgeRiskLog(auditLogId: string) {
+    try {
+      setErrorMessage("");
+      const updated = await apiClient<AuditLog>(
+        `/api/admin/audit-logs/${auditLogId}/acknowledge`,
+        { method: "POST" }
+      );
+      setAuditLogs((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item))
+      );
+    } catch (error) {
+      console.error(error);
+      setErrorMessage("위험 로그 확인 처리에 실패했습니다.");
+    }
+  }
 
   function resetFilters() {
     snapshotAtRef.current = null;
     setTargetType("");
     setAction("");
+    setRiskLevel("");
+    setReviewStatus("");
     setSortBy("created_at");
     setSortOrder("desc");
     setPage(1);
@@ -333,6 +425,39 @@ export default function AdminAuditPage() {
           </datalist>
 
           <select
+            value={riskLevel}
+            onChange={(event) => {
+              snapshotAtRef.current = null;
+              setRiskLevel(event.target.value);
+              setPage(1);
+            }}
+            aria-label="위험도"
+            className="min-w-[130px] rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm text-slate-600 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
+          >
+            <option value="">전체 위험도</option>
+            <option value="CRITICAL">CRITICAL</option>
+            <option value="HIGH">HIGH</option>
+            <option value="MEDIUM">MEDIUM</option>
+            <option value="LOW">LOW</option>
+            <option value="INFO">INFO</option>
+          </select>
+
+          <select
+            value={reviewStatus}
+            onChange={(event) => {
+              snapshotAtRef.current = null;
+              setReviewStatus(event.target.value as AuditReviewStatus);
+              setPage(1);
+            }}
+            aria-label="확인 상태"
+            className="min-w-[150px] rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm text-slate-600 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
+          >
+            <option value="">전체 확인 상태</option>
+            <option value="unacknowledged">미확인 위험 로그</option>
+            <option value="acknowledged">확인 완료 위험 로그</option>
+          </select>
+
+          <select
             value={sortBy}
             onChange={(event) => {
               snapshotAtRef.current = null;
@@ -380,15 +505,16 @@ export default function AdminAuditPage() {
         )}
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1100px] table-fixed border-collapse text-left text-sm">
+          <table className="w-full min-w-[1260px] table-fixed border-collapse text-left text-sm">
             <colgroup>
-              <col className="w-[12%]" />
-              <col className="w-[13%]" />
-              <col className="w-[17%]" />
               <col className="w-[11%]" />
-              <col className="w-[14%]" />
+              <col className="w-[12%]" />
+              <col className="w-[15%]" />
               <col className="w-[9%]" />
-              <col className="w-[24%]" />
+              <col className="w-[12%]" />
+              <col className="w-[8%]" />
+              <col className="w-[14%]" />
+              <col className="w-[19%]" />
             </colgroup>
             <thead>
               <tr className="border-b border-[#ead7c8] bg-[#fbfaf8] text-slate-700">
@@ -398,6 +524,7 @@ export default function AdminAuditPage() {
                 <th className="px-4 py-3 font-bold">엔티티</th>
                 <th className="px-4 py-3 font-bold">엔티티 ID</th>
                 <th className="px-4 py-3 font-bold">IP</th>
+                <th className="px-4 py-3 font-bold">위험도 / 확인</th>
                 <th className="px-4 py-3 font-bold">변경 내역</th>
               </tr>
             </thead>
@@ -406,7 +533,7 @@ export default function AdminAuditPage() {
               {isLoading ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={8}
                     className="px-4 py-12 text-center text-slate-500"
                   >
                     감사 로그를 불러오는 중입니다.
@@ -415,7 +542,7 @@ export default function AdminAuditPage() {
               ) : auditLogs.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={8}
                     className="px-4 py-12 text-center text-slate-500"
                   >
                     표시할 감사 로그가 없습니다.
@@ -482,6 +609,36 @@ export default function AdminAuditPage() {
                     </td>
                     <td className="break-words px-4 py-4 align-top text-xs">
                       {auditLog.ip_address ?? "-"}
+                    </td>
+                    <td className="px-4 py-4 align-top text-xs">
+                      <div className="flex flex-col items-start gap-2">
+                        <span
+                          className={`inline-flex rounded-md border px-2 py-1 font-semibold ${riskBadgeClass(
+                            auditLog.risk_level
+                          )}`}
+                        >
+                          {auditLog.risk_level}
+                        </span>
+                        {auditLog.requires_review && !auditLog.acknowledged_at && (
+                          <button
+                            type="button"
+                            onClick={() => acknowledgeRiskLog(auditLog.id)}
+                            className="rounded-md border border-[#c99a7f] bg-white px-2 py-1 font-semibold text-[#9a472f] transition hover:bg-[#fff4ed]"
+                          >
+                            확인
+                          </button>
+                        )}
+                        {auditLog.acknowledged_at && (
+                          <span
+                            title={`${auditLog.acknowledged_by_name ?? "관리자"} · ${formatDateTime(
+                              auditLog.acknowledged_at
+                            )}`}
+                            className="font-semibold text-emerald-700"
+                          >
+                            확인됨
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="break-words px-4 py-4 align-top text-xs text-slate-600">
                       {summarizeMetadata(auditLog.metadata)}

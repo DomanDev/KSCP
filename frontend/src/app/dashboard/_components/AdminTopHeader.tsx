@@ -48,7 +48,7 @@ const pageTitles: Array<{
   {
     href:
       "/dashboard/audit",
-    title: "감사 로그",
+    title: "감사·운영",
   },
 ];
 

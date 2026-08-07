@@ -31,7 +31,7 @@ const adminMenuItems: SidebarItem[] = [
   { label: "환자 관리", href: "/dashboard/patients", icon: "patients" },
   { label: "배정 관리", href: "/dashboard/assignments", icon: "assignments" },
   { label: "AI 승인", href: "/dashboard/ai-approvals", icon: "aiApprovals" },
-  { label: "감사", href: "/dashboard/audit", icon: "audit" },
+  { label: "감사·운영", href: "/dashboard/audit", icon: "audit" },
   { label: "메시지함", href: "/dashboard/notifications", icon: "notifications" },
 ];
 

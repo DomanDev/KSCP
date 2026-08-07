@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { apiClient } from "@/lib/apiClient";
+import { LogViewTabs } from "./_components/LogViewTabs";
 
 type AuditLog = {
   id: string;
@@ -376,7 +377,8 @@ export default function AdminAuditPage() {
   return (
     <>
       <header className="mb-4">
-        <h1 className="text-2xl font-bold text-slate-900">감사 로그</h1>
+        <h1 className="text-2xl font-bold text-slate-900">감사·운영</h1>
+        <LogViewTabs />
       </header>
 
       <section className="rounded-lg border border-[#ead7c8] bg-white p-5 shadow-sm">

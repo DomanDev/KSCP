@@ -17,6 +17,8 @@ import {
   getTodayScheduleTasks,
   isKoreaTodayWithinPeriod,
   startAcceptedAssignment,
+  canRequestCareCompletion,
+  requestAssignmentCompletion,
   type CaregiverPatientSurveySummary,
   type CareRecordResponse,
   type AssignedPatientResponse,
@@ -97,6 +99,11 @@ export default function CaregiverPatientDetailPage() {
   const [
     isStartingCare,
     setIsStartingCare,
+  ] = useState(false);
+
+  const [
+    isRequestingCompletion,
+    setIsRequestingCompletion,
   ] = useState(false);
 
   const [
@@ -402,6 +409,77 @@ export default function CaregiverPatientDetailPage() {
     }
   }
 
+  async function handleRequestCompletion() {
+    if (!patient) {
+      return;
+    }
+
+    if (
+      !canRequestCareCompletion(
+        patient.assignment_status,
+        patient.assignment_end_date,
+        patient
+          .caregiver_completion_requested_at
+      )
+    ) {
+      return;
+    }
+
+    const confirmed =
+      window.confirm(
+        `${patient.patient_name} 환자의 돌봄 완료를 요청하시겠습니까?\n\n` +
+          "완료 요청 후에는 돌봄 기록을 수정할 수 없으며, " +
+          "보호자가 별점과 후기를 작성하고 확인하면 최종 완료됩니다."
+      );
+
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      setIsRequestingCompletion(
+        true
+      );
+      setActionMessage("");
+      setActionErrorMessage("");
+
+      const updatedAssignment =
+        await requestAssignmentCompletion(
+          patient.assignment_id
+        );
+
+      setPatient((current) =>
+        current
+          ? {
+              ...current,
+              caregiver_completion_requested_at:
+                updatedAssignment
+                  .caregiver_completion_requested_at,
+            }
+          : current
+      );
+
+      setActionMessage(
+        `${patient.patient_name} 환자의 돌봄 완료 확인을 보호자에게 요청했습니다.`
+      );
+    } catch (error) {
+      console.error(error);
+
+      setActionMessage("");
+
+      setActionErrorMessage(
+        getCaregiverApiErrorMessage(
+          error,
+          "돌봄 완료 요청을 처리하지 못했습니다."
+        )
+      );
+    } finally {
+      setIsRequestingCompletion(
+        false
+      );
+    }
+  }
+
   if (isLoading) {
     return (
       <section className="rounded-3xl border border-dashed border-[#ead7c8] bg-white p-10 text-center text-sm text-slate-400 shadow-sm">
@@ -427,8 +505,34 @@ export default function CaregiverPatientDetailPage() {
     );
   }
 
-  const statusText = statusLabel[patient.assignment_status] ?? patient.assignment_status;
-  const canStartCare =isKoreaTodayWithinPeriod(patient.assignment_start_date, patient.assignment_end_date);
+  const isCompletionPending =
+    patient.assignment_status ===
+      "ACTIVE" &&
+    patient
+      .caregiver_completion_requested_at !==
+      null;
+
+  const canCompleteCare =
+    canRequestCareCompletion(
+      patient.assignment_status,
+      patient.assignment_end_date,
+      patient
+        .caregiver_completion_requested_at
+    );
+
+  const statusText =
+    isCompletionPending
+      ? "완료 확인 대기"
+      : statusLabel[
+          patient.assignment_status
+        ] ??
+        patient.assignment_status;
+
+  const canStartCare =
+    isKoreaTodayWithinPeriod(
+      patient.assignment_start_date,
+      patient.assignment_end_date
+    );
   const diagnosisText = patient.diagnosis?.trim() || "진단 정보 없음";
   const mobilityText = patient.mobility_status?.trim() || "이동 정보 없음";
   const patientAddress = patient.address?.trim() ?? "";
@@ -528,26 +632,55 @@ export default function CaregiverPatientDetailPage() {
                 ▤ 설문 정보
               </button>
 
-              <Link
-                href={
-                  (
-                    "/caregiver/" +
-                    "care-records" +
-                    `?assignmentId=${encodeURIComponent(
-                      patient.assignment_id
-                    )}` +
-                    `&patientId=${encodeURIComponent(
-                      patient.patient_id
-                    )}` +
-                    `&careDate=${encodeURIComponent(
-                      getKoreaDateKey()
-                    )}`
-                  )
-                }
-                className="inline-flex w-full justify-center rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34] sm:w-auto"
-              >
-                ✎ 돌봄 기록 작성
-              </Link>
+              {!isCompletionPending && (
+                <Link
+                  href={
+                    (
+                      "/caregiver/" +
+                      "care-records" +
+                      `?assignmentId=${encodeURIComponent(
+                        patient.assignment_id
+                      )}` +
+                      `&patientId=${encodeURIComponent(
+                        patient.patient_id
+                      )}` +
+                      `&careDate=${encodeURIComponent(
+                        getKoreaDateKey()
+                      )}`
+                    )
+                  }
+                  className="inline-flex w-full justify-center rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34] sm:w-auto"
+                >
+                  ✎ 기록 작성
+                </Link>
+              )}
+
+              {canCompleteCare && (
+                <button
+                  type="button"
+                  disabled={
+                    isRequestingCompletion
+                  }
+                  onClick={() => {
+                    void handleRequestCompletion();
+                  }}
+                  className="inline-flex w-full justify-center rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 sm:w-auto"
+                >
+                  {isRequestingCompletion
+                    ? "처리 중..."
+                    : "✓ 돌봄 완료"}
+                </button>
+              )}
+
+              {isCompletionPending && (
+                <button
+                  type="button"
+                  disabled
+                  className="inline-flex w-full cursor-not-allowed justify-center rounded-xl border border-amber-200 bg-amber-50 px-5 py-3 text-sm font-semibold text-amber-700 sm:w-auto"
+                >
+                  보호자 확인 대기
+                </button>
+              )}
             </div>
           )}
         </div>

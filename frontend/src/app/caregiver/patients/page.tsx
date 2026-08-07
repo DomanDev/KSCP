@@ -19,6 +19,8 @@ import {
   isKoreaTodayWithinPeriod,
   loadAssignedPatientsWithSchedules,
   startAcceptedAssignment,
+  canRequestCareCompletion,
+  requestAssignmentCompletion,
   type AssignedPatientWithSchedule,
   type CareRecordResponse,
 } from "../_lib/caregiverApi";
@@ -31,6 +33,7 @@ const statusLabel: Record<string, string> = {
 const statusClassName: Record<string, string> = {
   수락됨: "border-green-200 bg-green-50 text-green-700",
   진행중: "border-blue-200 bg-blue-50 text-blue-700",
+  "완료 확인 대기": "border-amber-200 bg-amber-50 text-amber-700",
   대기: "border-amber-200 bg-amber-50 text-amber-700",
 };
 
@@ -264,6 +267,86 @@ export default function CaregiverPatientsPage() {
       }
     }
 
+  async function handleRequestCompletion(
+    row: AssignedPatientWithSchedule
+  ) {
+    const patient = row.patient;
+
+    if (
+      !canRequestCareCompletion(
+        patient.assignment_status,
+        patient.assignment_end_date,
+        patient
+          .caregiver_completion_requested_at
+      )
+    ) {
+      return;
+    }
+
+    const confirmed =
+      window.confirm(
+        `${patient.patient_name} 환자의 돌봄 완료를 요청하시겠습니까?\n\n` +
+          "완료 요청 후에는 돌봄 기록을 수정할 수 없으며, " +
+          "보호자가 확인하면 최종 완료됩니다."
+      );
+
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      setWorkingAssignmentId(
+        patient.assignment_id
+      );
+      setSuccessMessage("");
+      setErrorMessage("");
+
+      const updatedAssignment =
+        await requestAssignmentCompletion(
+          patient.assignment_id
+        );
+
+      setRows((current) =>
+        current.map((currentRow) => {
+          if (
+            currentRow.patient
+              .assignment_id !==
+            updatedAssignment.id
+          ) {
+            return currentRow;
+          }
+
+          return {
+            ...currentRow,
+            patient: {
+              ...currentRow.patient,
+              caregiver_completion_requested_at:
+                updatedAssignment
+                  .caregiver_completion_requested_at,
+            },
+          };
+        })
+      );
+
+      setSuccessMessage(
+        `${patient.patient_name} 환자의 돌봄 완료 확인을 보호자에게 요청했습니다.`
+      );
+    } catch (error) {
+      console.error(error);
+
+      setSuccessMessage("");
+
+      setErrorMessage(
+        getCaregiverApiErrorMessage(
+          error,
+          "돌봄 완료 요청을 처리하지 못했습니다."
+        )
+      );
+    } finally {
+      setWorkingAssignmentId(null);
+    }
+  }
+
   return (
     <>
       <header className="mb-5 rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm sm:p-6">
@@ -329,6 +412,9 @@ export default function CaregiverPatientsPage() {
                   row
                 )
               }
+              onRequestCompletion={() =>
+                void handleRequestCompletion(row)
+              }
               onWriteRecord={() =>
                 router.push(
                   (
@@ -363,6 +449,7 @@ function PatientCard({
   onOpen,
   onStartCare,
   onWriteRecord,
+  onRequestCompletion,
 }: {
   row: AssignedPatientWithSchedule;
   record: CareRecordResponse | null;
@@ -370,8 +457,23 @@ function PatientCard({
   onOpen: () => void;
   onStartCare: () => void;
   onWriteRecord: () => void;
+  onRequestCompletion: () => void;
 }) {
   const patient = row.patient;
+  const canCompleteCare =
+    canRequestCareCompletion(
+      patient.assignment_status,
+      patient.assignment_end_date,
+      patient
+        .caregiver_completion_requested_at
+    );
+
+  const isCompletionPending =
+    patient.assignment_status ===
+      "ACTIVE" &&
+    patient
+      .caregiver_completion_requested_at !==
+      null;
   const canStartCare =
     isKoreaTodayWithinPeriod(
       patient.assignment_start_date,
@@ -396,7 +498,13 @@ function PatientCard({
 
   const progress =
     checklistProgress.rate;
-  const statusText = statusLabel[patient.assignment_status] ?? patient.assignment_status;
+  const statusText =
+    isCompletionPending
+      ? "완료 확인 대기"
+      : statusLabel[
+          patient.assignment_status
+        ] ??
+        patient.assignment_status;
   const borderTone = patient.assignment_status === "ACCEPTED" ? "border-t-green-400" : "border-t-blue-500";
   const buildingInfo = getProfileText(
     patient.profile,
@@ -505,16 +613,45 @@ function PatientCard({
               : "돌봄 시작"}
           </button>
         ) : (
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              onWriteRecord();
-            }}
-            className="rounded-xl border border-[#ead7c8] bg-[#b85c3d] px-4 py-2 text-sm font-semibold text-white text-slate-700 transition hover:bg-[#a64f34]"
-          >
-            기록 작성
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                onWriteRecord();
+              }}
+              disabled={isCompletionPending}
+              className="rounded-xl bg-[#b85c3d] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:bg-slate-300"
+            >
+              기록 작성
+            </button>
+
+            {canCompleteCare && (
+              <button
+                type="button"
+                disabled={isWorking}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onRequestCompletion();
+                }}
+                className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+              >
+                {isWorking
+                  ? "처리 중..."
+                  : "돌봄 완료"}
+              </button>
+            )}
+
+            {isCompletionPending && (
+              <button
+                type="button"
+                disabled
+                className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-700"
+              >
+                보호자 확인 대기
+              </button>
+            )}
+          </div>
         )}
       </div>
     </article>

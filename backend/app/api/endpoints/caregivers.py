@@ -53,6 +53,10 @@ def build_assigned_patient_read(
         assignment_status=assignment.status,
         assignment_start_date=assignment.start_date,
         assignment_end_date=assignment.end_date,
+        caregiver_completion_requested_at=(
+            assignment
+            .caregiver_completion_requested_at
+        ),
         hourly_rate=assignment.hourly_rate,
         assignment_memo=assignment.memo,
 

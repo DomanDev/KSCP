@@ -148,6 +148,9 @@ export type AssignedPatientResponse = {
 
   assignment_start_date: string;
   assignment_end_date: string;
+  caregiver_completion_requested_at:
+  | string
+  | null;
   hourly_rate:
     | string
     | number
@@ -823,5 +826,20 @@ export function getCaregiverApiErrorMessage(
   return (
     error.message.trim() ||
     fallback
+  );
+}
+
+export function canRequestCareCompletion(
+  assignmentStatus: string,
+  assignmentEndDate: string,
+  completionRequestedAt:
+    | string
+    | null
+) {
+  return (
+    assignmentStatus === "ACTIVE" &&
+    completionRequestedAt === null &&
+    getKoreaDateKey() >=
+      assignmentEndDate
   );
 }

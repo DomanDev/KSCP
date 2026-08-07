@@ -182,6 +182,7 @@ class CaregiverAssignedPatientRead(BaseModel):
     assignment_status: str
     assignment_start_date: date
     assignment_end_date: date
+    caregiver_completion_requested_at: datetime | None
     hourly_rate: Decimal | None
     assignment_memo: str | None
 

@@ -68,8 +68,6 @@ const actionLabels: Record<string, string> = {
   ADMIN_UPDATED_REPORT_REVISION: "검토본 수정",
   ADMIN_APPROVED_REPORT_REVISION: "검토본 최종 승인",
   USER_VIEWED_FINAL_RESULT: "최종 결과 조회",
-  ADMIN_VIEWED_AUDIT_LOG: "감사 로그 조회",
-  AI_GENERATION_FAILED: "AI 생성 실패",
   ADMIN_VIEWED_SURVEY_RESPONSE: "설문 응답 조회",
   USER_ACCOUNT_DISABLED: "사용자 계정 비활성화",
   USER_REQUESTED_AI_REPORT: "AI 보고서 생성 요청",
@@ -92,9 +90,6 @@ const actionLabels: Record<string, string> = {
   CARE_RECORD_CREATED: "돌봄 기록 생성",
   CARE_RECORD_UPDATED: "돌봄 기록 수정",
   CARE_CHECKLIST_UPDATED: "돌봄 체크리스트 수정",
-  CARE_RECORD_RISK_DETECTED: "고위험 돌봄 기록 감지",
-  NOTIFICATION_DELIVERY_FAILED: "알림 전송 실패",
-  NOTIFICATION_RETRY_SUCCEEDED: "알림 재전송 성공",
   AUDIT_RISK_ACKNOWLEDGED: "위험 로그 확인",
   REPEATED_LOGIN_FAILURE_DETECTED: "반복 로그인 실패 감지",
 };

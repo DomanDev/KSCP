@@ -246,15 +246,10 @@ def test_unexpected_ai_request_failure_is_safe_and_audited(
     db = context["db"]
     db.expire_all()
 
-    audit_log = (
+    removed_operational_log = (
         db.query(AuditLog)
         .filter(
-            AuditLog.action
-            == (
-                AuditLogAction
-                .AI_GENERATION_FAILED
-                .value
-            ),
+            AuditLog.action == "AI_GENERATION_FAILED",
             AuditLog.target_id
             == (
                 context[
@@ -268,26 +263,4 @@ def test_unexpected_ai_request_failure_is_safe_and_audited(
         .first()
     )
 
-    assert audit_log is not None
-
-    assert (
-        audit_log.event_metadata[
-            "success"
-        ]
-        is False
-    )
-
-    assert (
-        audit_log.event_metadata[
-            "safe_failure_category"
-        ]
-        == "AI_REQUEST_CREATION_FAILED"
-    )
-
-    assert (
-        "internal-secret-error-detail"
-        not in str(
-            audit_log.event_metadata
-        )
-    )
-    
+    assert removed_operational_log is None

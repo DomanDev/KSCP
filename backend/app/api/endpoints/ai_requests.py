@@ -28,43 +28,6 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
-def _record_ai_request_failure(
-    db: Session,
-    *,
-    request: Request,
-    current_user: User,
-    response_id: UUID,
-    failure_category: str,
-) -> None:
-    AuditService.create_audit_log(
-        db,
-        actor_user_id=current_user.id,
-        actor_role=AuditActorRole.USER,
-        action=(
-            AuditLogAction
-            .AI_GENERATION_FAILED
-        ),
-        target_type=(
-            AuditTargetType
-            .SURVEY_RESPONSE
-        ),
-        target_id=response_id,
-        target_user_id=current_user.id,
-        metadata={
-            "endpoint": (
-                "create_ai_request"
-            ),
-            "success": False,
-            "safe_failure_category": (
-                failure_category
-            ),
-            "survey_response_id": (
-                response_id
-            ),
-        },
-        request=request,
-    )
-    
 @router.post(
     "/from-response/{response_id}",
     response_model=AIRequestRead,
@@ -246,16 +209,6 @@ def create_ai_request(
             response_id,
         )
 
-        _record_ai_request_failure(
-            db,
-            request=request,
-            current_user=current_user,
-            response_id=response_id,
-            failure_category=(
-                "AI_REQUEST_INPUT_BUILD_FAILED"
-            ),
-        )
-
         raise HTTPException(
             status_code=(
                 status.HTTP_500_INTERNAL_SERVER_ERROR
@@ -293,16 +246,6 @@ def create_ai_request(
             ),
             current_user.id,
             response_id,
-        )
-
-        _record_ai_request_failure(
-            db,
-            request=request,
-            current_user=current_user,
-            response_id=response_id,
-            failure_category=(
-                "AI_REQUEST_CREATION_FAILED"
-            ),
         )
 
         raise HTTPException(

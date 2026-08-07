@@ -37,8 +37,6 @@ class AuditService:
         "patient_id",
         "assignment_id",
         "care_record_id",
-        "notification_id",
-        "risk_category",
         "role_before",
         "role_after",
         "failure_count",
@@ -263,7 +261,6 @@ class AuditService:
         metadata: dict[str, Any] | None = None,
     ) -> tuple[AuditRiskLevel, bool]:
         high_actions = {
-            AuditLogAction.AI_GENERATION_FAILED,
             AuditLogAction.ADMIN_APPROVED_REPORT_REVISION,
             AuditLogAction.USER_ACCOUNT_DISABLED,
             AuditLogAction.USER_ROLE_CHANGED,
@@ -273,8 +270,6 @@ class AuditService:
             AuditLogAction.ADMIN_DELETED_AI_REQUEST,
             AuditLogAction.CAREGIVER_ASSIGNMENT_CANCELLED,
             AuditLogAction.ADMIN_ACTIVATED_CAREGIVER_ASSIGNMENT,
-            AuditLogAction.CARE_RECORD_RISK_DETECTED,
-            AuditLogAction.NOTIFICATION_DELIVERY_FAILED,
             AuditLogAction.REPEATED_LOGIN_FAILURE_DETECTED,
         }
         medium_actions = {

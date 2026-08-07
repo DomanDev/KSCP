@@ -24,7 +24,7 @@ from app.models.in_app_notification import (
 )
 from app.models.patient import Patient
 from app.models.user import User, UserRole
-from app.models.audit_log import AuditLog, AuditLogAction, AuditRiskLevel
+from app.models.audit_log import AuditLog
 from app.services.auth_service import AuthService
 
 
@@ -592,7 +592,7 @@ def test_empty_record_does_not_notify_until_detail_is_added(
     )
 
 
-def test_high_risk_record_creates_reviewable_sanitized_audit_log(
+def test_high_risk_record_is_saved_without_operational_audit_event(
     care_record_context,
 ) -> None:
     context = care_record_context
@@ -616,17 +616,24 @@ def test_high_risk_record_creates_reviewable_sanitized_audit_log(
 
     db = SessionLocal()
     try:
+        removed_operational_log = (
+            db.query(AuditLog)
+            .filter(
+                AuditLog.action == "CARE_RECORD_RISK_DETECTED",
+                AuditLog.target_id == uuid.UUID(response.json()["id"]),
+            )
+            .first()
+        )
+        assert removed_operational_log is None
         risk_log = (
             db.query(AuditLog)
             .filter(
-                AuditLog.action == AuditLogAction.CARE_RECORD_RISK_DETECTED.value,
+                AuditLog.action == "CARE_RECORD_CREATED",
                 AuditLog.target_id == uuid.UUID(response.json()["id"]),
             )
             .one()
         )
-        assert risk_log.risk_level == AuditRiskLevel.HIGH.value
-        assert risk_log.requires_review is True
-        assert risk_log.event_metadata["risk_category"] == "FALL"
+        assert "risk_category" not in risk_log.event_metadata
         assert "관찰" not in str(risk_log.event_metadata)
         assert "handover" not in str(risk_log.event_metadata)
     finally:

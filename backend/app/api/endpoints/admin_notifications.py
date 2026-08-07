@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_admin
@@ -11,11 +11,9 @@ from app.models.notification import (
     NotificationType,
 )
 from app.models.user import User
-from app.models.audit_log import AuditActorRole, AuditLogAction, AuditTargetType
 from app.schemas.notification import AdminNotificationRead
 from app.services.email_provider_factory import get_configured_email_provider
 from app.services.notification_service import NotificationService
-from app.services.audit_service import AuditService
 
 router = APIRouter()
 
@@ -106,9 +104,8 @@ def get_notification_detail(
 @router.post("/{notification_id}/send", response_model=AdminNotificationRead)
 def send_notification(
     notification_id: UUID,
-    request: Request,
     db: Session = Depends(get_db),
-    current_admin: User = Depends(require_admin),
+    _current_admin: User = Depends(require_admin),
 ) -> AdminNotificationRead:
     if NotificationService.get_notification_by_id(db, notification_id) is None:
         raise HTTPException(
@@ -129,34 +126,14 @@ def send_notification(
             detail=str(exc),
         )
 
-    if notification.status == NotificationStatus.FAILED.value:
-        AuditService.create_audit_log(
-            db,
-            actor_user_id=current_admin.id,
-            actor_role=AuditActorRole.ADMIN,
-            action=AuditLogAction.NOTIFICATION_DELIVERY_FAILED,
-            target_type=AuditTargetType.NOTIFICATION,
-            target_id=notification.id,
-            target_user_id=notification.user_id,
-            metadata={
-                "endpoint": "send_notification",
-                "success": False,
-                "notification_id": notification.id,
-                "safe_failure_category": "delivery_failed",
-                "status_after": notification.status,
-            },
-            request=request,
-        )
-
     return AdminNotificationRead.model_validate(notification)
 
 
 @router.post("/{notification_id}/retry", response_model=AdminNotificationRead)
 def retry_notification(
     notification_id: UUID,
-    request: Request,
     db: Session = Depends(get_db),
-    current_admin: User = Depends(require_admin),
+    _current_admin: User = Depends(require_admin),
 ) -> AdminNotificationRead:
     if NotificationService.get_notification_by_id(db, notification_id) is None:
         raise HTTPException(
@@ -176,32 +153,5 @@ def retry_notification(
             status_code=status.HTTP_409_CONFLICT,
             detail=str(exc),
         )
-
-    action = (
-        AuditLogAction.NOTIFICATION_RETRY_SUCCEEDED
-        if notification.status == NotificationStatus.SENT.value
-        else AuditLogAction.NOTIFICATION_DELIVERY_FAILED
-    )
-    AuditService.create_audit_log(
-        db,
-        actor_user_id=current_admin.id,
-        actor_role=AuditActorRole.ADMIN,
-        action=action,
-        target_type=AuditTargetType.NOTIFICATION,
-        target_id=notification.id,
-        target_user_id=notification.user_id,
-        metadata={
-            "endpoint": "retry_notification",
-            "success": notification.status == NotificationStatus.SENT.value,
-            "notification_id": notification.id,
-            "safe_failure_category": (
-                "delivery_failed"
-                if notification.status == NotificationStatus.FAILED.value
-                else None
-            ),
-            "status_after": notification.status,
-        },
-        request=request,
-    )
 
     return AdminNotificationRead.model_validate(notification)

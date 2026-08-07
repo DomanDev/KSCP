@@ -22,8 +22,8 @@ NEW_ACTIONS = (
     "'ADMIN_CREATED_AI_REPORT', 'ADMIN_TRIGGERED_AI_GENERATION', "
     "'ADMIN_VIEWED_AI_REPORT', 'ADMIN_CREATED_REPORT_REVISION', "
     "'ADMIN_UPDATED_REPORT_REVISION', 'ADMIN_APPROVED_REPORT_REVISION', "
-    "'USER_VIEWED_FINAL_RESULT', 'USER_LOGIN_FAILED', 'AI_GENERATION_FAILED', "
-    "'ADMIN_VIEWED_SURVEY_RESPONSE', 'ADMIN_VIEWED_AUDIT_LOG', "
+    "'USER_VIEWED_FINAL_RESULT', 'USER_LOGIN_FAILED', "
+    "'ADMIN_VIEWED_SURVEY_RESPONSE', "
     "'USER_ACCOUNT_DISABLED', 'USER_REQUESTED_AI_REPORT', "
     "'ADMIN_DELETED_AI_REQUEST', 'ADMIN_CREATED_USER', "
     "'ADMIN_UPDATED_USER', 'USER_ROLE_CHANGED', 'USER_ACCOUNT_ENABLED', "
@@ -34,8 +34,7 @@ NEW_ACTIONS = (
     "'CAREGIVER_ASSIGNMENT_CANCELLED', "
     "'ADMIN_ACTIVATED_CAREGIVER_ASSIGNMENT', 'CARE_RECORD_CREATED', "
     "'CARE_RECORD_UPDATED', 'CARE_CHECKLIST_UPDATED', "
-    "'CARE_RECORD_RISK_DETECTED', 'NOTIFICATION_DELIVERY_FAILED', "
-    "'NOTIFICATION_RETRY_SUCCEEDED', 'AUDIT_RISK_ACKNOWLEDGED', "
+    "'AUDIT_RISK_ACKNOWLEDGED', "
     "'REPEATED_LOGIN_FAILURE_DETECTED'"
 )
 
@@ -54,6 +53,18 @@ OLD_ACTIONS = (
 def upgrade() -> None:
     op.drop_constraint("ck_audit_logs_action_valid", "audit_logs", type_="check")
     op.drop_constraint("ck_audit_logs_target_type_valid", "audit_logs", type_="check")
+    op.execute(
+        """
+        DELETE FROM audit_logs
+        WHERE action IN (
+            'CARE_RECORD_RISK_DETECTED',
+            'AI_GENERATION_FAILED',
+            'NOTIFICATION_DELIVERY_FAILED',
+            'NOTIFICATION_RETRY_SUCCEEDED',
+            'ADMIN_VIEWED_AUDIT_LOG'
+        )
+        """
+    )
     op.create_check_constraint(
         "ck_audit_logs_action_valid",
         "audit_logs",
@@ -96,8 +107,8 @@ def upgrade() -> None:
         UPDATE audit_logs
         SET risk_level = CASE
             WHEN action IN (
-                'AI_GENERATION_FAILED', 'ADMIN_APPROVED_REPORT_REVISION',
-                'USER_ACCOUNT_DISABLED', 'ADMIN_DELETED_AI_REQUEST'
+                'ADMIN_APPROVED_REPORT_REVISION', 'USER_ACCOUNT_DISABLED',
+                'ADMIN_DELETED_AI_REQUEST'
             ) THEN 'HIGH'
             WHEN action = 'ADMIN_TRIGGERED_AI_GENERATION'
                  AND COALESCE((metadata->>'success')::boolean, true) = false THEN 'HIGH'

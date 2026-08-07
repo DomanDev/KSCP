@@ -175,7 +175,7 @@ def test_admin_can_list_audit_logs_with_pagination_and_filters(
     view_log = (
         db.query(AuditLog)
         .filter(
-            AuditLog.action == AuditLogAction.ADMIN_VIEWED_AUDIT_LOG.value,
+            AuditLog.action == "ADMIN_VIEWED_AUDIT_LOG",
             AuditLog.request_id == request_id,
         )
         .first()
@@ -323,7 +323,7 @@ def test_admin_can_get_audit_log_detail(admin_audit_log_context) -> None:
     view_log = (
         db.query(AuditLog)
         .filter(
-            AuditLog.action == AuditLogAction.ADMIN_VIEWED_AUDIT_LOG.value,
+            AuditLog.action == "ADMIN_VIEWED_AUDIT_LOG",
             AuditLog.request_id == request_id,
         )
         .first()

@@ -299,29 +299,9 @@ def upsert_my_daily_care_record(
             "care_record_id": record.id,
             "assignment_id": assignment.id,
             "patient_id": assignment.patient_id,
-            "risk_category": record.risk_category,
         },
         request=request,
     )
-    if record.risk_level == "HIGH":
-        AuditService.create_audit_log(
-            db,
-            actor_user_id=current_user.id,
-            actor_role=AuditActorRole.USER,
-            action=AuditLogAction.CARE_RECORD_RISK_DETECTED,
-            target_type=AuditTargetType.CARE_RECORD,
-            target_id=record.id,
-            target_user_id=assignment.guardian_id,
-            metadata={
-                "endpoint": "upsert_my_daily_care_record",
-                "success": True,
-                "care_record_id": record.id,
-                "assignment_id": assignment.id,
-                "patient_id": assignment.patient_id,
-                "risk_category": record.risk_category,
-            },
-            request=request,
-        )
     return record
 
 @router.put(

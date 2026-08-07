@@ -66,10 +66,10 @@ def test_audit_creation_failure_returns_none_without_raising() -> None:
     assert db.rolled_back is True
 
 
-def test_audit_risk_classifier_marks_high_value_events_for_review() -> None:
+def test_audit_risk_classifier_marks_security_events_for_review() -> None:
     risk_level, requires_review = AuditService.classify_event(
-        AuditLogAction.CARE_RECORD_RISK_DETECTED,
-        {"risk_category": "FALL"},
+        AuditLogAction.PATIENT_DELETED,
+        {"patient_id": str(uuid.uuid4())},
     )
 
     assert risk_level == AuditRiskLevel.HIGH
@@ -90,7 +90,7 @@ def test_failed_generation_is_high_risk_but_success_is_informational() -> None:
     assert succeeded == (AuditRiskLevel.INFO, False)
 
 
-def test_audit_metadata_allows_only_safe_risk_references() -> None:
+def test_audit_metadata_excludes_operational_and_sensitive_care_details() -> None:
     patient_id = uuid.uuid4()
     record_id = uuid.uuid4()
 
@@ -109,6 +109,5 @@ def test_audit_metadata_allows_only_safe_risk_references() -> None:
     assert sanitized == {
         "patient_id": str(patient_id),
         "care_record_id": str(record_id),
-        "risk_category": "FALL",
         "failure_count": 5,
     }

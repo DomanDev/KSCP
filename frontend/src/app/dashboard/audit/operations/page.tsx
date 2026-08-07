@@ -331,6 +331,17 @@ export default function AdminOperationalEventsPage() {
             <option value="CARE">돌봄</option>
           </select>
           <select
+            value={eventType}
+            onChange={(e) => { snapshotAtRef.current = null; setEventType(e.target.value); setPage(1); }}
+            aria-label="로그 유형"
+            className="min-w-[190px] flex-[2] rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm sm:flex-none"
+          >
+            <option value="">전체 로그 유형</option>
+            {Object.entries(eventTypeLabels).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+          <select
             value={severity}
             onChange={(e) => { snapshotAtRef.current = null; setSeverity(e.target.value); setPage(1); }}
             aria-label="심각도"
@@ -353,17 +364,6 @@ export default function AdminOperationalEventsPage() {
             <option value="OPEN">미확인</option>
             <option value="ACKNOWLEDGED">확인됨</option>
             <option value="RESOLVED">해결됨</option>
-          </select>
-          <select
-            value={eventType}
-            onChange={(e) => { snapshotAtRef.current = null; setEventType(e.target.value); setPage(1); }}
-            aria-label="로그 유형"
-            className="min-w-[190px] flex-[2] rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm sm:flex-none"
-          >
-            <option value="">전체 로그 유형</option>
-            {Object.entries(eventTypeLabels).map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
           </select>
           <select
             value={sortOrder}

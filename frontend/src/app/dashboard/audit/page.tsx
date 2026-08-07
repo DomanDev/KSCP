@@ -382,7 +382,7 @@ export default function AdminAuditPage() {
       </header>
 
       <section className="rounded-lg border border-[#ead7c8] bg-white p-5 shadow-sm">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+        <div className="flex flex-wrap items-center gap-3">
           <select
             value={targetType}
             onChange={(event) => {
@@ -390,9 +390,10 @@ export default function AdminAuditPage() {
               setTargetType(event.target.value);
               setPage(1);
             }}
+            aria-label="감사 대상"
             className="min-w-[180px] rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm text-slate-600 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
           >
-            <option value="">전체</option>
+            <option value="">전체 대상</option>
             {targetTypeOptions.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
@@ -400,26 +401,23 @@ export default function AdminAuditPage() {
             ))}
           </select>
 
-          <input
+          <select
             value={action}
             onChange={(event) => {
               snapshotAtRef.current = null;
               setAction(event.target.value);
               setPage(1);
             }}
-            list="audit-action-options"
-            placeholder="액션 선택 또는 입력"
-            className="w-full rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15 lg:max-w-sm"
-          />
-          <datalist id="audit-action-options">
+            aria-label="감사 행위"
+            className="min-w-[210px] rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm text-slate-600 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
+          >
+            <option value="">전체 행위</option>
             {actionOptions.map((option) => (
-              <option
-                key={option}
-                value={option}
-                label={actionLabels[option]}
-              />
+              <option key={option} value={option}>
+                {actionLabels[option]}
+              </option>
             ))}
-          </datalist>
+          </select>
 
           <select
             value={riskLevel}

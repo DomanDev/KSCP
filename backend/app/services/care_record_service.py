@@ -25,6 +25,7 @@ from app.models.patient import (
 from app.services.in_app_notification_service import (
     InAppNotificationService,
 )
+from app.services.operational_event_service import OperationalEventService
 
 def has_substantive_care_detail(
     record: CareRecord,
@@ -87,6 +88,7 @@ class CareRecordService:
         assignment:
             CaregiverAssignment,
         caregiver_id: UUID,
+        actor_user_id: UUID,
         payload: CareRecordUpsert,
     ) -> CareRecord:
         record = (
@@ -239,6 +241,14 @@ class CareRecordService:
 
         db.commit()
         db.refresh(record)
+
+        OperationalEventService.track_care_record_risk_safely(
+            db,
+            care_record_id=record.id,
+            target_user_id=assignment.guardian_id,
+            high_risk=record.risk_level == "HIGH",
+            actor_user_id=actor_user_id,
+        )
 
         return record
 

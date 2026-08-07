@@ -38,6 +38,7 @@ from app.services.ai_provider_factory import (
 )
 from app.services.ai_report_service import AIReportService
 from app.services.audit_service import AuditService
+from app.services.operational_event_service import OperationalEventService
 from app.services.report_revision_service import (
     ReportRevisionService,
 )
@@ -252,6 +253,20 @@ def approve_and_generate_ai_report(
     except Exception:
         db.rollback()
         raise
+
+    OperationalEventService.track_ai_generation_outcome_safely(
+        db,
+        ai_report_id=report.id,
+        survey_response_id=report.survey_response_id,
+        target_user_id=report.user_id,
+        generated=(
+            report.generation_status
+            == AIReportGenerationStatus.GENERATED.value
+        ),
+        safe_error_message=report.error_message,
+        actor_user_id=current_admin.id,
+        request_id=request.headers.get("x-request-id"),
+    )
 
     AuditService.create_audit_log(
         db,

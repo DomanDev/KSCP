@@ -320,3 +320,133 @@ def test_event_type_rejects_unrelated_target_type():
             target_type=OperationalEventTargetType.CARE_RECORD,
             target_id=uuid4(),
         )
+
+
+def test_ai_failure_is_grouped_by_survey_response_without_raw_error(monkeypatch):
+    captured = {}
+    monkeypatch.setattr(
+        OperationalEventService,
+        "record_event_safely",
+        lambda _db, **kwargs: captured.update(kwargs),
+    )
+    ai_report_id = uuid4()
+    survey_response_id = uuid4()
+
+    OperationalEventService.track_ai_generation_outcome_safely(
+        FakeSession(),
+        ai_report_id=ai_report_id,
+        survey_response_id=survey_response_id,
+        target_user_id=uuid4(),
+        generated=False,
+        safe_error_message="AI generation provider timed out.",
+    )
+
+    assert captured["target_type"] == OperationalEventTargetType.SURVEY_RESPONSE
+    assert captured["target_id"] == survey_response_id
+    assert captured["safe_failure_category"] == "provider_timeout"
+    assert captured["metadata"] == {
+        "endpoint": "ai_generation",
+        "success": False,
+        "ai_report_id": ai_report_id,
+    }
+    assert "safe_error_message" not in captured
+
+
+def test_ai_success_resolves_active_failure_by_survey_response(monkeypatch):
+    captured = {}
+    monkeypatch.setattr(
+        OperationalEventService,
+        "resolve_active_event_safely",
+        lambda _db, **kwargs: captured.update(kwargs),
+    )
+    survey_response_id = uuid4()
+
+    OperationalEventService.track_ai_generation_outcome_safely(
+        FakeSession(),
+        ai_report_id=uuid4(),
+        survey_response_id=survey_response_id,
+        target_user_id=uuid4(),
+        generated=True,
+    )
+
+    assert captured == {
+        "event_type": OperationalEventType.AI_GENERATION_FAILED,
+        "target_type": OperationalEventTargetType.SURVEY_RESPONSE,
+        "target_id": survey_response_id,
+        "retry_succeeded": True,
+        "request_id": None,
+    }
+
+
+def test_notification_failure_and_retry_success_use_same_target(monkeypatch):
+    recorded = {}
+    resolved = {}
+    monkeypatch.setattr(
+        OperationalEventService,
+        "record_event_safely",
+        lambda _db, **kwargs: recorded.update(kwargs),
+    )
+    monkeypatch.setattr(
+        OperationalEventService,
+        "resolve_active_event_safely",
+        lambda _db, **kwargs: resolved.update(kwargs),
+    )
+    notification_id = uuid4()
+
+    OperationalEventService.track_notification_delivery_outcome_safely(
+        FakeSession(),
+        notification_id=notification_id,
+        target_user_id=uuid4(),
+        delivered=False,
+        provider_name="placeholder",
+        missing_recipient=True,
+    )
+    OperationalEventService.track_notification_delivery_outcome_safely(
+        FakeSession(),
+        notification_id=notification_id,
+        target_user_id=uuid4(),
+        delivered=True,
+        provider_name="placeholder",
+        retry_succeeded=True,
+    )
+
+    assert recorded["target_id"] == notification_id
+    assert recorded["safe_failure_category"] == "recipient_missing"
+    assert resolved["target_id"] == notification_id
+    assert resolved["retry_succeeded"] is True
+
+
+def test_care_risk_high_records_and_normal_resolves(monkeypatch):
+    recorded = {}
+    resolved = {}
+    monkeypatch.setattr(
+        OperationalEventService,
+        "record_event_safely",
+        lambda _db, **kwargs: recorded.update(kwargs),
+    )
+    monkeypatch.setattr(
+        OperationalEventService,
+        "resolve_active_event_safely",
+        lambda _db, **kwargs: resolved.update(kwargs),
+    )
+    care_record_id = uuid4()
+
+    OperationalEventService.track_care_record_risk_safely(
+        FakeSession(),
+        care_record_id=care_record_id,
+        target_user_id=uuid4(),
+        high_risk=True,
+        actor_user_id=uuid4(),
+    )
+    OperationalEventService.track_care_record_risk_safely(
+        FakeSession(),
+        care_record_id=care_record_id,
+        target_user_id=uuid4(),
+        high_risk=False,
+        actor_user_id=uuid4(),
+    )
+
+    assert recorded["target_id"] == care_record_id
+    assert recorded["safe_failure_category"] == "care_risk_detected"
+    assert "risk_category" not in recorded["metadata"]
+    assert resolved["target_id"] == care_record_id

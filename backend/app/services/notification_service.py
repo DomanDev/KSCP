@@ -16,6 +16,7 @@ from app.models.notification import (
 from app.models.report_revision import ReportRevision
 from app.models.user import User
 from app.services.email_provider import EmailProvider
+from app.services.operational_event_service import OperationalEventService
 
 logger = logging.getLogger(__name__)
 
@@ -148,6 +149,8 @@ class NotificationService:
         db: Session,
         notification_id: UUID,
         provider: EmailProvider,
+        *,
+        is_retry: bool = False,
     ) -> Notification:
         notification = NotificationService.get_notification_by_id(db, notification_id)
         if notification is None:
@@ -163,6 +166,14 @@ class NotificationService:
             notification.sent_at = None
             db.commit()
             db.refresh(notification)
+            OperationalEventService.track_notification_delivery_outcome_safely(
+                db,
+                notification_id=notification.id,
+                target_user_id=notification.user_id,
+                delivered=False,
+                provider_name=provider.provider_name,
+                missing_recipient=True,
+            )
             return notification
 
         subject = notification.subject or NotificationService.FINAL_RESULT_READY_SUBJECT
@@ -187,6 +198,13 @@ class NotificationService:
             notification.sent_at = None
             db.commit()
             db.refresh(notification)
+            OperationalEventService.track_notification_delivery_outcome_safely(
+                db,
+                notification_id=notification.id,
+                target_user_id=notification.user_id,
+                delivered=False,
+                provider_name=provider.provider_name,
+            )
             return notification
 
         notification.status = NotificationStatus.SENT.value
@@ -196,6 +214,14 @@ class NotificationService:
         notification.sent_at = datetime.now(timezone.utc)
         db.commit()
         db.refresh(notification)
+        OperationalEventService.track_notification_delivery_outcome_safely(
+            db,
+            notification_id=notification.id,
+            target_user_id=notification.user_id,
+            delivered=True,
+            provider_name=provider.provider_name,
+            retry_succeeded=is_retry,
+        )
         return notification
 
     @staticmethod
@@ -217,7 +243,12 @@ class NotificationService:
         db.commit()
         db.refresh(notification)
 
-        return NotificationService.send_notification(db, notification_id, provider)
+        return NotificationService.send_notification(
+            db,
+            notification_id,
+            provider,
+            is_retry=True,
+        )
 
     @staticmethod
     def safe_provider_error(exc: Exception) -> str:

@@ -70,6 +70,7 @@ class OperationalEventService:
         "success",
         "provider",
         "retry_count",
+        "ai_report_id",
     }
 
     @staticmethod
@@ -272,6 +273,132 @@ class OperationalEventService:
         )
 
     @staticmethod
+    def resolve_active_event_safely(
+        db: Session,
+        **kwargs: Any,
+    ) -> OperationalEvent | None:
+        try:
+            return OperationalEventService.resolve_active_event(db, **kwargs)
+        except Exception:
+            db.rollback()
+            logger.warning("Operational event resolution failed.", exc_info=False)
+            return None
+
+    @staticmethod
+    def track_ai_generation_outcome_safely(
+        db: Session,
+        *,
+        ai_report_id: UUID,
+        survey_response_id: UUID,
+        target_user_id: UUID | None,
+        generated: bool,
+        safe_error_message: str | None = None,
+        actor_user_id: UUID | None = None,
+        request_id: str | None = None,
+    ) -> OperationalEvent | None:
+        if generated:
+            return OperationalEventService.resolve_active_event_safely(
+                db,
+                event_type=OperationalEventType.AI_GENERATION_FAILED,
+                target_type=OperationalEventTargetType.SURVEY_RESPONSE,
+                target_id=survey_response_id,
+                retry_succeeded=True,
+                request_id=request_id,
+            )
+
+        return OperationalEventService.record_event_safely(
+            db,
+            event_type=OperationalEventType.AI_GENERATION_FAILED,
+            target_type=OperationalEventTargetType.SURVEY_RESPONSE,
+            target_id=survey_response_id,
+            target_user_id=target_user_id,
+            actor_user_id=actor_user_id,
+            actor_role=(
+                AuditActorRole.ADMIN
+                if actor_user_id is not None
+                else AuditActorRole.SYSTEM
+            ),
+            request_id=request_id,
+            safe_failure_category=(
+                OperationalEventService._classify_ai_failure(safe_error_message)
+            ),
+            metadata={
+                "endpoint": "ai_generation",
+                "success": False,
+                "ai_report_id": ai_report_id,
+            },
+        )
+
+    @staticmethod
+    def track_notification_delivery_outcome_safely(
+        db: Session,
+        *,
+        notification_id: UUID,
+        target_user_id: UUID | None,
+        delivered: bool,
+        provider_name: str | None,
+        missing_recipient: bool = False,
+        retry_succeeded: bool = False,
+    ) -> OperationalEvent | None:
+        if delivered:
+            return OperationalEventService.resolve_active_event_safely(
+                db,
+                event_type=OperationalEventType.NOTIFICATION_DELIVERY_FAILED,
+                target_type=OperationalEventTargetType.NOTIFICATION,
+                target_id=notification_id,
+                retry_succeeded=retry_succeeded,
+            )
+
+        return OperationalEventService.record_event_safely(
+            db,
+            event_type=OperationalEventType.NOTIFICATION_DELIVERY_FAILED,
+            target_type=OperationalEventTargetType.NOTIFICATION,
+            target_id=notification_id,
+            target_user_id=target_user_id,
+            actor_role=AuditActorRole.SYSTEM,
+            safe_failure_category=(
+                "recipient_missing" if missing_recipient else "provider_unavailable"
+            ),
+            metadata={
+                "endpoint": "send_notification",
+                "success": False,
+                "provider": provider_name,
+            },
+        )
+
+    @staticmethod
+    def track_care_record_risk_safely(
+        db: Session,
+        *,
+        care_record_id: UUID,
+        target_user_id: UUID | None,
+        high_risk: bool,
+        actor_user_id: UUID | None,
+    ) -> OperationalEvent | None:
+        if not high_risk:
+            return OperationalEventService.resolve_active_event_safely(
+                db,
+                event_type=OperationalEventType.CARE_RECORD_RISK_DETECTED,
+                target_type=OperationalEventTargetType.CARE_RECORD,
+                target_id=care_record_id,
+            )
+
+        return OperationalEventService.record_event_safely(
+            db,
+            event_type=OperationalEventType.CARE_RECORD_RISK_DETECTED,
+            target_type=OperationalEventTargetType.CARE_RECORD,
+            target_id=care_record_id,
+            target_user_id=target_user_id,
+            actor_user_id=actor_user_id,
+            actor_role=AuditActorRole.USER,
+            safe_failure_category="care_risk_detected",
+            metadata={
+                "endpoint": "upsert_daily_care_record",
+                "success": True,
+            },
+        )
+
+    @staticmethod
     def build_dedupe_key(
         *,
         event_type: OperationalEventType,
@@ -314,6 +441,15 @@ class OperationalEventService:
     ) -> None:
         if target_type not in OperationalEventService.ALLOWED_TARGET_TYPES[event_type]:
             raise ValueError("Unsupported target type for operational event.")
+
+    @staticmethod
+    def _classify_ai_failure(safe_error_message: str | None) -> str:
+        lowered = (safe_error_message or "").lower()
+        if "timed out" in lowered:
+            return "provider_timeout"
+        if "invalid output" in lowered:
+            return "schema_validation_failed"
+        return "provider_unavailable"
 
     @staticmethod
     def _find_active_event_for_update(

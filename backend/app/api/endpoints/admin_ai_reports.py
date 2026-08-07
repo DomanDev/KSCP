@@ -16,6 +16,7 @@ from app.services.ai_provider_factory import (
 from app.models.ai_request import AIRequest, AIRequestStatus
 from app.services.ai_report_service import AIReportService
 from app.services.audit_service import AuditService
+from app.services.operational_event_service import OperationalEventService
 
 router = APIRouter()
 
@@ -157,6 +158,18 @@ def generate_ai_report(
     )
     db.commit()
     db.refresh(report)
+    OperationalEventService.track_ai_generation_outcome_safely(
+        db,
+        ai_report_id=report.id,
+        survey_response_id=report.survey_response_id,
+        target_user_id=report.user_id,
+        generated=(
+            report.generation_status == AIReportGenerationStatus.GENERATED.value
+        ),
+        safe_error_message=report.error_message,
+        actor_user_id=current_admin.id,
+        request_id=request.headers.get("x-request-id"),
+    )
     metadata = {
         "endpoint": "trigger_ai_generation",
         "success": report.generation_status == AIReportGenerationStatus.GENERATED.value,

@@ -282,6 +282,7 @@ def upsert_my_daily_care_record(
             db,
             assignment=assignment,
             caregiver_id=caregiver.id,
+            actor_user_id=current_user.id,
             payload=record_in,
         )
     )

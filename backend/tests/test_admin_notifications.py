@@ -8,7 +8,7 @@ from app.core.security import create_access_token
 from app.db.session import SessionLocal
 from app.main import app
 from app.models.ai_report import AIReport, AIReportGenerationStatus
-from app.models.audit_log import AuditLog
+from app.models.audit_log import AuditLog, AuditLogAction
 from app.models.notification import (
     Notification,
     NotificationChannel,
@@ -371,6 +371,26 @@ def test_send_notification_missing_recipient_marks_failed(
     assert data["sent_at"] is None
     assert "recipient" not in data
 
+    failure_log = (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.action
+            == AuditLogAction.NOTIFICATION_DELIVERY_FAILED.value,
+            AuditLog.target_id == notification.id,
+        )
+        .one()
+    )
+    assert failure_log.event_metadata == {
+        "endpoint": "send_notification",
+        "success": False,
+        "notification_id": str(notification.id),
+        "safe_failure_category": "delivery_failed",
+        "status_after": NotificationStatus.FAILED.value,
+    }
+    assert admin_notification_context["user"].email not in str(
+        failure_log.event_metadata
+    )
+
 
 def test_send_notification_provider_failure_returns_safe_response(
     admin_notification_context,
@@ -435,6 +455,18 @@ def test_admin_can_retry_failed_notification_with_placeholder_provider(
     db.refresh(notification)
     assert notification.status == NotificationStatus.SENT.value
     assert notification.provider == "placeholder"
+
+    retry_log = (
+        db.query(AuditLog)
+        .filter(
+            AuditLog.action
+            == AuditLogAction.NOTIFICATION_RETRY_SUCCEEDED.value,
+            AuditLog.target_id == notification.id,
+        )
+        .one()
+    )
+    assert retry_log.event_metadata["success"] is True
+    assert "recipient" not in str(retry_log.event_metadata)
 
 
 def test_normal_user_cannot_retry_notification(admin_notification_context) -> None:

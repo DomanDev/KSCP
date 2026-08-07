@@ -36,6 +36,7 @@ from app.models.survey import (
     SurveyResponseStatus,
 )
 from app.models.user import User, UserRole
+from app.models.audit_log import AuditLog
 from app.services.auth_service import AuthService
 
 
@@ -376,6 +377,20 @@ def caregiver_context():
 
     finally:
         db.rollback()
+
+        db.query(AuditLog).filter(
+            AuditLog.actor_user_id.in_(
+                [
+                    guardian.id,
+                    other_guardian.id,
+                    normal_user.id,
+                    admin.id,
+                    caregiver_user.id,
+                    other_caregiver_user.id,
+                ]
+            )
+            | AuditLog.target_user_id.in_([guardian.id, other_guardian.id])
+        ).delete(synchronize_session=False)
 
         db.query(
             CaregiverAssignment

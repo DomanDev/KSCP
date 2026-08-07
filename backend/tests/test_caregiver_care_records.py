@@ -24,6 +24,7 @@ from app.models.in_app_notification import (
 )
 from app.models.patient import Patient
 from app.models.user import User, UserRole
+from app.models.audit_log import AuditLog, AuditLogAction, AuditRiskLevel
 from app.services.auth_service import AuthService
 
 
@@ -334,6 +335,16 @@ def care_record_context():
     finally:
         db.rollback()
 
+        db.query(AuditLog).filter(
+            AuditLog.actor_user_id.in_(
+                [
+                    caregiver_user.id,
+                    other_caregiver_user.id,
+                ]
+            )
+            | (AuditLog.target_user_id == guardian.id)
+        ).delete(synchronize_session=False)
+
         if guardian.id is not None:
             db.query(InAppNotification).filter(
                 InAppNotification.recipient_user_id
@@ -579,6 +590,47 @@ def test_empty_record_does_not_notify_until_detail_is_added(
     assert str(assignment_id) in (
         notifications[0]["dedupe_key"]
     )
+
+
+def test_high_risk_record_creates_reviewable_sanitized_audit_log(
+    care_record_context,
+) -> None:
+    context = care_record_context
+    payload = build_record_payload(
+        context["active_assignment"].id,
+        care_date=context["today"],
+        observation_memo="민감한 관찰 내용은 감사 로그에 저장되면 안 됩니다.",
+    )
+    payload["risk_level"] = "HIGH"
+    payload["risk_category"] = "FALL"
+
+    response = client.put(
+        "/api/caregivers/care-records/daily",
+        headers=context["caregiver_headers"],
+        json=payload,
+    )
+
+    assert response.status_code == 200, response.json()
+    assert response.json()["risk_level"] == "HIGH"
+    assert response.json()["risk_category"] == "FALL"
+
+    db = SessionLocal()
+    try:
+        risk_log = (
+            db.query(AuditLog)
+            .filter(
+                AuditLog.action == AuditLogAction.CARE_RECORD_RISK_DETECTED.value,
+                AuditLog.target_id == uuid.UUID(response.json()["id"]),
+            )
+            .one()
+        )
+        assert risk_log.risk_level == AuditRiskLevel.HIGH.value
+        assert risk_log.requires_review is True
+        assert risk_log.event_metadata["risk_category"] == "FALL"
+        assert "관찰" not in str(risk_log.event_metadata)
+        assert "handover" not in str(risk_log.event_metadata)
+    finally:
+        db.close()
 
 
 def test_rejects_invalid_assignment_and_dates(

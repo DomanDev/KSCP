@@ -31,6 +31,7 @@ from app.models.user import (
     User,
     UserRole,
 )
+from app.models.audit_log import AuditLog, AuditLogAction, AuditRiskLevel
 from app.services.auth_service import (
     AuthService,
 )
@@ -156,6 +157,11 @@ def patient_delete_context():
             guardian.id,
             other_guardian.id,
         ]
+
+        db.query(AuditLog).filter(
+            AuditLog.actor_user_id.in_(guardian_ids)
+            | AuditLog.target_user_id.in_(guardian_ids)
+        ).delete(synchronize_session=False)
 
         db.query(CareRecord).filter(
             CareRecord.patient_id.in_(
@@ -286,6 +292,21 @@ def test_registered_patient_can_be_deleted(
             .first()
             is None
         )
+        deletion_log = (
+            db.query(AuditLog)
+            .filter(
+                AuditLog.action == AuditLogAction.PATIENT_DELETED.value,
+                AuditLog.target_id == patient_id,
+            )
+            .one()
+        )
+        assert deletion_log.risk_level == AuditRiskLevel.HIGH.value
+        assert deletion_log.requires_review is True
+        assert deletion_log.event_metadata == {
+            "endpoint": "delete_my_patient",
+            "success": True,
+            "patient_id": str(patient_id),
+        }
 
     finally:
         db.close()

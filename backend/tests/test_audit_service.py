@@ -1,6 +1,11 @@
 import uuid
 
-from app.models.audit_log import AuditActorRole, AuditLogAction, AuditTargetType
+from app.models.audit_log import (
+    AuditActorRole,
+    AuditLogAction,
+    AuditRiskLevel,
+    AuditTargetType,
+)
 from app.services.audit_service import AuditService
 
 
@@ -59,3 +64,51 @@ def test_audit_creation_failure_returns_none_without_raising() -> None:
 
     assert audit_log is None
     assert db.rolled_back is True
+
+
+def test_audit_risk_classifier_marks_high_value_events_for_review() -> None:
+    risk_level, requires_review = AuditService.classify_event(
+        AuditLogAction.CARE_RECORD_RISK_DETECTED,
+        {"risk_category": "FALL"},
+    )
+
+    assert risk_level == AuditRiskLevel.HIGH
+    assert requires_review is True
+
+
+def test_failed_generation_is_high_risk_but_success_is_informational() -> None:
+    failed = AuditService.classify_event(
+        AuditLogAction.ADMIN_TRIGGERED_AI_GENERATION,
+        {"success": False},
+    )
+    succeeded = AuditService.classify_event(
+        AuditLogAction.ADMIN_TRIGGERED_AI_GENERATION,
+        {"success": True},
+    )
+
+    assert failed == (AuditRiskLevel.HIGH, True)
+    assert succeeded == (AuditRiskLevel.INFO, False)
+
+
+def test_audit_metadata_allows_only_safe_risk_references() -> None:
+    patient_id = uuid.uuid4()
+    record_id = uuid.uuid4()
+
+    sanitized = AuditService.sanitize_metadata(
+        {
+            "patient_id": patient_id,
+            "care_record_id": record_id,
+            "risk_category": "FALL",
+            "failure_count": 5,
+            "observation": "sensitive care note",
+            "handover": "sensitive handover note",
+            "recipient": "private@example.com",
+        }
+    )
+
+    assert sanitized == {
+        "patient_id": str(patient_id),
+        "care_record_id": str(record_id),
+        "risk_category": "FALL",
+        "failure_count": 5,
+    }

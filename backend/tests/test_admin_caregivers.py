@@ -22,6 +22,7 @@ from app.models.patient import Patient
 from app.models.report_revision import ReportRevision, ReportRevisionStatus
 from app.models.survey import Survey, SurveyResponse, SurveyResponseStatus
 from app.models.user import User, UserRole
+from app.models.audit_log import AuditLog
 from app.services.auth_service import AuthService
 
 client = TestClient(app)
@@ -174,6 +175,10 @@ def admin_caregiver_context():
         }
     finally:
         db.rollback()
+        db.query(AuditLog).filter(
+            (AuditLog.actor_user_id == admin.id)
+            | (AuditLog.target_user_id == guardian.id)
+        ).delete(synchronize_session=False)
         db.query(CaregiverAssignment).filter(
             CaregiverAssignment.guardian_id == guardian.id
         ).delete(synchronize_session=False)

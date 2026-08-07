@@ -154,6 +154,19 @@ def test_admin_can_create_and_update_managed_user(admin_users_context) -> None:
             created_user.password_hash,
         )
         assert caregiver.profile == {"onboarding_complete": False}
+        created_log = (
+            db.query(AuditLog)
+            .filter(
+                AuditLog.action == AuditLogAction.ADMIN_CREATED_USER.value,
+                AuditLog.target_user_id == created_user.id,
+            )
+            .one()
+        )
+        assert created_log.event_metadata == {
+            "endpoint": "create_admin_user",
+            "success": True,
+            "role_after": UserRole.CAREGIVER.value,
+        }
     finally:
         db.close()
 
@@ -204,6 +217,18 @@ def test_admin_can_create_and_update_managed_user(admin_users_context) -> None:
             "success": True,
             "status_before": "ACTIVE",
             "status_after": "INACTIVE",
+        }
+        updated_log = (
+            db.query(AuditLog)
+            .filter(
+                AuditLog.action == AuditLogAction.ADMIN_UPDATED_USER.value,
+                AuditLog.target_user_id == created_user.id,
+            )
+            .one()
+        )
+        assert updated_log.event_metadata == {
+            "endpoint": "update_admin_user",
+            "success": True,
         }
         db.query(Caregiver).filter(Caregiver.user_id == created_user.id).delete(
             synchronize_session=False
@@ -263,6 +288,20 @@ def test_admin_can_reset_user_password(admin_users_context) -> None:
             payload["temporary_password"],
             updated_guardian.password_hash,
         )
+        reset_log = (
+            db.query(AuditLog)
+            .filter(
+                AuditLog.action
+                == AuditLogAction.ADMIN_RESET_USER_PASSWORD.value,
+                AuditLog.target_user_id == updated_guardian.id,
+            )
+            .one()
+        )
+        assert reset_log.event_metadata == {
+            "endpoint": "reset_admin_user_password",
+            "success": True,
+        }
+        assert payload["temporary_password"] not in str(reset_log.event_metadata)
     finally:
         db.close()
 

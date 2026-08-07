@@ -7,7 +7,13 @@ from fastapi.testclient import TestClient
 from app.core.security import create_access_token
 from app.db.session import SessionLocal
 from app.main import app
-from app.models.audit_log import AuditActorRole, AuditLog, AuditLogAction, AuditTargetType
+from app.models.audit_log import (
+    AuditActorRole,
+    AuditLog,
+    AuditLogAction,
+    AuditRiskLevel,
+    AuditTargetType,
+)
 from app.models.user import User, UserRole
 from app.services.auth_service import AuthService
 
@@ -62,6 +68,8 @@ def admin_audit_log_context():
                 "status_after": "APPROVED",
                 "report_revision_id": str(approved_target_id),
             },
+            risk_level=AuditRiskLevel.HIGH.value,
+            requires_review=True,
             created_at=datetime.now(timezone.utc),
         )
         viewed_log = AuditLog(
@@ -375,6 +383,59 @@ def test_normal_user_cannot_access_admin_audit_logs(admin_audit_log_context) -> 
         f"/api/admin/audit-logs/{approved_log.id}",
         headers=admin_audit_log_context["user_headers"],
     )
+    acknowledge_response = client.post(
+        f"/api/admin/audit-logs/{approved_log.id}/acknowledge",
+        headers=admin_audit_log_context["user_headers"],
+    )
 
     assert list_response.status_code == 403
     assert detail_response.status_code == 403
+    assert acknowledge_response.status_code == 403
+
+
+def test_admin_can_filter_and_acknowledge_high_risk_log(
+    admin_audit_log_context,
+) -> None:
+    approved_log = admin_audit_log_context["approved_log"]
+
+    filtered = client.get(
+        "/api/admin/audit-logs",
+        headers=admin_audit_log_context["admin_headers"],
+        params={
+            "risk_level": AuditRiskLevel.HIGH.value,
+            "requires_review": "true",
+            "acknowledged": "false",
+            "target_id": str(approved_log.target_id),
+        },
+    )
+
+    assert filtered.status_code == 200
+    assert filtered.json()["total"] == 1
+    assert filtered.json()["items"][0]["acknowledged_at"] is None
+
+    acknowledged = client.post(
+        f"/api/admin/audit-logs/{approved_log.id}/acknowledge",
+        headers=admin_audit_log_context["admin_headers"],
+    )
+
+    assert acknowledged.status_code == 200
+    data = acknowledged.json()
+    assert data["risk_level"] == AuditRiskLevel.HIGH.value
+    assert data["requires_review"] is True
+    assert data["acknowledged_by_user_id"] == str(
+        admin_audit_log_context["admin"].id
+    )
+    assert data["acknowledged_by_name"] == "Audit Admin"
+    assert data["acknowledged_at"] is not None
+
+    no_longer_unacknowledged = client.get(
+        "/api/admin/audit-logs",
+        headers=admin_audit_log_context["admin_headers"],
+        params={
+            "requires_review": "true",
+            "acknowledged": "false",
+            "target_id": str(approved_log.target_id),
+        },
+    )
+    assert no_longer_unacknowledged.status_code == 200
+    assert no_longer_unacknowledged.json()["total"] == 0

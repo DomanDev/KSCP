@@ -124,9 +124,9 @@ const metadataKeyLabels: Record<string, string> = {
   failure_count: "실패 횟수",
 };
 
-const targetTypeOptions = Object.entries(targetTypeLabels).map(
-  ([value, label]) => ({ value, label })
-);
+const targetTypeOptions = Object.entries(targetTypeLabels)
+  .filter(([value]) => value !== "NOTIFICATION")
+  .map(([value, label]) => ({ value, label }));
 
 const actionOptions = Object.keys(actionLabels);
 
@@ -392,7 +392,7 @@ export default function AdminAuditPage() {
             }}
             className="min-w-[180px] rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm text-slate-600 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
           >
-            <option value="">전체 엔티티</option>
+            <option value="">전체</option>
             {targetTypeOptions.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}

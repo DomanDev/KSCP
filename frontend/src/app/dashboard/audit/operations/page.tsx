@@ -55,6 +55,14 @@ type OccurrenceListResponse = {
 };
 
 const PAGE_SIZE = 20;
+const periodOptions = [
+  { value: "", label: "전체 기간" },
+  { value: "7", label: "최근 7일" },
+  { value: "30", label: "최근 30일" },
+  { value: "90", label: "최근 90일" },
+] as const;
+
+type PeriodDays = (typeof periodOptions)[number]["value"];
 
 const eventTypeLabels: Record<string, string> = {
   AI_GENERATION_FAILED: "AI 생성 실패",
@@ -144,8 +152,9 @@ export default function AdminOperationalEventsPage() {
   const [events, setEvents] = useState<OperationalEvent[]>([]);
   const [category, setCategory] = useState("");
   const [severity, setSeverity] = useState("");
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState("OPEN");
   const [eventType, setEventType] = useState("");
+  const [periodDays, setPeriodDays] = useState<PeriodDays>("");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
@@ -171,6 +180,11 @@ export default function AdminOperationalEventsPage() {
     if (severity) query.set("severity", severity);
     if (status) query.set("status", status);
     if (eventType) query.set("event_type", eventType);
+    if (periodDays) {
+      const occurredFrom = new Date();
+      occurredFrom.setDate(occurredFrom.getDate() - Number(periodDays));
+      query.set("occurred_from", occurredFrom.toISOString());
+    }
     if (snapshotAtRef.current) query.set("occurred_to", snapshotAtRef.current);
 
     const timer = window.setTimeout(async () => {
@@ -201,14 +215,15 @@ export default function AdminOperationalEventsPage() {
       isCancelled = true;
       window.clearTimeout(timer);
     };
-  }, [category, severity, status, eventType, sortOrder, page]);
+  }, [category, severity, status, eventType, periodDays, sortOrder, page]);
 
   function resetFilters() {
     snapshotAtRef.current = null;
     setCategory("");
     setSeverity("");
-    setStatus("");
+    setStatus("OPEN");
     setEventType("");
+    setPeriodDays("");
     setSortOrder("desc");
     setPage(1);
   }
@@ -342,10 +357,10 @@ export default function AdminOperationalEventsPage() {
           <select
             value={eventType}
             onChange={(e) => { snapshotAtRef.current = null; setEventType(e.target.value); setPage(1); }}
-            aria-label="이벤트 유형"
+            aria-label="로그 유형"
             className="min-w-[190px] flex-[2] rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm sm:flex-none"
           >
-            <option value="">전체 이벤트</option>
+            <option value="">전체 로그 유형</option>
             {Object.entries(eventTypeLabels).map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
             ))}
@@ -367,6 +382,32 @@ export default function AdminOperationalEventsPage() {
             초기화
           </button>
         </div>
+        <div className="mt-4 flex flex-col gap-3 border-t border-[#ead7c8] pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-slate-600">
+            미확인 로그를 기본 표시합니다. 해결된 로그와 이전 발생 이력은 상태 필터와 상세 화면에서 계속 조회할 수 있습니다.
+          </p>
+          <div className="flex w-full overflow-hidden rounded-lg border border-[#ddcdbd] sm:w-auto" aria-label="조회 기간">
+            {periodOptions.map((option) => (
+              <button
+                key={option.value || "all"}
+                type="button"
+                onClick={() => {
+                  snapshotAtRef.current = null;
+                  setPeriodDays(option.value);
+                  setPage(1);
+                }}
+                aria-pressed={periodDays === option.value}
+                className={`min-w-0 flex-1 px-3 py-2 text-xs font-semibold transition sm:flex-none ${
+                  periodDays === option.value
+                    ? "bg-[#b85c3d] text-white"
+                    : "bg-white text-slate-600 hover:bg-[#f8f1eb]"
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
       </section>
 
       {errorMessage && (
@@ -381,7 +422,7 @@ export default function AdminOperationalEventsPage() {
             <thead className="border-b border-[#ead7c8] bg-[#fbfaf8] text-slate-700">
               <tr>
                 <th className="px-4 py-3">최근 발생</th>
-                <th className="px-4 py-3">이벤트</th>
+                <th className="px-4 py-3">로그 유형</th>
                 <th className="px-4 py-3">심각도</th>
                 <th className="px-4 py-3">상태</th>
                 <th className="px-4 py-3">대상</th>

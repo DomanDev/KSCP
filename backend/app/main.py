@@ -15,6 +15,7 @@ from app.api.endpoints import (
     admin_caregivers,
     admin_dashboard,
     admin_notifications,
+    admin_operational_events,
     admin_patients,
     admin_report_revisions,
     admin_survey_responses,
@@ -111,6 +112,11 @@ app.include_router(
     admin_audit_logs.router,
     prefix="/api/admin/audit-logs",
     tags=["Admin Audit Logs"],
+)
+app.include_router(
+    admin_operational_events.router,
+    prefix="/api/admin/operational-events",
+    tags=["Admin Operational Events"],
 )
 app.include_router(
     admin_survey_responses.router,

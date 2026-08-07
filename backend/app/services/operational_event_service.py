@@ -6,7 +6,7 @@ from typing import Any
 from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Query, Session
 
 from app.models.audit_log import AuditActorRole
 from app.models.operational_event import (
@@ -72,6 +72,130 @@ class OperationalEventService:
         "retry_count",
         "ai_report_id",
     }
+
+    @staticmethod
+    def get_event_by_id(
+        db: Session,
+        event_id: UUID,
+    ) -> OperationalEvent | None:
+        return (
+            db.query(OperationalEvent)
+            .filter(OperationalEvent.id == event_id)
+            .first()
+        )
+
+    @staticmethod
+    def list_events(
+        db: Session,
+        *,
+        skip: int = 0,
+        limit: int = 50,
+        event_type: OperationalEventType | None = None,
+        category: OperationalEventCategory | None = None,
+        severity: OperationalEventSeverity | None = None,
+        event_status: OperationalEventStatus | None = None,
+        target_type: OperationalEventTargetType | None = None,
+        target_id: UUID | None = None,
+        target_user_id: UUID | None = None,
+        occurred_from: datetime | None = None,
+        occurred_to: datetime | None = None,
+        sort_by: str = "last_occurred_at",
+        sort_order: str = "desc",
+    ) -> list[OperationalEvent]:
+        query = OperationalEventService._apply_event_filters(
+            db.query(OperationalEvent),
+            event_type=event_type,
+            category=category,
+            severity=severity,
+            event_status=event_status,
+            target_type=target_type,
+            target_id=target_id,
+            target_user_id=target_user_id,
+            occurred_from=occurred_from,
+            occurred_to=occurred_to,
+        )
+        sort_column = getattr(OperationalEvent, sort_by)
+        primary_order = (
+            sort_column.asc() if sort_order == "asc" else sort_column.desc()
+        )
+        id_order = (
+            OperationalEvent.id.asc()
+            if sort_order == "asc"
+            else OperationalEvent.id.desc()
+        )
+        return query.order_by(primary_order, id_order).offset(skip).limit(limit).all()
+
+    @staticmethod
+    def count_events(
+        db: Session,
+        *,
+        event_type: OperationalEventType | None = None,
+        category: OperationalEventCategory | None = None,
+        severity: OperationalEventSeverity | None = None,
+        event_status: OperationalEventStatus | None = None,
+        target_type: OperationalEventTargetType | None = None,
+        target_id: UUID | None = None,
+        target_user_id: UUID | None = None,
+        occurred_from: datetime | None = None,
+        occurred_to: datetime | None = None,
+    ) -> int:
+        query = OperationalEventService._apply_event_filters(
+            db.query(OperationalEvent),
+            event_type=event_type,
+            category=category,
+            severity=severity,
+            event_status=event_status,
+            target_type=target_type,
+            target_id=target_id,
+            target_user_id=target_user_id,
+            occurred_from=occurred_from,
+            occurred_to=occurred_to,
+        )
+        return query.count()
+
+    @staticmethod
+    def list_occurrences(
+        db: Session,
+        *,
+        event_id: UUID,
+        skip: int = 0,
+        limit: int = 50,
+        occurrence_type: OperationalEventOccurrenceType | None = None,
+    ) -> list[OperationalEventOccurrence]:
+        query = db.query(OperationalEventOccurrence).filter(
+            OperationalEventOccurrence.operational_event_id == event_id
+        )
+        if occurrence_type is not None:
+            query = query.filter(
+                OperationalEventOccurrence.occurrence_type
+                == occurrence_type.value
+            )
+        return (
+            query.order_by(
+                OperationalEventOccurrence.occurred_at.desc(),
+                OperationalEventOccurrence.id.desc(),
+            )
+            .offset(skip)
+            .limit(limit)
+            .all()
+        )
+
+    @staticmethod
+    def count_occurrences(
+        db: Session,
+        *,
+        event_id: UUID,
+        occurrence_type: OperationalEventOccurrenceType | None = None,
+    ) -> int:
+        query = db.query(OperationalEventOccurrence).filter(
+            OperationalEventOccurrence.operational_event_id == event_id
+        )
+        if occurrence_type is not None:
+            query = query.filter(
+                OperationalEventOccurrence.occurrence_type
+                == occurrence_type.value
+            )
+        return query.count()
 
     @staticmethod
     def record_event(
@@ -397,6 +521,44 @@ class OperationalEventService:
                 "success": True,
             },
         )
+
+    @staticmethod
+    def _apply_event_filters(
+        query: Query,
+        *,
+        event_type: OperationalEventType | None,
+        category: OperationalEventCategory | None,
+        severity: OperationalEventSeverity | None,
+        event_status: OperationalEventStatus | None,
+        target_type: OperationalEventTargetType | None,
+        target_id: UUID | None,
+        target_user_id: UUID | None,
+        occurred_from: datetime | None,
+        occurred_to: datetime | None,
+    ) -> Query:
+        if event_type is not None:
+            query = query.filter(OperationalEvent.event_type == event_type.value)
+        if category is not None:
+            query = query.filter(OperationalEvent.category == category.value)
+        if severity is not None:
+            query = query.filter(OperationalEvent.severity == severity.value)
+        if event_status is not None:
+            query = query.filter(OperationalEvent.status == event_status.value)
+        if target_type is not None:
+            query = query.filter(OperationalEvent.target_type == target_type.value)
+        if target_id is not None:
+            query = query.filter(OperationalEvent.target_id == target_id)
+        if target_user_id is not None:
+            query = query.filter(OperationalEvent.target_user_id == target_user_id)
+        if occurred_from is not None:
+            query = query.filter(
+                OperationalEvent.last_occurred_at >= occurred_from
+            )
+        if occurred_to is not None:
+            query = query.filter(
+                OperationalEvent.last_occurred_at <= occurred_to
+            )
+        return query
 
     @staticmethod
     def build_dedupe_key(

@@ -1,4 +1,11 @@
-from app.models.audit_log import AuditActorRole, AuditLog, AuditLogAction, AuditTargetType
+from app.models.audit_log import (
+    AuditActorRole,
+    AuditLog,
+    AuditLogAcknowledgement,
+    AuditLogAction,
+    AuditRiskLevel,
+    AuditTargetType,
+)
 from app.models.ai_report import AIReport, AIReportGenerationStatus
 from app.models.ai_request import AIRequest, AIRequestStatus
 from app.models.caregiver import Caregiver, CaregiverStatus
@@ -40,7 +47,9 @@ from app.models.in_app_notification import (
 __all__ = [
     "AuditActorRole",
     "AuditLog",
+    "AuditLogAcknowledgement",
     "AuditLogAction",
+    "AuditRiskLevel",
     "AuditTargetType",
     "AIReport",
     "AIReportGenerationStatus",

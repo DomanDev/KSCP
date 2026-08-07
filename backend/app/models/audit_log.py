@@ -3,7 +3,18 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Text, func
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    UniqueConstraint,
+    false,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -34,6 +45,31 @@ class AuditLogAction(str, enum.Enum):
     USER_ACCOUNT_DISABLED = "USER_ACCOUNT_DISABLED"
     USER_REQUESTED_AI_REPORT = "USER_REQUESTED_AI_REPORT"
     ADMIN_DELETED_AI_REQUEST = "ADMIN_DELETED_AI_REQUEST"
+    ADMIN_CREATED_USER = "ADMIN_CREATED_USER"
+    ADMIN_UPDATED_USER = "ADMIN_UPDATED_USER"
+    USER_ROLE_CHANGED = "USER_ROLE_CHANGED"
+    USER_ACCOUNT_ENABLED = "USER_ACCOUNT_ENABLED"
+    ADMIN_RESET_USER_PASSWORD = "ADMIN_RESET_USER_PASSWORD"
+    USER_CHANGED_PASSWORD = "USER_CHANGED_PASSWORD"
+    PATIENT_DELETED = "PATIENT_DELETED"
+    ADMIN_VIEWED_PATIENT_DETAIL = "ADMIN_VIEWED_PATIENT_DETAIL"
+    CAREGIVER_VIEWED_APPROVED_SCHEDULE = "CAREGIVER_VIEWED_APPROVED_SCHEDULE"
+    CAREGIVER_ASSIGNMENT_REQUESTED = "CAREGIVER_ASSIGNMENT_REQUESTED"
+    CAREGIVER_ASSIGNMENT_ACCEPTED = "CAREGIVER_ASSIGNMENT_ACCEPTED"
+    CAREGIVER_ASSIGNMENT_STARTED = "CAREGIVER_ASSIGNMENT_STARTED"
+    CAREGIVER_ASSIGNMENT_REJECTED = "CAREGIVER_ASSIGNMENT_REJECTED"
+    CAREGIVER_ASSIGNMENT_CANCELLED = "CAREGIVER_ASSIGNMENT_CANCELLED"
+    ADMIN_ACTIVATED_CAREGIVER_ASSIGNMENT = (
+        "ADMIN_ACTIVATED_CAREGIVER_ASSIGNMENT"
+    )
+    CARE_RECORD_CREATED = "CARE_RECORD_CREATED"
+    CARE_RECORD_UPDATED = "CARE_RECORD_UPDATED"
+    CARE_CHECKLIST_UPDATED = "CARE_CHECKLIST_UPDATED"
+    CARE_RECORD_RISK_DETECTED = "CARE_RECORD_RISK_DETECTED"
+    NOTIFICATION_DELIVERY_FAILED = "NOTIFICATION_DELIVERY_FAILED"
+    NOTIFICATION_RETRY_SUCCEEDED = "NOTIFICATION_RETRY_SUCCEEDED"
+    AUDIT_RISK_ACKNOWLEDGED = "AUDIT_RISK_ACKNOWLEDGED"
+    REPEATED_LOGIN_FAILURE_DETECTED = "REPEATED_LOGIN_FAILURE_DETECTED"
 
 
 class AuditTargetType(str, enum.Enum):
@@ -43,6 +79,19 @@ class AuditTargetType(str, enum.Enum):
     REPORT_REVISION = "REPORT_REVISION"
     FINAL_RESULT = "FINAL_RESULT"
     SYSTEM = "SYSTEM"
+    PATIENT = "PATIENT"
+    CAREGIVER_ASSIGNMENT = "CAREGIVER_ASSIGNMENT"
+    CARE_RECORD = "CARE_RECORD"
+    NOTIFICATION = "NOTIFICATION"
+    AUDIT_LOG = "AUDIT_LOG"
+
+
+class AuditRiskLevel(str, enum.Enum):
+    INFO = "INFO"
+    LOW = "LOW"
+    MEDIUM = "MEDIUM"
+    HIGH = "HIGH"
+    CRITICAL = "CRITICAL"
 
 
 class AuditLog(Base):
@@ -61,16 +110,39 @@ class AuditLog(Base):
             "'USER_VIEWED_FINAL_RESULT', 'USER_LOGIN_FAILED', 'AI_GENERATION_FAILED', "
             "'ADMIN_VIEWED_SURVEY_RESPONSE', 'ADMIN_VIEWED_AUDIT_LOG', "
             "'USER_ACCOUNT_DISABLED', 'USER_REQUESTED_AI_REPORT', "
-            "'ADMIN_DELETED_AI_REQUEST'"
+            "'ADMIN_DELETED_AI_REQUEST', 'ADMIN_CREATED_USER', "
+            "'ADMIN_UPDATED_USER', 'USER_ROLE_CHANGED', "
+            "'USER_ACCOUNT_ENABLED', 'ADMIN_RESET_USER_PASSWORD', "
+            "'USER_CHANGED_PASSWORD', 'PATIENT_DELETED', "
+            "'ADMIN_VIEWED_PATIENT_DETAIL', "
+            "'CAREGIVER_VIEWED_APPROVED_SCHEDULE', "
+            "'CAREGIVER_ASSIGNMENT_REQUESTED', "
+            "'CAREGIVER_ASSIGNMENT_ACCEPTED', "
+            "'CAREGIVER_ASSIGNMENT_STARTED', "
+            "'CAREGIVER_ASSIGNMENT_REJECTED', "
+            "'CAREGIVER_ASSIGNMENT_CANCELLED', "
+            "'ADMIN_ACTIVATED_CAREGIVER_ASSIGNMENT', "
+            "'CARE_RECORD_CREATED', 'CARE_RECORD_UPDATED', "
+            "'CARE_CHECKLIST_UPDATED', 'CARE_RECORD_RISK_DETECTED', "
+            "'NOTIFICATION_DELIVERY_FAILED', "
+            "'NOTIFICATION_RETRY_SUCCEEDED', "
+            "'AUDIT_RISK_ACKNOWLEDGED', "
+            "'REPEATED_LOGIN_FAILURE_DETECTED'"
             ")",
             name="ck_audit_logs_action_valid",
         ),
         CheckConstraint(
             "target_type IN ("
             "'USER', 'SURVEY_RESPONSE', 'AI_REPORT', 'REPORT_REVISION', "
-            "'FINAL_RESULT', 'SYSTEM'"
+            "'FINAL_RESULT', 'SYSTEM', 'PATIENT', "
+            "'CAREGIVER_ASSIGNMENT', 'CARE_RECORD', "
+            "'NOTIFICATION', 'AUDIT_LOG'"
             ")",
             name="ck_audit_logs_target_type_valid",
+        ),
+        CheckConstraint(
+            "risk_level IN ('INFO', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL')",
+            name="ck_audit_logs_risk_level_valid",
         ),
         Index("ix_audit_logs_actor_user_id", "actor_user_id"),
         Index("ix_audit_logs_target_user_id", "target_user_id"),
@@ -78,6 +150,7 @@ class AuditLog(Base):
         Index("ix_audit_logs_target_type", "target_type"),
         Index("ix_audit_logs_target_id", "target_id"),
         Index("ix_audit_logs_created_at", "created_at"),
+        Index("ix_audit_logs_risk_review", "risk_level", "requires_review"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -107,6 +180,18 @@ class AuditLog(Base):
         JSONB,
         nullable=True,
     )
+    risk_level: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default=AuditRiskLevel.INFO.value,
+        server_default=AuditRiskLevel.INFO.value,
+    )
+    requires_review: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=false(),
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -115,3 +200,47 @@ class AuditLog(Base):
 
     actor = relationship("User", foreign_keys=[actor_user_id])
     target_user = relationship("User", foreign_keys=[target_user_id])
+    acknowledgement = relationship(
+        "AuditLogAcknowledgement",
+        back_populates="audit_log",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+
+
+class AuditLogAcknowledgement(Base):
+    __tablename__ = "audit_log_acknowledgements"
+    __table_args__ = (
+        UniqueConstraint(
+            "audit_log_id",
+            name="uq_audit_log_acknowledgements_audit_log_id",
+        ),
+        Index(
+            "ix_audit_log_acknowledgements_acknowledged_at",
+            "acknowledged_at",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    audit_log_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("audit_logs.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    acknowledged_by_user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    acknowledged_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+    audit_log = relationship("AuditLog", back_populates="acknowledgement")
+    acknowledged_by = relationship("User")

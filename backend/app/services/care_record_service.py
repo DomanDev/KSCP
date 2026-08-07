@@ -143,6 +143,8 @@ class CareRecordService:
         record.handover = (
             payload.handover
         )
+        record.risk_level = payload.risk_level
+        record.risk_category = payload.risk_category
 
         db.flush()
 

@@ -5,7 +5,9 @@ from typing import Any
 from sqlalchemy import (
     Date,
     DateTime,
+    CheckConstraint,
     ForeignKey,
+    String,
     UniqueConstraint,
     func,
 )
@@ -23,6 +25,16 @@ class CareRecord(Base):
             "assignment_id",
             "care_date",
             name="uq_care_records_assignment_date",
+        ),
+        CheckConstraint(
+            "risk_level IN ('NORMAL', 'HIGH')",
+            name="ck_care_records_risk_level_valid",
+        ),
+        CheckConstraint(
+            "risk_category IS NULL OR risk_category IN ("
+            "'FALL', 'MEDICATION', 'VITAL_CHANGE', 'BEHAVIOR', 'OTHER'"
+            ")",
+            name="ck_care_records_risk_category_valid",
         ),
     )
 
@@ -117,4 +129,14 @@ class CareRecord(Base):
         nullable=False,
         server_default=func.now(),
         onupdate=func.now(),
+    )
+    risk_level: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="NORMAL",
+        server_default="NORMAL",
+    )
+    risk_category: Mapped[str | None] = mapped_column(
+        String(30),
+        nullable=True,
     )

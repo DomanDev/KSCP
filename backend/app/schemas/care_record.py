@@ -2,7 +2,8 @@ from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
 
 class ScheduleChecklistUpsert(
     BaseModel
@@ -42,6 +43,19 @@ class CareRecordUpsert(BaseModel):
     handover: dict[str, Any] = Field(
         default_factory=dict
     )
+    risk_level: str = Field(default="NORMAL", pattern="^(NORMAL|HIGH)$")
+    risk_category: str | None = Field(
+        default=None,
+        pattern="^(FALL|MEDICATION|VITAL_CHANGE|BEHAVIOR|OTHER)$",
+    )
+
+    @model_validator(mode="after")
+    def validate_risk_category(self) -> "CareRecordUpsert":
+        if self.risk_level == "HIGH" and self.risk_category is None:
+            raise ValueError("risk_category is required when risk_level is HIGH.")
+        if self.risk_level == "NORMAL" and self.risk_category is not None:
+            raise ValueError("risk_category is only allowed when risk_level is HIGH.")
+        return self
 
 
 class CareRecordRead(BaseModel):
@@ -64,6 +78,8 @@ class CareRecordRead(BaseModel):
     meals: dict[str, Any]
     bowel_sleep: dict[str, Any]
     handover: dict[str, Any]
+    risk_level: str
+    risk_category: str | None
 
     created_at: datetime
     updated_at: datetime

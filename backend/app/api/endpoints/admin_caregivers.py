@@ -1,10 +1,11 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_admin
 from app.models.user import User
+from app.models.audit_log import AuditActorRole, AuditLogAction, AuditTargetType
 from app.schemas.caregiver import (
     AdminCaregiverRead,
     AdminCaregiverUpdate,
@@ -12,6 +13,7 @@ from app.schemas.caregiver import (
     CaregiverAssignmentScheduleRead,
 )
 from app.services.caregiver_service import CaregiverService
+from app.services.audit_service import AuditService
 from app.models.caregiver_assignment import (
     CaregiverAssignmentStatus,
 )
@@ -186,6 +188,7 @@ def get_admin_caregiver_assignment_schedule(
 )
 def cancel_admin_caregiver_assignment(
     assignment_id: UUID,
+    request: Request,
     db: Session = Depends(get_db),
     current_admin: User = Depends(
         require_admin
@@ -206,6 +209,8 @@ def cancel_admin_caregiver_assignment(
             ),
             detail="Assignment not found.",
         )
+
+    status_before = assignment.status
 
     try:
         cancelled = (
@@ -243,6 +248,25 @@ def cancel_admin_caregiver_assignment(
             detail="Assignment not found.",
         )
 
+    AuditService.create_audit_log(
+        db,
+        actor_user_id=current_admin.id,
+        actor_role=AuditActorRole.ADMIN,
+        action=AuditLogAction.CAREGIVER_ASSIGNMENT_CANCELLED,
+        target_type=AuditTargetType.CAREGIVER_ASSIGNMENT,
+        target_id=result.id,
+        target_user_id=result.guardian_id,
+        metadata={
+            "endpoint": "cancel_admin_caregiver_assignment",
+            "success": True,
+            "assignment_id": result.id,
+            "patient_id": result.patient_id,
+            "status_before": status_before,
+            "status_after": result.status,
+        },
+        request=request,
+    )
+
     return result
 
 @router.patch(
@@ -254,6 +278,7 @@ def cancel_admin_caregiver_assignment(
 )
 def activate_admin_caregiver_assignment(
     assignment_id: UUID,
+    request: Request,
     db: Session = Depends(get_db),
     current_admin: User = Depends(
         require_admin
@@ -274,6 +299,8 @@ def activate_admin_caregiver_assignment(
             ),
             detail="Assignment not found.",
         )
+
+    status_before = assignment.status
 
     try:
         activated = (
@@ -316,5 +343,24 @@ def activate_admin_caregiver_assignment(
             ),
             detail="Assignment not found.",
         )
+
+    AuditService.create_audit_log(
+        db,
+        actor_user_id=current_admin.id,
+        actor_role=AuditActorRole.ADMIN,
+        action=AuditLogAction.ADMIN_ACTIVATED_CAREGIVER_ASSIGNMENT,
+        target_type=AuditTargetType.CAREGIVER_ASSIGNMENT,
+        target_id=result.id,
+        target_user_id=result.guardian_id,
+        metadata={
+            "endpoint": "activate_admin_caregiver_assignment",
+            "success": True,
+            "assignment_id": result.id,
+            "patient_id": result.patient_id,
+            "status_before": status_before,
+            "status_after": result.status,
+        },
+        request=request,
+    )
 
     return result

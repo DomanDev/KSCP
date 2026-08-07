@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
@@ -20,11 +20,13 @@ from app.models.caregiver_match_request import (
 )
 from app.models.patient import Patient
 from app.models.user import User
+from app.models.audit_log import AuditActorRole, AuditLogAction, AuditTargetType
 from app.schemas.patient import (
     PatientCreate,
     PatientRead,
     PatientUpdate,
 )
+from app.services.audit_service import AuditService
 
 router = APIRouter()
 
@@ -237,6 +239,7 @@ def update_my_patient(
 )
 def delete_my_patient(
     patient_id: UUID,
+    request: Request,
     db: Session = Depends(get_db),
     current_guardian: User = Depends(
         require_guardian
@@ -256,3 +259,18 @@ def delete_my_patient(
 
     db.delete(patient)
     db.commit()
+    AuditService.create_audit_log(
+        db,
+        actor_user_id=current_guardian.id,
+        actor_role=AuditActorRole.USER,
+        action=AuditLogAction.PATIENT_DELETED,
+        target_type=AuditTargetType.PATIENT,
+        target_id=patient_id,
+        target_user_id=current_guardian.id,
+        metadata={
+            "endpoint": "delete_my_patient",
+            "success": True,
+            "patient_id": patient_id,
+        },
+        request=request,
+    )

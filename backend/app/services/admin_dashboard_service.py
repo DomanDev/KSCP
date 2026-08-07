@@ -20,6 +20,7 @@ from app.models.user import (
 from app.schemas.admin_dashboard import (
     AdminDashboardSummary,
 )
+from app.services.audit_service import AuditService
 
 
 class AdminDashboardService:
@@ -148,6 +149,9 @@ class AdminDashboardService:
             ).scalar()
             or 0
         )
+        unacknowledged_risk_log_count = (
+            AuditService.count_unacknowledged_risk_logs(db)
+        )
 
         return AdminDashboardSummary(
             total_users=total_users,
@@ -171,5 +175,8 @@ class AdminDashboardService:
             ),
             audit_log_count=(
                 audit_log_count
+            ),
+            unacknowledged_risk_log_count=(
+                unacknowledged_risk_log_count
             ),
         )

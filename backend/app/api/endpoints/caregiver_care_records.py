@@ -6,6 +6,7 @@ from fastapi import (
     Depends,
     HTTPException,
     Query,
+    Request,
     status,
 )
 from sqlalchemy.orm import Session
@@ -22,12 +23,14 @@ from app.models.caregiver_assignment import (
     CaregiverAssignmentStatus,
 )
 from app.models.user import User
+from app.models.audit_log import AuditActorRole, AuditLogAction, AuditTargetType
 from app.services.caregiver_service import (
     CaregiverService,
 )
 from app.services.care_record_service import (
     CareRecordService,
 )
+from app.services.audit_service import AuditService
 
 from app.schemas.care_record import (
     CareRecordRead,
@@ -188,6 +191,7 @@ def get_my_daily_care_record(
 )
 def upsert_my_daily_care_record(
     record_in: CareRecordUpsert,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(
         require_caregiver
@@ -261,7 +265,18 @@ def upsert_my_daily_care_record(
             ),
         )
 
-    return (
+    existing_record = CareRecordService.get_daily_record(
+        db,
+        assignment_id=assignment.id,
+        care_date=record_in.care_date,
+        caregiver_id=caregiver.id,
+    )
+    audit_action = (
+        AuditLogAction.CARE_RECORD_UPDATED
+        if existing_record is not None
+        else AuditLogAction.CARE_RECORD_CREATED
+    )
+    record = (
         CareRecordService
         .upsert_daily_record(
             db,
@@ -270,6 +285,44 @@ def upsert_my_daily_care_record(
             payload=record_in,
         )
     )
+    AuditService.create_audit_log(
+        db,
+        actor_user_id=current_user.id,
+        actor_role=AuditActorRole.USER,
+        action=audit_action,
+        target_type=AuditTargetType.CARE_RECORD,
+        target_id=record.id,
+        target_user_id=assignment.guardian_id,
+        metadata={
+            "endpoint": "upsert_my_daily_care_record",
+            "success": True,
+            "care_record_id": record.id,
+            "assignment_id": assignment.id,
+            "patient_id": assignment.patient_id,
+            "risk_category": record.risk_category,
+        },
+        request=request,
+    )
+    if record.risk_level == "HIGH":
+        AuditService.create_audit_log(
+            db,
+            actor_user_id=current_user.id,
+            actor_role=AuditActorRole.USER,
+            action=AuditLogAction.CARE_RECORD_RISK_DETECTED,
+            target_type=AuditTargetType.CARE_RECORD,
+            target_id=record.id,
+            target_user_id=assignment.guardian_id,
+            metadata={
+                "endpoint": "upsert_my_daily_care_record",
+                "success": True,
+                "care_record_id": record.id,
+                "assignment_id": assignment.id,
+                "patient_id": assignment.patient_id,
+                "risk_category": record.risk_category,
+            },
+            request=request,
+        )
+    return record
 
 @router.put(
     "/daily/schedule-checklist",
@@ -279,6 +332,7 @@ def upsert_my_daily_schedule_checklist(
     checklist_in: (
         ScheduleChecklistUpsert
     ),
+    request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(
         require_caregiver
@@ -376,7 +430,7 @@ def upsert_my_daily_schedule_checklist(
             ),
         )
 
-    return (
+    record = (
         CareRecordService
         .upsert_daily_schedule_checklist(
             db,
@@ -387,6 +441,25 @@ def upsert_my_daily_schedule_checklist(
             payload=checklist_in,
         )
     )
+    AuditService.create_audit_log(
+        db,
+        actor_user_id=current_user.id,
+        actor_role=AuditActorRole.USER,
+        action=AuditLogAction.CARE_CHECKLIST_UPDATED,
+        target_type=AuditTargetType.CARE_RECORD,
+        target_id=record.id,
+        target_user_id=assignment.guardian_id,
+        metadata={
+            "endpoint": "upsert_my_daily_schedule_checklist",
+            "success": True,
+            "care_record_id": record.id,
+            "assignment_id": assignment.id,
+            "patient_id": assignment.patient_id,
+            "report_revision_id": checklist_in.report_revision_id,
+        },
+        request=request,
+    )
+    return record
     
 @router.get(
     "/{record_id}",

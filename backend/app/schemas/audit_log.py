@@ -20,6 +20,11 @@ class AuditLogRead(BaseModel):
     ip_address: str | None
     user_agent: str | None
     metadata: dict[str, Any] | None
+    risk_level: str
+    requires_review: bool
+    acknowledged_by_user_id: UUID | None = None
+    acknowledged_by_name: str | None = None
+    acknowledged_at: datetime | None = None
     created_at: datetime
 
 

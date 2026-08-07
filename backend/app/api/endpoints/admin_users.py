@@ -43,8 +43,9 @@ def list_admin_users(
 @router.post("", response_model=AdminUserCreateRead, status_code=status.HTTP_201_CREATED)
 def create_admin_user(
     user_in: AdminUserCreate,
+    request: Request,
     db: Session = Depends(get_db),
-    _current_admin: User = Depends(require_admin),
+    current_admin: User = Depends(require_admin),
 ) -> AdminUserCreateRead:
     generated_password = user_in.password is None
     temporary_password = user_in.password or AdminUserService.generate_temporary_password()
@@ -66,6 +67,22 @@ def create_admin_user(
     except ValueError as exc:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+    AuditService.create_audit_log(
+        db,
+        actor_user_id=current_admin.id,
+        actor_role=AuditActorRole.ADMIN,
+        action=AuditLogAction.ADMIN_CREATED_USER,
+        target_type=AuditTargetType.USER,
+        target_id=user.id,
+        target_user_id=user.id,
+        metadata={
+            "endpoint": "create_admin_user",
+            "success": True,
+            "role_after": user.role,
+        },
+        request=request,
+    )
 
     return AdminUserCreateRead(
         user=AdminUserService.build_user_read(db, user),
@@ -99,6 +116,7 @@ def update_admin_user(
 
     update_data = user_in.model_dump(exclude_unset=True)
     was_active = user.is_active
+    role_before = user.role
     try:
         updated = AdminUserService.update_user(
             db,
@@ -134,18 +152,85 @@ def update_admin_user(
             request=request,
         )
 
+    if not was_active and updated.is_active is True:
+        AuditService.create_audit_log(
+            db,
+            actor_user_id=current_admin.id,
+            actor_role=AuditActorRole.ADMIN,
+            action=AuditLogAction.USER_ACCOUNT_ENABLED,
+            target_type=AuditTargetType.USER,
+            target_id=updated.id,
+            target_user_id=updated.id,
+            metadata={
+                "endpoint": "update_admin_user",
+                "success": True,
+                "status_before": "INACTIVE",
+                "status_after": "ACTIVE",
+            },
+            request=request,
+        )
+
+    if role_before != updated.role:
+        AuditService.create_audit_log(
+            db,
+            actor_user_id=current_admin.id,
+            actor_role=AuditActorRole.ADMIN,
+            action=AuditLogAction.USER_ROLE_CHANGED,
+            target_type=AuditTargetType.USER,
+            target_id=updated.id,
+            target_user_id=updated.id,
+            metadata={
+                "endpoint": "update_admin_user",
+                "success": True,
+                "role_before": role_before,
+                "role_after": updated.role,
+            },
+            request=request,
+        )
+
+    if update_data:
+        AuditService.create_audit_log(
+            db,
+            actor_user_id=current_admin.id,
+            actor_role=AuditActorRole.ADMIN,
+            action=AuditLogAction.ADMIN_UPDATED_USER,
+            target_type=AuditTargetType.USER,
+            target_id=updated.id,
+            target_user_id=updated.id,
+            metadata={
+                "endpoint": "update_admin_user",
+                "success": True,
+            },
+            request=request,
+        )
+
     return AdminUserService.build_user_read(db, updated)
 
 
 @router.post("/{user_id}/reset-password", response_model=AdminPasswordResetRead)
 def reset_admin_user_password(
     user_id: UUID,
+    request: Request,
     db: Session = Depends(get_db),
-    _current_admin: User = Depends(require_admin),
+    current_admin: User = Depends(require_admin),
 ) -> AdminPasswordResetRead:
     user = AdminUserService.get_user(db, user_id)
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
 
     temporary_password = AdminUserService.reset_password(db, user=user)
+    AuditService.create_audit_log(
+        db,
+        actor_user_id=current_admin.id,
+        actor_role=AuditActorRole.ADMIN,
+        action=AuditLogAction.ADMIN_RESET_USER_PASSWORD,
+        target_type=AuditTargetType.USER,
+        target_id=user.id,
+        target_user_id=user.id,
+        metadata={
+            "endpoint": "reset_admin_user_password",
+            "success": True,
+        },
+        request=request,
+    )
     return AdminPasswordResetRead(user_id=user.id, temporary_password=temporary_password)

@@ -73,6 +73,11 @@ def audit_login_failure(
         },
         request=request,
     )
+    AuditService.create_repeated_login_failure_alert_if_needed(
+        db,
+        request=request,
+        endpoint=endpoint,
+    )
 
 
 def audit_login_success(
@@ -632,6 +637,7 @@ def update_me(
 )
 def change_my_password(
     payload: PasswordChangeRequest,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(
         require_active_user
@@ -679,6 +685,21 @@ def change_my_password(
     )
 
     db.commit()
+
+    AuditService.create_audit_log(
+        db,
+        actor_user_id=current_user.id,
+        actor_role=get_audit_actor_role(current_user),
+        action=AuditLogAction.USER_CHANGED_PASSWORD,
+        target_type=AuditTargetType.USER,
+        target_id=current_user.id,
+        target_user_id=current_user.id,
+        metadata={
+            "endpoint": "change_my_password",
+            "success": True,
+        },
+        request=request,
+    )
 
     return Response(
         status_code=(

@@ -1,10 +1,11 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_guardian, require_caregiver
 from app.models.user import User
+from app.models.audit_log import AuditActorRole, AuditLogAction, AuditTargetType
 from app.schemas.caregiver import (
     CaregiverAssignedPatientRead,
     CaregiverAssignmentCreate,
@@ -16,6 +17,7 @@ from app.schemas.caregiver import (
     CaregiverPatientSurveySummaryRead,
 )
 from app.services.caregiver_service import CaregiverService
+from app.services.audit_service import AuditService
 from app.models.caregiver import Caregiver
 
 router = APIRouter()
@@ -328,6 +330,7 @@ def list_available_caregivers(
 )
 def create_caregiver_assignment(
     assignment_in: CaregiverAssignmentCreate,
+    request: Request,
     db: Session = Depends(get_db),
     current_guardian: User = Depends(require_guardian),
 ) -> CaregiverAssignmentRead:
@@ -429,6 +432,23 @@ def create_caregiver_assignment(
         end_date=assignment_in.end_date,
         memo=assignment_in.memo,
     )
+    AuditService.create_audit_log(
+        db,
+        actor_user_id=current_guardian.id,
+        actor_role=AuditActorRole.USER,
+        action=AuditLogAction.CAREGIVER_ASSIGNMENT_REQUESTED,
+        target_type=AuditTargetType.CAREGIVER_ASSIGNMENT,
+        target_id=assignment.id,
+        target_user_id=current_guardian.id,
+        metadata={
+            "endpoint": "create_caregiver_assignment",
+            "success": True,
+            "assignment_id": assignment.id,
+            "patient_id": assignment.patient_id,
+            "status_after": assignment.status,
+        },
+        request=request,
+    )
     return CaregiverService._build_assignment_read(
         assignment,
         patient,
@@ -474,6 +494,7 @@ def list_received_assignments(
 )
 def get_received_assignment_schedule(
     assignment_id: UUID,
+    request: Request,
     db: Session = Depends(get_db),
     current_caregiver: User = Depends(
         require_caregiver
@@ -547,6 +568,23 @@ def get_received_assignment_schedule(
             ),
         )
 
+    AuditService.create_audit_log(
+        db,
+        actor_user_id=current_caregiver.id,
+        actor_role=AuditActorRole.USER,
+        action=AuditLogAction.CAREGIVER_VIEWED_APPROVED_SCHEDULE,
+        target_type=AuditTargetType.CAREGIVER_ASSIGNMENT,
+        target_id=assignment.id,
+        target_user_id=assignment.guardian_id,
+        metadata={
+            "endpoint": "get_received_assignment_schedule",
+            "success": True,
+            "assignment_id": assignment.id,
+            "patient_id": patient.id,
+            "report_revision_id": revision.id,
+        },
+        request=request,
+    )
     return CaregiverAssignmentScheduleRead(
         assignment_id=assignment.id,
         patient_id=patient.id,
@@ -565,6 +603,7 @@ def get_received_assignment_schedule(
 )
 def accept_received_assignment(
     assignment_id: UUID,
+    request: Request,
     db: Session = Depends(get_db),
     current_caregiver: User = Depends(
         require_caregiver
@@ -597,6 +636,7 @@ def accept_received_assignment(
             detail="Assignment request not found.",
         )
 
+    status_before = assignment.status
     try:
         updated_assignment = (
             CaregiverService.accept_received_assignment(
@@ -624,6 +664,24 @@ def accept_received_assignment(
             detail="Assignment not found.",
         )
 
+    AuditService.create_audit_log(
+        db,
+        actor_user_id=current_caregiver.id,
+        actor_role=AuditActorRole.USER,
+        action=AuditLogAction.CAREGIVER_ASSIGNMENT_ACCEPTED,
+        target_type=AuditTargetType.CAREGIVER_ASSIGNMENT,
+        target_id=result.id,
+        target_user_id=result.guardian_id,
+        metadata={
+            "endpoint": "accept_received_assignment",
+            "success": True,
+            "assignment_id": result.id,
+            "patient_id": result.patient_id,
+            "status_before": status_before,
+            "status_after": result.status,
+        },
+        request=request,
+    )
     return result
 
 @router.patch(
@@ -634,6 +692,7 @@ def accept_received_assignment(
 )
 def start_accepted_assignment(
     assignment_id: UUID,
+    request: Request,
     db: Session = Depends(get_db),
     current_caregiver: User = Depends(
         require_caregiver
@@ -666,6 +725,7 @@ def start_accepted_assignment(
             ),
         )
 
+    status_before = assignment.status
     try:
         started_assignment = (
             CaregiverService
@@ -701,6 +761,24 @@ def start_accepted_assignment(
             detail="Assignment not found.",
         )
 
+    AuditService.create_audit_log(
+        db,
+        actor_user_id=current_caregiver.id,
+        actor_role=AuditActorRole.USER,
+        action=AuditLogAction.CAREGIVER_ASSIGNMENT_STARTED,
+        target_type=AuditTargetType.CAREGIVER_ASSIGNMENT,
+        target_id=result.id,
+        target_user_id=result.guardian_id,
+        metadata={
+            "endpoint": "start_accepted_assignment",
+            "success": True,
+            "assignment_id": result.id,
+            "patient_id": result.patient_id,
+            "status_before": status_before,
+            "status_after": result.status,
+        },
+        request=request,
+    )
     return result
 
 @router.patch(
@@ -709,6 +787,7 @@ def start_accepted_assignment(
 )
 def reject_received_assignment(
     assignment_id: UUID,
+    request: Request,
     db: Session = Depends(get_db),
     current_caregiver: User = Depends(
         require_caregiver
@@ -741,6 +820,7 @@ def reject_received_assignment(
             detail="Assignment request not found.",
         )
 
+    status_before = assignment.status
     try:
         updated_assignment = (
             CaregiverService.reject_received_assignment(
@@ -768,6 +848,24 @@ def reject_received_assignment(
             detail="Assignment not found.",
         )
 
+    AuditService.create_audit_log(
+        db,
+        actor_user_id=current_caregiver.id,
+        actor_role=AuditActorRole.USER,
+        action=AuditLogAction.CAREGIVER_ASSIGNMENT_REJECTED,
+        target_type=AuditTargetType.CAREGIVER_ASSIGNMENT,
+        target_id=result.id,
+        target_user_id=result.guardian_id,
+        metadata={
+            "endpoint": "reject_received_assignment",
+            "success": True,
+            "assignment_id": result.id,
+            "patient_id": result.patient_id,
+            "status_before": status_before,
+            "status_after": result.status,
+        },
+        request=request,
+    )
     return result
 
 @router.get("/assignments/me", response_model=list[CaregiverAssignmentRead])
@@ -791,6 +889,7 @@ def list_my_caregiver_assignments(
 )
 def cancel_my_caregiver_assignment(
     assignment_id: UUID,
+    request: Request,
     db: Session = Depends(get_db),
     current_guardian: User = Depends(
         require_guardian
@@ -811,6 +910,7 @@ def cancel_my_caregiver_assignment(
             detail="Assignment not found.",
         )
 
+    status_before = assignment.status
     try:
         cancelled = (
             CaregiverService
@@ -840,6 +940,24 @@ def cancel_my_caregiver_assignment(
             detail="Assignment not found.",
         )
 
+    AuditService.create_audit_log(
+        db,
+        actor_user_id=current_guardian.id,
+        actor_role=AuditActorRole.USER,
+        action=AuditLogAction.CAREGIVER_ASSIGNMENT_CANCELLED,
+        target_type=AuditTargetType.CAREGIVER_ASSIGNMENT,
+        target_id=result.id,
+        target_user_id=current_guardian.id,
+        metadata={
+            "endpoint": "cancel_my_caregiver_assignment",
+            "success": True,
+            "assignment_id": result.id,
+            "patient_id": result.patient_id,
+            "status_before": status_before,
+            "status_after": result.status,
+        },
+        request=request,
+    )
     return result
 
 

@@ -15,6 +15,7 @@ from app.schemas.caregiver import (
     CaregiverSelfUpdate,
     CaregiverSummary,
     CaregiverPatientSurveySummaryRead,
+    CaregiverAssignmentCompleteRequest,
 )
 from app.services.caregiver_service import CaregiverService
 from app.services.audit_service import AuditService
@@ -779,6 +780,150 @@ def start_accepted_assignment(
         },
         request=request,
     )
+    return result
+
+@router.patch(
+    "/assignments/{assignment_id}/request-completion",
+    response_model=CaregiverAssignmentRead,
+)
+def request_assignment_completion(
+    assignment_id: UUID,
+    db: Session = Depends(get_db),
+    current_caregiver: User = Depends(
+        require_caregiver
+    ),
+) -> CaregiverAssignmentRead:
+    caregiver = (
+        get_current_caregiver_or_404(
+            db,
+            current_caregiver,
+        )
+    )
+
+    assignment = (
+        CaregiverService
+        .get_received_assignment(
+            db,
+            assignment_id=assignment_id,
+            caregiver_id=caregiver.id,
+        )
+    )
+
+    if assignment is None:
+        raise HTTPException(
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+            ),
+            detail="Assignment not found.",
+        )
+
+    try:
+        updated_assignment = (
+            CaregiverService
+            .request_assignment_completion(
+                db,
+                assignment=assignment,
+                caregiver_user=(
+                    current_caregiver
+                ),
+            )
+        )
+
+    except ValueError as exc:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=(
+                status.HTTP_409_CONFLICT
+            ),
+            detail=str(exc),
+        ) from exc
+
+    result = (
+        CaregiverService
+        .get_assignment_read(
+            db,
+            updated_assignment.id,
+        )
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+            ),
+            detail="Assignment not found.",
+        )
+
+    return result
+
+@router.post(
+    "/assignments/{assignment_id}/complete",
+    response_model=CaregiverAssignmentRead,
+)
+def complete_assignment(
+    assignment_id: UUID,
+    complete_in: CaregiverAssignmentCompleteRequest,
+    db: Session = Depends(get_db),
+    current_guardian: User = Depends(
+        require_guardian
+    ),
+) -> CaregiverAssignmentRead:
+    assignment = (
+        CaregiverService
+        .get_guardian_assignment_for_update(
+            db,
+            assignment_id,
+            current_guardian.id,
+        )
+    )
+
+    if assignment is None:
+        raise HTTPException(
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+            ),
+            detail="Assignment not found.",
+        )
+
+    try:
+        updated_assignment = (
+            CaregiverService
+            .complete_assignment_by_guardian(
+                db,
+                assignment=assignment,
+                guardian=current_guardian,
+                rating=complete_in.rating,
+                comment=complete_in.comment,
+            )
+        )
+
+    except ValueError as exc:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=(
+                status.HTTP_409_CONFLICT
+            ),
+            detail=str(exc),
+        ) from exc
+
+    result = (
+        CaregiverService
+        .get_assignment_read(
+            db,
+            updated_assignment.id,
+        )
+    )
+
+    if result is None:
+        raise HTTPException(
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+            ),
+            detail="Assignment not found.",
+        )
+
     return result
 
 @router.patch(

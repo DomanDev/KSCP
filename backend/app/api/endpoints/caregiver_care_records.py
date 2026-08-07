@@ -238,6 +238,22 @@ def upsert_my_daily_care_record(
             ),
         )
 
+    if (
+        assignment
+        .caregiver_completion_requested_at
+        is not None
+    ):
+        raise HTTPException(
+            status_code=(
+                status.HTTP_409_CONFLICT
+            ),
+            detail=(
+                "Care records cannot be "
+                "modified after care "
+                "completion has been requested."
+            ),
+        )
+    
     if not (
         assignment.start_date
         <= record_in.care_date
@@ -366,6 +382,22 @@ def upsert_my_daily_schedule_checklist(
             ),
         )
 
+    if (
+        assignment
+        .caregiver_completion_requested_at
+        is not None
+    ):
+        raise HTTPException(
+            status_code=(
+                status.HTTP_409_CONFLICT
+            ),
+            detail=(
+                "Care records cannot be "
+                "modified after care "
+                "completion has been requested."
+            ),
+        )
+    
     if not (
         assignment.start_date
         <= checklist_in.care_date

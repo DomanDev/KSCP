@@ -53,6 +53,7 @@ from app.models.operational_event import (
     OperationalEventTargetType,
     OperationalEventType,
 )
+from app.models.caregiver_review import CaregiverReview
 
 __all__ = [
     "AuditActorRole",
@@ -87,6 +88,7 @@ __all__ = [
     "AIRequest",
     "AIRequestStatus",
     "CareRecord",
+    "CaregiverReview",
     "InAppNotification",
     "InAppNotificationCategory",
     "InAppNotificationPriority",

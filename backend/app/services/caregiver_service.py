@@ -24,6 +24,9 @@ from app.models.report_revision import (
 )
 from app.models.survey import SurveyResponse
 from app.models.user import User
+from app.models.caregiver_review import (
+    CaregiverReview,
+)
 from app.schemas.caregiver import CaregiverAssignmentRead
 from app.core.service_time import (get_service_today,)
 from app.models.in_app_notification import (
@@ -569,7 +572,6 @@ class CaregiverService:
             CaregiverAssignmentStatus.CANCELLED.value,
         },
         CaregiverAssignmentStatus.ACTIVE.value: {
-            CaregiverAssignmentStatus.COMPLETED.value,
             CaregiverAssignmentStatus.CANCELLED.value,
         },
         CaregiverAssignmentStatus.REJECTED.value: set(),
@@ -1060,7 +1062,61 @@ class CaregiverService:
                 return candidate
 
         return None
-    
+
+    @staticmethod
+    def recalculate_patient_care_status(
+        db: Session,
+        *,
+        patient: Patient,
+        exclude_assignment_id: UUID | None = None,
+    ) -> str:
+        query = (
+            db.query(CaregiverAssignment)
+            .filter(
+                CaregiverAssignment.patient_id
+                == patient.id,
+            )
+        )
+
+        if exclude_assignment_id is not None:
+            query = query.filter(
+                CaregiverAssignment.id
+                != exclude_assignment_id
+            )
+
+        assignments = query.all()
+
+        statuses = {
+            assignment.status
+            for assignment in assignments
+        }
+
+        if (
+            CaregiverAssignmentStatus
+            .ACTIVE.value
+            in statuses
+        ):
+            patient.care_status = "ACTIVE"
+
+        elif (
+            CaregiverAssignmentStatus
+            .ACCEPTED.value
+            in statuses
+        ):
+            patient.care_status = "ASSIGNED"
+
+        elif (
+            CaregiverAssignmentStatus
+            .REQUESTED.value
+            in statuses
+        ):
+            patient.care_status = "MATCHING"
+
+        else:
+            patient.care_status = "REGISTERED"
+
+        return patient.care_status
+
     @staticmethod
     def get_patient(db: Session, patient_id: UUID) -> Patient | None:
         return db.query(Patient).filter(Patient.id == patient_id).first()
@@ -1877,6 +1933,348 @@ class CaregiverService:
 
         return assignment
 
+    @staticmethod
+    def request_assignment_completion(
+        db: Session,
+        *,
+        assignment: CaregiverAssignment,
+        caregiver_user: User,
+    ) -> CaregiverAssignment:
+        if (
+            assignment.status
+            != CaregiverAssignmentStatus
+            .ACTIVE.value
+        ):
+            raise ValueError(
+                "Only active assignments can "
+                "request completion."
+            )
+
+        if (
+            assignment
+            .caregiver_completion_requested_at
+            is not None
+        ):
+            raise ValueError(
+                "Care completion has already "
+                "been requested."
+            )
+
+        today = get_service_today()
+
+        if today < assignment.end_date:
+            raise ValueError(
+                "Care completion can only be "
+                "requested on or after the "
+                "assignment end date."
+            )
+
+        caregiver = (
+            db.query(Caregiver)
+            .filter(
+                Caregiver.id
+                == assignment.caregiver_id
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if caregiver is None:
+            raise ValueError(
+                "Caregiver profile not found."
+            )
+
+        patient = db.get(
+            Patient,
+            assignment.patient_id,
+        )
+
+        if patient is None:
+            raise ValueError(
+                "Patient not found."
+            )
+
+        now = datetime.now(
+            timezone.utc
+        )
+
+        assignment.caregiver_completion_requested_by = (
+            caregiver_user.id
+        )
+        assignment.caregiver_completion_requested_at = (
+            now
+        )
+
+        (
+            InAppNotificationService
+            .create_notification(
+                db,
+                recipient_user_id=(
+                    assignment.guardian_id
+                ),
+                actor_user_id=(
+                    caregiver_user.id
+                ),
+                notification_type=(
+                    InAppNotificationType
+                    .ASSIGNMENT_COMPLETION_REQUESTED
+                ),
+                category=(
+                    InAppNotificationCategory
+                    .ASSIGNMENT
+                ),
+                priority=(
+                    InAppNotificationPriority
+                    .HIGH
+                ),
+                title=(
+                    f"{caregiver.name} 간병인이 "
+                    f"{patient.name} 환자 돌봄 "
+                    "완료 확인을 요청했습니다."
+                ),
+                description=(
+                    "돌봄 내용을 확인한 뒤 "
+                    "별점과 후기를 작성하고 "
+                    "돌봄 완료를 확정해 주세요."
+                ),
+                action_url=(
+                    "/guardian/patients/"
+                    f"{patient.id}"
+                ),
+                dedupe_key=(
+                    "assignment-completion-"
+                    "requested:"
+                    f"{assignment.id}:"
+                    f"{assignment.guardian_id}"
+                ),
+                payload={
+                    "assignment_id": str(
+                        assignment.id
+                    ),
+                    "patient_id": str(
+                        patient.id
+                    ),
+                },
+            )
+        )
+
+        db.commit()
+        db.refresh(assignment)
+
+        return assignment
+
+    @staticmethod
+    def complete_assignment_by_guardian(
+        db: Session,
+        *,
+        assignment: CaregiverAssignment,
+        guardian: User,
+        rating: int,
+        comment: str | None,
+    ) -> CaregiverAssignment:
+        if (
+            assignment.status
+            != CaregiverAssignmentStatus
+            .ACTIVE.value
+        ):
+            raise ValueError(
+                "Only active assignments can "
+                "be completed."
+            )
+
+        if (
+            assignment
+            .caregiver_completion_requested_at
+            is None
+        ):
+            raise ValueError(
+                "The caregiver has not "
+                "requested care completion."
+            )
+
+        if not 1 <= rating <= 5:
+            raise ValueError(
+                "Rating must be between "
+                "1 and 5."
+            )
+
+        cleaned_comment = (
+            comment.strip()
+            if comment
+            else None
+        )
+
+        if (
+            cleaned_comment is not None
+            and len(cleaned_comment) > 1000
+        ):
+            raise ValueError(
+                "Review comment cannot exceed "
+                "1000 characters."
+            )
+
+        existing_review = (
+            db.query(CaregiverReview)
+            .filter(
+                CaregiverReview.assignment_id
+                == assignment.id
+            )
+            .first()
+        )
+
+        if existing_review is not None:
+            raise ValueError(
+                "A review already exists for "
+                "this assignment."
+            )
+
+        caregiver = (
+            db.query(Caregiver)
+            .filter(
+                Caregiver.id
+                == assignment.caregiver_id
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if caregiver is None:
+            raise ValueError(
+                "Caregiver profile not found."
+            )
+
+        patient = (
+            db.query(Patient)
+            .filter(
+                Patient.id
+                == assignment.patient_id
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if patient is None:
+            raise ValueError(
+                "Patient not found."
+            )
+
+        review = CaregiverReview(
+            assignment_id=assignment.id,
+            caregiver_id=assignment.caregiver_id,
+            guardian_id=guardian.id,
+            patient_id=assignment.patient_id,
+            rating=rating,
+            comment=cleaned_comment,
+        )
+
+        db.add(review)
+        db.flush()
+
+        review_stats = (
+            db.query(
+                func.avg(
+                    CaregiverReview.rating
+                ),
+                func.count(
+                    CaregiverReview.id
+                ),
+            )
+            .filter(
+                CaregiverReview.caregiver_id
+                == caregiver.id
+            )
+            .one()
+        )
+
+        average_rating, review_count = (
+            review_stats
+        )
+
+        caregiver.rating = average_rating
+        caregiver.review_count = (
+            int(review_count)
+        )
+
+        now = datetime.now(
+            timezone.utc
+        )
+
+        assignment.status = (
+            CaregiverAssignmentStatus
+            .COMPLETED.value
+        )
+        assignment.guardian_completed_by = (
+            guardian.id
+        )
+        assignment.completed_at = now
+
+        (
+            CaregiverService
+            .recalculate_patient_care_status(
+                db,
+                patient=patient,
+                exclude_assignment_id=(
+                    assignment.id
+                ),
+            )
+        )
+
+        if caregiver.user_id is not None:
+            (
+                InAppNotificationService
+                .create_notification(
+                    db,
+                    recipient_user_id=(
+                        caregiver.user_id
+                    ),
+                    actor_user_id=(
+                        guardian.id
+                    ),
+                    notification_type=(
+                        InAppNotificationType
+                        .ASSIGNMENT_COMPLETED
+                    ),
+                    category=(
+                        InAppNotificationCategory
+                        .ASSIGNMENT
+                    ),
+                    priority=(
+                        InAppNotificationPriority
+                        .NORMAL
+                    ),
+                    title=(
+                        f"{patient.name} 환자 "
+                        "돌봄이 완료되었습니다."
+                    ),
+                    description=(
+                        "보호자가 돌봄 완료를 "
+                        "확정하고 리뷰를 "
+                        "작성했습니다."
+                    ),
+                    action_url=(
+                        "/caregiver/requests"
+                    ),
+                    dedupe_key=(
+                        "assignment-completed:"
+                        f"{assignment.id}:"
+                        f"{caregiver.user_id}"
+                    ),
+                    payload={
+                        "assignment_id": str(
+                            assignment.id
+                        ),
+                        "patient_id": str(
+                            patient.id
+                        ),
+                    },
+                )
+            )
+
+        db.commit()
+        db.refresh(assignment)
+
+        return assignment
+    
     @staticmethod
     def reject_received_assignment(
         db: Session,
@@ -2756,9 +3154,21 @@ class CaregiverService:
             requested_by=assignment.requested_by,
             approved_by=assignment.approved_by,
             cancelled_by=assignment.cancelled_by,
+            caregiver_completion_requested_by=(
+                assignment
+                .caregiver_completion_requested_by
+            ),
+            guardian_completed_by=(
+                assignment.guardian_completed_by
+            ),
             requested_at=assignment.requested_at,
             approved_at=assignment.approved_at,
             cancelled_at=assignment.cancelled_at,
+            caregiver_completion_requested_at=(
+                assignment
+                .caregiver_completion_requested_at
+            ),
+            completed_at=assignment.completed_at,
             created_at=assignment.created_at,
             updated_at=assignment.updated_at,
         )

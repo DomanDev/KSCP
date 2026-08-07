@@ -47,6 +47,12 @@ class InAppNotificationType(
     ASSIGNMENT_CANCELLED = (
         "ASSIGNMENT_CANCELLED"
     )
+    ASSIGNMENT_COMPLETION_REQUESTED = (
+        "ASSIGNMENT_COMPLETION_REQUESTED"
+    )
+    ASSIGNMENT_COMPLETED = (
+        "ASSIGNMENT_COMPLETED"
+    )
     CARE_RECORD_CREATED = (
         "CARE_RECORD_CREATED"
     )
@@ -89,6 +95,8 @@ class InAppNotification(Base):
                 "'ASSIGNMENT_REJECTED', "
                 "'ASSIGNMENT_STARTED', "
                 "'ASSIGNMENT_CANCELLED', "
+                "'ASSIGNMENT_COMPLETION_REQUESTED', "
+                "'ASSIGNMENT_COMPLETED', "
                 "'CARE_RECORD_CREATED', "
                 "'AI_REQUESTED', "
                 "'AI_PLAN_APPROVED'"

@@ -54,8 +54,6 @@ class AdminCaregiverUpdate(BaseModel):
     preferred_work_types: list[Any] | None = None
     availability: dict[str, Any] | None = None
     base_hourly_rate: Decimal | None = Field(default=None, ge=0)
-    rating: Decimal | None = Field(default=None, ge=0, le=5)
-    review_count: int | None = Field(default=None, ge=0)
     status: str | None = Field(default=None, max_length=30)
     profile: dict[str, Any] | None = None
 
@@ -117,11 +115,27 @@ class CaregiverAssignmentRead(BaseModel):
     requested_by: UUID | None
     approved_by: UUID | None
     cancelled_by: UUID | None
+    caregiver_completion_requested_by: UUID | None
+    guardian_completed_by: UUID | None
     requested_at: datetime
     approved_at: datetime | None
     cancelled_at: datetime | None
+    caregiver_completion_requested_at: datetime | None
+    completed_at: datetime | None
     created_at: datetime
     updated_at: datetime
+
+class CaregiverAssignmentCompleteRequest(
+    BaseModel
+):
+    rating: int = Field(
+        ge=1,
+        le=5,
+    )
+    comment: str | None = Field(
+        default=None,
+        max_length=1000,
+    )
 
 class CaregiverSelfRead(CaregiverSummary):
     user_id: UUID | None

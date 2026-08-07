@@ -13,6 +13,7 @@ import {
   getAssignmentSchedule,
   getReceivedAssignments,
   rejectReceivedAssignment,
+  requestAssignmentCompletion,
   startAcceptedAssignment,
   type AssignmentSchedule,
   type AssignmentStatus,
@@ -263,6 +264,81 @@ export default function CaregiverRequestsPage() {
     }
   }
 
+  async function handleRequestCompletion(
+    assignment: CaregiverAssignment
+  ) {
+    if (
+      assignment.status !== "ACTIVE" ||
+      assignment.caregiver_completion_requested_at
+    ) {
+      return;
+    }
+
+    if (
+      getKoreaDateKey() <
+      assignment.end_date
+    ) {
+      return;
+    }
+
+    const patientName =
+      assignment.patient_name ??
+      "해당 환자";
+
+    const confirmed =
+      window.confirm(
+        `${patientName} 환자의 돌봄 완료를 요청하시겠습니까?\n\n` +
+          "요청 후에는 돌봄 기록을 수정할 수 없으며, " +
+          "보호자가 확인하고 리뷰를 작성하면 최종 완료됩니다."
+      );
+
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      setWorkingAssignmentId(
+        assignment.id
+      );
+      setMessage("");
+      setErrorMessage("");
+
+      const updatedAssignment =
+        await requestAssignmentCompletion(
+          assignment.id
+        );
+
+      setAssignments((current) =>
+        current.map((item) =>
+          item.id ===
+          updatedAssignment.id
+            ? updatedAssignment
+            : item
+        )
+      );
+
+      setMessage(
+        `${
+          updatedAssignment.patient_name ??
+          "환자"
+        }의 돌봄 완료 확인을 보호자에게 요청했습니다.`
+      );
+    } catch (error) {
+      console.error(error);
+
+      setErrorMessage(
+        getRequestErrorMessage(
+          error,
+          "돌봄 완료 요청을 처리하지 못했습니다."
+        )
+      );
+    } finally {
+      setWorkingAssignmentId(
+        null
+      );
+    }
+  }
+
   async function handleOpenSchedule(
     assignment: CaregiverAssignment
   ) {
@@ -310,9 +386,9 @@ export default function CaregiverRequestsPage() {
             </h1>
 
             <p className="mt-2 text-sm leading-6 text-slate-500">
-              보호자가 보낸 돌봄 요청을
-              확인하고 수락한 뒤, 배정
-              기간에 맞춰 돌봄을 시작할 수
+              보호자가 보낸 돌봄 요청을 확인하고
+              수락할 수 있습니다. 진행 중인 돌봄은
+              배정 종료일부터 완료 확인을 요청할 수
               있습니다.
             </p>
           </div>
@@ -369,8 +445,9 @@ export default function CaregiverRequestsPage() {
             </h2>
 
             <p className="mt-1 text-sm text-slate-400">
-              수락 대기 중인 요청만 수락 또는
-              거절할 수 있습니다.
+              배정 요청의 수락부터 돌봄 시작,
+              완료 요청까지 현재 진행 상태를
+              관리할 수 있습니다.
             </p>
           </div>
 
@@ -438,11 +515,19 @@ export default function CaregiverRequestsPage() {
                               </span>
                             )}
 
-                            <StatusBadge
-                              status={
-                                assignment.status
-                              }
-                            />
+                            {assignment.status ===
+                              "ACTIVE" &&
+                            assignment.caregiver_completion_requested_at ? (
+                              <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-700">
+                                완료 확인 대기
+                              </span>
+                            ) : (
+                              <StatusBadge
+                                status={
+                                  assignment.status
+                                }
+                              />
+                            )}
                           </div>
 
                           <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
@@ -603,26 +688,72 @@ export default function CaregiverRequestsPage() {
 
                           {assignment.status ===
                             "ACTIVE" && (
-                            <Link
-                              href={
-                                (
-                                  "/caregiver/" +
-                                  "care-records" +
-                                  `?assignmentId=${encodeURIComponent(
-                                    assignment.id
-                                  )}` +
-                                  `&patientId=${encodeURIComponent(
-                                    assignment.patient_id
-                                  )}` +
-                                  `&careDate=${encodeURIComponent(
-                                    getKoreaDateKey()
-                                  )}`
-                                )
-                              }
-                              className="whitespace-nowrap rounded-xl bg-[#b85c3d] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
-                            >
-                              돌봄 기록 작성
-                            </Link>
+                            <>
+                              {assignment
+                                .caregiver_completion_requested_at ? (
+                                <button
+                                  type="button"
+                                  disabled
+                                  className="whitespace-nowrap rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-700 disabled:cursor-not-allowed"
+                                >
+                                  보호자 확인 대기
+                                </button>
+                              ) : (
+                                <>
+                                  <Link
+                                    href={
+                                      (
+                                        "/caregiver/" +
+                                        "care-records" +
+                                        `?assignmentId=${encodeURIComponent(
+                                          assignment.id
+                                        )}` +
+                                        `&patientId=${encodeURIComponent(
+                                          assignment.patient_id
+                                        )}` +
+                                        `&careDate=${encodeURIComponent(
+                                          getKoreaDateKey()
+                                        )}`
+                                      )
+                                    }
+                                    className="whitespace-nowrap rounded-xl bg-[#b85c3d] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34]"
+                                  >
+                                    돌봄 기록 작성
+                                  </Link>
+
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      workingAssignmentId !==
+                                        null ||
+                                      loadingScheduleAssignmentId !==
+                                        null ||
+                                      getKoreaDateKey() <
+                                        assignment.end_date
+                                    }
+                                    title={
+                                      getKoreaDateKey() >=
+                                      assignment.end_date
+                                        ? "보호자에게 돌봄 완료 확인을 요청합니다."
+                                        : "배정 종료일 이후에 돌봄 완료를 요청할 수 있습니다."
+                                    }
+                                    onClick={() =>
+                                      void handleRequestCompletion(
+                                        assignment
+                                      )
+                                    }
+                                    className="whitespace-nowrap rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                                  >
+                                    {isWorking
+                                      ? "처리 중"
+                                      : getKoreaDateKey() >=
+                                          assignment.end_date
+                                        ? "돌봄 완료"
+                                        : "종료일 전"}
+                                  </button>
+                                </>
+                              )}
+                            </>
                           )}
 
                           {!canViewAssignmentSchedule(

@@ -89,9 +89,16 @@ export type CaregiverAssignment = {
   approved_by: string | null;
   cancelled_by: string | null;
 
+  caregiver_completion_requested_by: string | null;
+  guardian_completed_by: string | null;
+
   requested_at: string;
   approved_at: string | null;
   cancelled_at: string | null;
+
+  caregiver_completion_requested_at: string | null;
+  completed_at: string | null;
+
   created_at: string;
   updated_at: string;
 };
@@ -401,6 +408,19 @@ export async function startAcceptedAssignment(
     CaregiverAssignment
   >(
     `/api/caregivers/assignments/${assignmentId}/start`,
+    {
+      method: "PATCH",
+    }
+  );
+}
+
+export async function requestAssignmentCompletion(
+  assignmentId: string
+) {
+  return apiClient<
+    CaregiverAssignment
+  >(
+    `/api/caregivers/assignments/${assignmentId}/request-completion`,
     {
       method: "PATCH",
     }

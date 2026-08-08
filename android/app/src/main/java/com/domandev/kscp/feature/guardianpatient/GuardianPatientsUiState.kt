@@ -2,6 +2,19 @@ package com.domandev.kscp.feature.guardianpatient
 
 import com.domandev.kscp.data.repository.GuardianPatient
 
+data class GuardianPatientCreateFormState(
+    val name: String = "",
+    val birthDate: String = "",
+    val gender: String = "",
+    val relation: String = "",
+    val phone: String = "",
+    val diagnosis: String = "",
+    val cognitiveStatus: String = "",
+    val mobilityStatus: String = "",
+    val address: String = "",
+    val memo: String = "",
+)
+
 data class GuardianPatientsUiState(
     val patients:
         List<GuardianPatient> =
@@ -10,16 +23,34 @@ data class GuardianPatientsUiState(
     val selectedPatient:
         GuardianPatient? = null,
 
-    val isLoading: Boolean = false,
+    val isLoading:
+        Boolean = false,
 
     val isDetailLoading:
         Boolean = false,
 
-    val hasLoaded: Boolean = false,
+    val hasLoaded:
+        Boolean = false,
 
     val errorMessage:
         String? = null,
 
     val detailErrorMessage:
+        String? = null,
+
+    val isCreateDialogOpen:
+        Boolean = false,
+
+    val createForm:
+        GuardianPatientCreateFormState =
+        GuardianPatientCreateFormState(),
+
+    val isCreating:
+        Boolean = false,
+
+    val createErrorMessage:
+        String? = null,
+
+    val successMessage:
         String? = null,
 )

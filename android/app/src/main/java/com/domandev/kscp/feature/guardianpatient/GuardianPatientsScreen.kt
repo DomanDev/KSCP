@@ -57,8 +57,27 @@ fun GuardianPatientsScreen(
             viewModel::loadPatients,
         onPatientClick =
             viewModel::openPatientDetail,
+        onCreateClick =
+            viewModel::openCreateDialog,
         modifier = modifier,
     )
+
+    if (uiState.isCreateDialogOpen) {
+        GuardianPatientCreateDialog(
+            form =
+                uiState.createForm,
+            isSaving =
+                uiState.isCreating,
+            errorMessage =
+                uiState.createErrorMessage,
+            onFormChange =
+                viewModel::updateCreateForm,
+            onConfirm =
+                viewModel::createPatient,
+            onDismiss =
+                viewModel::closeCreateDialog,
+        )
+    }
 
     if (uiState.isDetailLoading) {
         AlertDialog(
@@ -135,6 +154,7 @@ private fun GuardianPatientsContent(
     onRetry: () -> Unit,
     onPatientClick:
         (String) -> Unit,
+    onCreateClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when {
@@ -234,12 +254,26 @@ private fun GuardianPatientsContent(
 
                 Text(
                     text =
-                        "다음 단계에서 환자 등록 기능을 연결할 예정입니다.",
+                        "돌봄 서비스를 이용할 환자를 먼저 등록해 주세요.",
                     color =
                         MaterialTheme
                             .colorScheme
                             .onSurfaceVariant,
                 )
+
+                Spacer(
+                    modifier =
+                        Modifier.height(
+                            20.dp,
+                        ),
+                )
+
+                Button(
+                    onClick =
+                        onCreateClick,
+                ) {
+                    Text("환자 등록")
+                }
             }
         }
 
@@ -264,32 +298,66 @@ private fun GuardianPatientsContent(
                             ),
                     )
 
-                    Text(
-                        text =
-                            "등록 환자 ${uiState.patients.size}명",
-                        style =
-                            MaterialTheme
-                                .typography
-                                .titleMedium,
-                        fontWeight =
-                            FontWeight.Bold,
-                    )
-
-                    Spacer(
+                    Row(
                         modifier =
-                            Modifier.height(
-                                4.dp,
-                            ),
-                    )
+                            Modifier.fillMaxWidth(),
+                        horizontalArrangement =
+                            Arrangement.SpaceBetween,
+                        verticalAlignment =
+                            Alignment.CenterVertically,
+                    ) {
+                        Column(
+                            modifier =
+                                Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text =
+                                    "등록 환자 ${uiState.patients.size}명",
+                                style =
+                                    MaterialTheme
+                                        .typography
+                                        .titleMedium,
+                                fontWeight =
+                                    FontWeight.Bold,
+                            )
 
-                    Text(
-                        text =
-                            "환자를 선택하면 기본 정보와 현재 돌봄 상태를 확인할 수 있습니다.",
-                        color =
-                            MaterialTheme
-                                .colorScheme
-                                .onSurfaceVariant,
-                    )
+                            Text(
+                                text =
+                                    "환자를 선택하면 상세 정보를 확인할 수 있습니다.",
+                                color =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                            )
+                        }
+
+                        Button(
+                            onClick =
+                                onCreateClick,
+                        ) {
+                            Text("환자 등록")
+                        }
+                    }
+
+                    uiState.successMessage
+                        ?.let {
+                            message ->
+
+                            Spacer(
+                                modifier =
+                                    Modifier.height(
+                                        8.dp,
+                                    ),
+                            )
+
+                            Text(
+                                text = message,
+                                color =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .primary,
+                            )
+                        }
                 }
 
                 items(

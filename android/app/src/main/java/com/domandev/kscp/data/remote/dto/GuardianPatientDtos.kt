@@ -17,11 +17,8 @@ data class GuardianPatientDto(
     val birthDate: String? = null,
 
     val gender: String? = null,
-
     val relation: String? = null,
-
     val phone: String? = null,
-
     val diagnosis: String? = null,
 
     @SerialName("cognitive_status")
@@ -31,7 +28,6 @@ data class GuardianPatientDto(
     val mobilityStatus: String? = null,
 
     val address: String? = null,
-
     val memo: String? = null,
 
     @SerialName("care_status")
@@ -47,4 +43,31 @@ data class GuardianPatientDto(
 
     @SerialName("updated_at")
     val updatedAt: String,
+)
+
+@Serializable
+data class GuardianPatientCreateRequestDto(
+    val name: String,
+
+    @SerialName("birth_date")
+    val birthDate: String? = null,
+
+    val gender: String? = null,
+    val relation: String? = null,
+    val phone: String? = null,
+    val diagnosis: String? = null,
+
+    @SerialName("cognitive_status")
+    val cognitiveStatus: String? = null,
+
+    @SerialName("mobility_status")
+    val mobilityStatus: String? = null,
+
+    val address: String? = null,
+    val memo: String? = null,
+
+    val profile: JsonObject =
+        JsonObject(
+            emptyMap(),
+        ),
 )

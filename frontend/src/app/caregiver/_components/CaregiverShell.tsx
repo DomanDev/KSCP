@@ -78,7 +78,11 @@ export default function CaregiverShell({ children }: { children: ReactNode }) {
             className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#e7d8c9] bg-white text-lg font-bold text-slate-500 shadow-sm transition hover:border-[#b85c3d] hover:bg-[#fff1e8] hover:text-[#b85c3d]"
             aria-label={isCollapsed ? "사이드바 열기" : "사이드바 접기"}
           >
-            {isCollapsed ? "›" : "‹"}
+            <AppIcon
+              name={isCollapsed ? "chevronRight" : "chevronLeft"}
+              size={18}
+              strokeWidth={2.5}
+            />
           </button>
         </div>
 

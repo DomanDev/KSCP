@@ -209,29 +209,137 @@ def test_admin_can_filter_audit_logs_by_actor_and_target_user(
     assert data["items"][0]["target_user_name"] == "Audit User"
 
 
-def test_admin_can_sort_audit_logs(admin_audit_log_context) -> None:
-    approved_log = admin_audit_log_context["approved_log"]
-    viewed_log = admin_audit_log_context["viewed_log"]
+def test_admin_can_sort_audit_logs(
+    admin_audit_log_context,
+) -> None:
+    db = admin_audit_log_context["db"]
+    admin = admin_audit_log_context["admin"]
+    target_user = (
+        admin_audit_log_context[
+            "target_user"
+        ]
+    )
+    approved_log = (
+        admin_audit_log_context[
+            "approved_log"
+        ]
+    )
+
+    sort_log = AuditLog(
+        actor_user_id=admin.id,
+        actor_role=(
+            AuditActorRole.ADMIN.value
+        ),
+        action=(
+            AuditLogAction
+            .ADMIN_UPDATED_REPORT_REVISION
+            .value
+        ),
+        target_type=(
+            AuditTargetType
+            .REPORT_REVISION.value
+        ),
+        target_id=uuid.uuid4(),
+        target_user_id=target_user.id,
+        event_metadata={
+            "endpoint": (
+                "update_report_revision"
+            ),
+            "success": True,
+        },
+        created_at=(
+            approved_log.created_at
+            + timedelta(seconds=1)
+        ),
+    )
+
+    db.add(sort_log)
+    db.commit()
+    db.refresh(sort_log)
+
+    common_params = {
+        "actor_user_id": str(
+            admin.id
+        ),
+        "target_user_id": str(
+            target_user.id
+        ),
+        "target_type": (
+            AuditTargetType
+            .REPORT_REVISION.value
+        ),
+        "limit": 100,
+    }
 
     by_time = client.get(
         "/api/admin/audit-logs",
-        headers=admin_audit_log_context["admin_headers"],
-        params={"sort_by": "created_at", "sort_order": "asc"},
+        headers=(
+            admin_audit_log_context[
+                "admin_headers"
+            ]
+        ),
+        params={
+            **common_params,
+            "sort_by": "created_at",
+            "sort_order": "asc",
+        },
     )
+
     by_action = client.get(
         "/api/admin/audit-logs",
-        headers=admin_audit_log_context["admin_headers"],
-        params={"sort_by": "action", "sort_order": "asc"},
+        headers=(
+            admin_audit_log_context[
+                "admin_headers"
+            ]
+        ),
+        params={
+            **common_params,
+            "sort_by": "action",
+            "sort_order": "asc",
+        },
     )
 
     assert by_time.status_code == 200
-    time_ids = [item["id"] for item in by_time.json()["items"]]
-    assert time_ids.index(str(approved_log.id)) < time_ids.index(str(viewed_log.id))
+
+    time_data = by_time.json()
+
+    assert time_data["total"] == 2
+
+    time_ids = [
+        item["id"]
+        for item in time_data["items"]
+    ]
+
+    assert time_ids == [
+        str(approved_log.id),
+        str(sort_log.id),
+    ]
 
     assert by_action.status_code == 200
-    actions = [item["action"] for item in by_action.json()["items"]]
+
+    action_data = by_action.json()
+
+    assert action_data["total"] == 2
+
+    actions = [
+        item["action"]
+        for item in action_data["items"]
+    ]
+
     assert actions == sorted(actions)
 
+    assert set(actions) == {
+        (
+            AuditLogAction
+            .ADMIN_APPROVED_REPORT_REVISION
+            .value
+        ),
+        (
+            AuditLogAction
+            .ADMIN_UPDATED_REPORT_REVISION
+            .value
+        ),
+    }
 
 def test_audit_log_total_and_snapshot_are_stable_across_pages(
     admin_audit_log_context,
@@ -260,8 +368,21 @@ def test_audit_log_total_and_snapshot_are_stable_across_pages(
 
     common_params = {
         "limit": 1,
-        "action": AuditLogAction.ADMIN_APPROVED_REPORT_REVISION.value,
-        "target_type": AuditTargetType.REPORT_REVISION.value,
+        "action": (
+            AuditLogAction
+            .ADMIN_APPROVED_REPORT_REVISION
+            .value
+        ),
+        "target_type": (
+            AuditTargetType
+            .REPORT_REVISION.value
+        ),
+        "actor_user_id": str(
+            admin.id
+        ),
+        "target_user_id": str(
+            target_user.id
+        ),
     }
     first_page = client.get(
         "/api/admin/audit-logs",

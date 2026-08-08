@@ -34,7 +34,7 @@ type CareCategory = {
   id: string;
   title: string;
   code: string;
-  icon: AppIconName;
+  icon: string;
   tone: string;
   description: string;
 };
@@ -117,7 +117,7 @@ const careCategories: CareCategory[] = [
     id: "physical-care",
     title: "신체 돌봄",
     code: "PC",
-    icon: "caregivers",
+    icon: "🛁",
     tone: "border-pink-200 bg-pink-50 text-pink-600",
     description: "세면 · 목욕 · 구강위생 · 착탈의 · 배변 보조 · 체위 변경 · 피부 보습",
   },
@@ -125,7 +125,7 @@ const careCategories: CareCategory[] = [
     id: "mobility-support",
     title: "이동 지원",
     code: "MS",
-    icon: "assignments",
+    icon: "🚶",
     tone: "border-orange-200 bg-orange-50 text-orange-600",
     description: "침대↔휠체어 이동 · 보행 보조 · 외출 동행 · 낙상 예방",
   },
@@ -133,7 +133,7 @@ const careCategories: CareCategory[] = [
     id: "meal-nutrition",
     title: "식사 · 영양",
     code: "NC",
-    icon: "carePlan",
+    icon: "🍚",
     tone: "border-amber-200 bg-amber-50 text-amber-600",
     description: "식단 준비 · 식사 보조 · 수분 섭취 관리 · 연하곤란식 대응 · 식사량 기록",
   },
@@ -141,7 +141,7 @@ const careCategories: CareCategory[] = [
     id: "daily-living",
     title: "생활 가사",
     code: "DL",
-    icon: "home",
+    icon: "🧺",
     tone: "border-yellow-200 bg-yellow-50 text-yellow-700",
     description: "청소 · 세탁 · 장보기 · 우편 관리 · 병원 동행",
   },
@@ -149,7 +149,7 @@ const careCategories: CareCategory[] = [
     id: "exercise-assist",
     title: "운동 보조",
     code: "EA",
-    icon: "workHours",
+    icon: "🏃",
     tone: "border-lime-200 bg-lime-50 text-lime-700",
     description: "스트레칭 · 관절 운동 · 산책 · 호흡 운동 보조",
   },
@@ -157,7 +157,7 @@ const careCategories: CareCategory[] = [
     id: "emotional-care",
     title: "정서 돌봄",
     code: "EC",
-    icon: "messages",
+    icon: "💬",
     tone: "border-emerald-200 bg-emerald-50 text-emerald-700",
     description: "말벗 · 취미 활동 · 사회 활동 지원 · 종교 활동 동행",
   },
@@ -165,7 +165,7 @@ const careCategories: CareCategory[] = [
     id: "cognitive-activity",
     title: "인지 활동",
     code: "CA",
-    icon: "audit",
+    icon: "🧠",
     tone: "border-cyan-200 bg-cyan-50 text-cyan-700",
     description: "퍼즐 · 독서 · 회상 대화 · 달력 확인 · 일기 쓰기 보조",
   },
@@ -173,7 +173,7 @@ const careCategories: CareCategory[] = [
     id: "safety-management",
     title: "안전 관리",
     code: "SM",
-    icon: "notifications",
+    icon: "🛡️",
     tone: "border-blue-200 bg-blue-50 text-blue-700",
     description: "안전 점검 · 환기 · 온습도 관리 · 침구 교환 · 비상 연락 체계",
   },
@@ -181,7 +181,7 @@ const careCategories: CareCategory[] = [
     id: "medication-reminder",
     title: "복약 알림",
     code: "MR",
-    icon: "records",
+    icon: "⏰",
     tone: "border-indigo-200 bg-indigo-50 text-indigo-700",
     description: "복약 시간 알림 · 약 챙겨드리기 · 복약 확인 · 의료 행위 아닌 보조만",
   },
@@ -189,7 +189,7 @@ const careCategories: CareCategory[] = [
     id: "sleep-care",
     title: "수면 돌봄",
     code: "SC",
-    icon: "schedule",
+    icon: "🌙",
     tone: "border-purple-200 bg-purple-50 text-purple-700",
     description: "취침 준비 · 야간 체위 변경 · 수면 패턴 관찰 · 수면 환경 조성",
   },
@@ -835,13 +835,9 @@ function ChecklistTab({
               />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="flex items-center gap-1.5 font-bold text-slate-900">
-                    <AppIcon
-                      name={category.icon}
-                      size={15}
-                      strokeWidth={2}
-                    />
-                    <span>{category.title}</span>
+                  <h3 className="font-bold text-slate-900">
+                    <span className="mr-1">{category.icon}</span>
+                    {category.title}
                   </h3>
                   <span
                     className={`rounded-md border px-2 py-0.5 text-xs font-bold ${category.tone}`}
@@ -879,36 +875,31 @@ function ObservationTab({
     <section className="grid gap-6 xl:grid-cols-4">
       <QualityField
         label="활력"
-        icon="workHours"
+        icon="⚡"
         value={observation.energy}
         onChange={(value) => onChange({ ...observation, energy: value })}
       />
       <QualityField
         label="식욕"
-        icon="carePlan"
+        icon="🍽️"
         value={observation.appetite}
         onChange={(value) => onChange({ ...observation, appetite: value })}
       />
       <QualityField
         label="기분"
-        icon="healthTest"
+        icon="😊"
         value={observation.mood}
         onChange={(value) => onChange({ ...observation, mood: value })}
       />
       <QualityField
         label="의사소통"
-        icon="messages"
+        icon="💬"
         value={observation.communication}
         onChange={(value) => onChange({ ...observation, communication: value })}
       />
       <label className="block xl:col-span-1">
-        <span className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-          <AppIcon
-            name="healthTest"
-            size={15}
-            strokeWidth={2}
-          />
-          <span>체온 (비접촉 체온계)</span>
+        <span className="text-sm font-bold text-slate-900">
+          🌡️ 체온 (비접촉 체온계)
         </span>
         <div className="mt-3 flex max-w-xs overflow-hidden rounded-xl border border-[#ddcdbd] bg-white">
           <input
@@ -1109,14 +1100,7 @@ function HandoverTab({
   return (
     <section className="space-y-6">
       <label className="block">
-        <span className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-          <AppIcon
-            name="records"
-            size={15}
-            strokeWidth={2}
-          />
-          <span>관찰 및 특이사항</span>
-        </span>
+        <span className="text-sm font-bold text-slate-900">📝 관찰 및 특이사항</span>
         <textarea
           value={handover.observationMemo}
           onChange={(event) =>
@@ -1160,24 +1144,18 @@ function QualityField({
   label,
   value,
   onChange,
-  icon,
+  icon = "",
 }: {
   label: string;
   value: Quality;
   onChange: (value: Quality) => void;
-  icon?: AppIconName;
+  icon?: string;
 }) {
   return (
     <div>
-      <p className="mb-3 flex items-center gap-1.5 text-sm font-bold text-slate-900">
-        {icon && (
-          <AppIcon
-            name={icon}
-            size={15}
-            strokeWidth={2}
-          />
-        )}
-        <span>{label}</span>
+      <p className="mb-3 text-sm font-bold text-slate-900">
+        {icon && <span className="mr-1">{icon}</span>}
+        {label}
       </p>
       <div className="inline-flex overflow-hidden rounded-xl border border-[#ddcdbd] bg-white">
         {qualityOptions.map((option) => (

@@ -6,6 +6,10 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import {
+  AppIcon,
+  type AppIconName,
+} from "@/components/icons/AppIcon";
+import {
   getScheduleChecklistProgress,
 } from "../_lib/checklist";
 import {
@@ -353,7 +357,13 @@ export default function CaregiverPatientsPage() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-2xl text-[#b85c3d]">♙</span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-blue-500">
+                <AppIcon
+                  name="patients"
+                  size={19}
+                  strokeWidth={2}
+                />
+              </span>
               <h1 className="text-2xl font-bold text-slate-900">환자 관리</h1>
             </div>
             <p className="mt-2 text-sm text-slate-500">
@@ -567,9 +577,9 @@ function PatientCard({
       </div>
 
       <div className="mt-5 space-y-3 text-sm text-slate-600">
-        <InfoLine icon="▣" label="거주" value={buildingInfo} />
-        <InfoLine icon="⌖" label="주소" value={patient.address?.trim() || "주소 정보 없음"} />
-        <InfoLine icon="⌁" label="보호자" value={`${patient.guardian_name ?? "-"} ${patient.guardian_phone ?? ""}`.trim()} strong />
+        <InfoLine icon="home" label="거주" value={buildingInfo} />
+        <InfoLine icon="home" label="주소" value={patient.address?.trim() || "주소 정보 없음"} />
+        <InfoLine icon="users" label="보호자" value={`${patient.guardian_name ?? "-"} ${patient.guardian_phone ?? ""}`.trim()} strong />
       </div>
 
       <div className="mt-5 border-t border-[#f0e2d6] pt-4">
@@ -586,8 +596,13 @@ function PatientCard({
       </div>
 
       <div className="mt-5 flex items-center justify-between gap-3">
-        <span className="text-sm font-semibold text-slate-500 transition group-hover:text-[#b85c3d]">
-          상세보기 ›
+        <span className="flex items-center gap-1 text-sm font-semibold text-slate-500 transition group-hover:text-[#b85c3d]">
+          상세보기
+          <AppIcon
+            name="chevronRight"
+            size={15}
+            strokeWidth={2}
+          />
         </span>
         {patient.assignment_status ===
           "ACCEPTED" ? (
@@ -664,14 +679,20 @@ function InfoLine({
   value,
   strong = false,
 }: {
-  icon: string;
+  icon: AppIconName;
   label: string;
   value: string;
   strong?: boolean;
 }) {
   return (
     <div className="flex items-start gap-2">
-      <span className="w-4 shrink-0 text-center text-[#8b5cf6]">{icon}</span>
+      <span className="flex w-4 shrink-0 justify-center text-[#8b5cf6]">
+        <AppIcon
+          name={icon}
+          size={15}
+          strokeWidth={2}
+        />
+      </span>
       <span className="shrink-0 text-slate-400">{label}:</span>
       <span className={`min-w-0 truncate ${strong ? "font-bold text-slate-800" : "text-slate-600"}`}>{value}</span>
     </div>

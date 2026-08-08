@@ -1111,12 +1111,6 @@ function CaregiverDetailModal({
               </h3>
 
               <div className="mt-2 flex items-center gap-2 text-sm">
-                <span className="text-yellow-400">
-                  {renderStars(
-                    toNumber(caregiver.rating)
-                  )}
-                </span>
-
                 {caregiver.review_count >
                     0 &&
                   caregiver.rating !== null ? (

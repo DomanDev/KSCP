@@ -5,6 +5,7 @@ import {
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   AppIcon,
   type AppIconName,
@@ -794,9 +795,14 @@ function CompletedCareRow({
         </div>
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-500">
-        읽기 전용 이력
-      </div>
+      <Link
+        href={
+          `/caregiver/care-history/${assignment.id}`
+        }
+        className="rounded-xl border border-[#ddcdbd] bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
+      >
+        상세보기
+      </Link>
     </article>
   );
 }

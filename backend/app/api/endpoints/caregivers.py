@@ -26,6 +26,12 @@ from app.services.caregiver_review_service import (
 from app.services.caregiver_service import CaregiverService
 from app.services.audit_service import AuditService
 from app.models.caregiver import Caregiver
+from app.schemas.care_completion_history import (
+    CompletedCareHistoryRead,
+)
+from app.services.care_completion_history_service import (
+    CareCompletionHistoryService,
+)
 
 router = APIRouter()
 
@@ -1224,4 +1230,83 @@ def read_available_caregiver_reviews(
             limit=limit,
         )
     )
+
+@router.get(
+    "/completed-assignments/{assignment_id}",
+    response_model=CompletedCareHistoryRead,
+)
+def read_my_completed_assignment(
+    assignment_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_caregiver
+    ),
+) -> CompletedCareHistoryRead:
+    caregiver = (
+        get_current_caregiver_or_404(
+            db,
+            current_user,
+        )
+    )
+
+    history = (
+        CareCompletionHistoryService
+        .get_for_caregiver(
+            db,
+            assignment_id=(
+                assignment_id
+            ),
+            caregiver_id=caregiver.id,
+        )
+    )
+
+    if history is None:
+        raise HTTPException(
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+            ),
+            detail=(
+                "Completed care history "
+                "not found."
+            ),
+        )
+
+    return history
+
+@router.get(
+    "/assignments/{assignment_id}/completed-history",
+    response_model=CompletedCareHistoryRead,
+)
+def read_guardian_completed_assignment(
+    assignment_id: UUID,
+    db: Session = Depends(get_db),
+    current_guardian: User = Depends(
+        require_guardian
+    ),
+) -> CompletedCareHistoryRead:
+    history = (
+        CareCompletionHistoryService
+        .get_for_guardian(
+            db,
+            assignment_id=(
+                assignment_id
+            ),
+            guardian_id=(
+                current_guardian.id
+            ),
+        )
+    )
+
+    if history is None:
+        raise HTTPException(
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+            ),
+            detail=(
+                "Completed care history "
+                "not found."
+            ),
+        )
+
+    return history
     

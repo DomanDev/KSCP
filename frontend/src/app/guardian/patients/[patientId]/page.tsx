@@ -1655,6 +1655,10 @@ export default function GuardianPatientDetailPage() {
                     메모
                   </th>
 
+                  <th className="px-3 py-3 font-semibold">
+                    상세
+                  </th>
+
                   
                 </tr>
               </thead>
@@ -1725,6 +1729,24 @@ export default function GuardianPatientDetailPage() {
                           {assignment.memo ||
                             "-"}
                         </td>
+
+                        <td className="px-3 py-4">
+                        {assignment.status ===
+                        "COMPLETED" ? (
+                          <Link
+                            href={
+                              `/guardian/care-history/${assignment.id}`
+                            }
+                            className="rounded-lg border border-[#ddcdbd] bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
+                          >
+                            상세보기
+                          </Link>
+                        ) : (
+                          <span className="text-xs text-slate-300">
+                            -
+                          </span>
+                        )}
+                      </td>
                       </tr>
                     )
                   )}

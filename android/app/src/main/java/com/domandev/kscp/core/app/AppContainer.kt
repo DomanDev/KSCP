@@ -6,11 +6,13 @@ import com.domandev.kscp.core.network.NetworkFactory
 import com.domandev.kscp.core.network.SecureAccessTokenProvider
 import com.domandev.kscp.data.remote.api.AuthApi
 import com.domandev.kscp.data.remote.api.CaregiverApi
+import com.domandev.kscp.data.remote.api.GuardianApi
 import com.domandev.kscp.data.repository.AuthRepository
 import com.domandev.kscp.data.repository.CaregiverRepository
 import com.domandev.kscp.data.repository.CaregiverAssignmentRepository
 import com.domandev.kscp.data.repository.CaregiverPatientRepository
 import com.domandev.kscp.data.repository.CaregiverCareRecordRepository
+import com.domandev.kscp.data.repository.GuardianPatientRepository
 
 
 class AppContainer(
@@ -42,6 +44,11 @@ class AppContainer(
             CaregiverApi::class.java,
         )
 
+    private val guardianApi =
+        retrofit.create(
+            GuardianApi::class.java,
+        )
+
     val authRepository =
         AuthRepository(
             authApi = authApi,
@@ -70,5 +77,11 @@ class AppContainer(
         CaregiverCareRecordRepository(
             caregiverApi =
                 caregiverApi,
+        )
+
+    val guardianPatientRepository =
+        GuardianPatientRepository(
+            guardianApi =
+                guardianApi,
         )
 }

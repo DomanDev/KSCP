@@ -218,6 +218,17 @@ def cancel_admin_caregiver_assignment(
 
     status_before = assignment.status
 
+    completion_requested_at = (
+        assignment
+        .caregiver_completion_requested_at
+    )
+
+    completion_pending = (
+        assignment.status
+        == CaregiverAssignmentStatus.ACTIVE.value
+        and completion_requested_at is not None
+    )
+
     try:
         cancelled = (
             CaregiverService
@@ -263,12 +274,27 @@ def cancel_admin_caregiver_assignment(
         target_id=result.id,
         target_user_id=result.guardian_id,
         metadata={
-            "endpoint": "cancel_admin_caregiver_assignment",
+            "endpoint": (
+                "cancel_admin_caregiver_assignment"
+            ),
             "success": True,
             "assignment_id": result.id,
             "patient_id": result.patient_id,
             "status_before": status_before,
             "status_after": result.status,
+
+            "forced_by_admin": True,
+
+            "completion_pending": (
+                completion_pending
+            ),
+
+            "completion_requested_at": (
+                completion_requested_at.isoformat()
+                if completion_requested_at
+                is not None
+                else None
+            ),
         },
         request=request,
     )
@@ -407,4 +433,3 @@ def get_admin_completed_care_history(
         )
 
     return history
-    

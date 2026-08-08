@@ -1,5 +1,10 @@
 import uuid
-from datetime import date, timedelta
+from datetime import (
+    date,
+    datetime,
+    timedelta,
+    timezone,
+)
 
 import pytest
 from fastapi.testclient import TestClient
@@ -383,3 +388,110 @@ def test_other_guardian_cannot_cancel_assignment(
         response.json()["detail"]
         == "Assignment not found."
     )
+
+def test_guardian_cannot_cancel_after_completion_request(
+    guardian_cancellation_context,
+) -> None:
+    assignment_id = (
+        guardian_cancellation_context[
+            "assignment"
+        ].id
+    )
+
+    setup_db = SessionLocal()
+
+    try:
+        assignment = setup_db.get(
+            CaregiverAssignment,
+            assignment_id,
+        )
+
+        patient = setup_db.get(
+            Patient,
+            guardian_cancellation_context[
+                "patient"
+            ].id,
+        )
+
+        assert assignment is not None
+        assert patient is not None
+
+        assignment.status = (
+            CaregiverAssignmentStatus
+            .ACTIVE.value
+        )
+
+        assignment.caregiver_completion_requested_at = (
+            datetime.now(
+                timezone.utc
+            )
+        )
+
+        patient.care_status = (
+            "ACTIVE"
+        )
+
+        setup_db.commit()
+
+    finally:
+        setup_db.close()
+
+    response = client.patch(
+        (
+            "/api/caregivers/assignments/"
+            f"{assignment_id}/cancel"
+        ),
+        headers=(
+            guardian_cancellation_context[
+                "guardian_headers"
+            ]
+        ),
+    )
+
+    assert response.status_code == 409
+
+    assert (
+        response.json()["detail"]
+        == (
+            "Guardian cannot cancel an "
+            "assignment after care "
+            "completion has been requested."
+        )
+    )
+
+    verification_db = SessionLocal()
+
+    try:
+        assignment = (
+            verification_db.get(
+                CaregiverAssignment,
+                assignment_id,
+            )
+        )
+
+        assert assignment is not None
+
+        assert (
+            assignment.status
+            == CaregiverAssignmentStatus
+            .ACTIVE.value
+        )
+
+        assert (
+            assignment
+            .caregiver_completion_requested_at
+            is not None
+        )
+
+        assert (
+            assignment.cancelled_by
+            is None
+        )
+
+        assert (
+            assignment.cancelled_at
+            is None
+        )
+
+    finally:
+        verification_db.close()

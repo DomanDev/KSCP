@@ -538,9 +538,26 @@ export default function AdminAssignmentsPage() {
       assignment.caregiver_name ??
       "해당 간병인";
 
+    const completionPending =
+      isCompletionPending(
+        assignment
+      );
+
     const confirmed =
       window.confirm(
-        `${patientName} 환자와 ${caregiverName} 간병인의 배정을 강제 취소하시겠습니까?\n\n취소 후에는 기존 배정 상태로 되돌릴 수 없습니다.`
+        completionPending
+          ? (
+              `${patientName} 환자와 ${caregiverName} 간병인의 ` +
+              "돌봄은 현재 보호자의 완료 확인을 기다리고 있습니다.\n\n" +
+              "긴급 강제 취소하면 돌봄 완료 및 리뷰 작성 절차가 종료됩니다.\n" +
+              "관리자 긴급 강제 취소를 진행하시겠습니까?\n\n" +
+              "취소 후에는 기존 상태로 되돌릴 수 없습니다."
+            )
+          : (
+              `${patientName} 환자와 ${caregiverName} 간병인의 ` +
+              "배정을 강제 취소하시겠습니까?\n\n" +
+              "취소 후에는 기존 배정 상태로 되돌릴 수 없습니다."
+            )
       );
 
     if (!confirmed) {
@@ -941,7 +958,11 @@ export default function AdminAssignmentsPage() {
                               >
                                 {isProcessing
                                   ? "처리 중..."
-                                  : "강제 취소"}
+                                  : isCompletionPending(
+                                      assignment
+                                    )
+                                    ? "긴급 강제 취소"
+                                    : "강제 취소"}
                               </button>
                             )}
                           </div>

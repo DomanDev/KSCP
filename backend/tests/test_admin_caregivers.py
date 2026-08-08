@@ -22,7 +22,12 @@ from app.models.patient import Patient
 from app.models.report_revision import ReportRevision, ReportRevisionStatus
 from app.models.survey import Survey, SurveyResponse, SurveyResponseStatus
 from app.models.user import User, UserRole
-from app.models.audit_log import AuditLog
+from app.models.audit_log import (
+    AuditActorRole,
+    AuditLog,
+    AuditLogAction,
+    AuditRiskLevel,
+)
 from app.services.auth_service import AuthService
 
 client = TestClient(app)
@@ -388,6 +393,167 @@ def test_admin_can_force_cancel_requested_assignment(
         ].name
     )
 
+def test_admin_can_force_cancel_completion_pending_assignment_with_audit(
+    admin_caregiver_context,
+) -> None:
+    assignment_id = (
+        admin_caregiver_context[
+            "assignment"
+        ].id
+    )
+
+    patient_id = (
+        admin_caregiver_context[
+            "patient"
+        ].id
+    )
+
+    requested_at = datetime.now(
+        timezone.utc
+    )
+
+    setup_db = SessionLocal()
+
+    try:
+        assignment = setup_db.get(
+            CaregiverAssignment,
+            assignment_id,
+        )
+
+        patient = setup_db.get(
+            Patient,
+            patient_id,
+        )
+
+        assert assignment is not None
+        assert patient is not None
+
+        assignment.status = (
+            CaregiverAssignmentStatus
+            .ACTIVE.value
+        )
+
+        assignment.caregiver_completion_requested_at = (
+            requested_at
+        )
+
+        patient.care_status = (
+            "ACTIVE"
+        )
+
+        setup_db.commit()
+
+    finally:
+        setup_db.close()
+
+    response = client.patch(
+        (
+            "/api/admin/"
+            "caregiver-assignments/"
+            f"{assignment_id}/cancel"
+        ),
+        headers=(
+            admin_caregiver_context[
+                "admin_headers"
+            ]
+        ),
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert (
+        data["status"]
+        == CaregiverAssignmentStatus
+        .CANCELLED.value
+    )
+
+    assert (
+        data["cancelled_by"]
+        == str(
+            admin_caregiver_context[
+                "admin"
+            ].id
+        )
+    )
+
+    assert (
+        data[
+            "caregiver_completion_requested_at"
+        ]
+        is not None
+    )
+
+    verification_db = SessionLocal()
+
+    try:
+        log = (
+            verification_db
+            .query(AuditLog)
+            .filter(
+                AuditLog.actor_user_id
+                == admin_caregiver_context[
+                    "admin"
+                ].id,
+
+                AuditLog.target_id
+                == assignment_id,
+
+                AuditLog.action
+                == (
+                    AuditLogAction
+                    .CAREGIVER_ASSIGNMENT_CANCELLED
+                    .value
+                ),
+            )
+            .order_by(
+                AuditLog.created_at.desc()
+            )
+            .first()
+        )
+
+        assert log is not None
+
+        assert (
+            log.actor_role
+            == AuditActorRole.ADMIN.value
+        )
+
+        assert (
+            log.risk_level
+            == AuditRiskLevel.HIGH.value
+        )
+
+        assert (
+            log.requires_review
+            is True
+        )
+
+        assert (
+            log.event_metadata[
+                "forced_by_admin"
+            ]
+            is True
+        )
+
+        assert (
+            log.event_metadata[
+                "completion_pending"
+            ]
+            is True
+        )
+
+        assert (
+            log.event_metadata[
+                "completion_requested_at"
+            ]
+            == requested_at.isoformat()
+        )
+
+    finally:
+        verification_db.close()
+        
 def test_admin_force_cancellation_resets_accepted_patient_status(
     admin_caregiver_context,
 ) -> None:

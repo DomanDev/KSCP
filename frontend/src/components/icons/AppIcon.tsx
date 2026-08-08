@@ -22,6 +22,8 @@ export type AppIconName =
   | "audit"
   | "workHours"
   | "billing"
+  | "chevronLeft"
+  | "chevronRight"
   | "healthTest"
   | "bell"
   | "logout";
@@ -277,6 +279,18 @@ const iconMap: Record<
       <path d="M9.5 8h5" />
       <path d="M9.5 12h5" />
       <path d="M9.5 16h3" />
+    </>
+  ),
+
+  chevronLeft: (
+    <>
+      <path d="M15 18 9 12l6-6" />
+    </>
+  ),
+
+  chevronRight: (
+    <>
+      <path d="m9 18 6-6-6-6" />
     </>
   ),
 

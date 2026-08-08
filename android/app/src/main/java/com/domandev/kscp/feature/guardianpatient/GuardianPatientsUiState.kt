@@ -51,6 +51,31 @@ data class GuardianPatientsUiState(
     val createErrorMessage:
         String? = null,
 
+    val isEditDialogOpen:
+        Boolean = false,
+
+    val editingPatientId:
+        String? = null,
+
+    val editForm:
+        GuardianPatientCreateFormState =
+        GuardianPatientCreateFormState(),
+
+    val isUpdating:
+        Boolean = false,
+
+    val editErrorMessage:
+        String? = null,
+
+    val deleteTarget:
+        GuardianPatient? = null,
+
+    val isDeleting:
+        Boolean = false,
+
+    val deleteErrorMessage:
+        String? = null,
+
     val successMessage:
         String? = null,
 )

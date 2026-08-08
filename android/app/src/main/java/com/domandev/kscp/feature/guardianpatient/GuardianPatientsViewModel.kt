@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.domandev.kscp.data.repository.GuardianPatient
 import com.domandev.kscp.data.repository.GuardianPatientCreateInput
 import com.domandev.kscp.data.repository.GuardianPatientRepository
+import com.domandev.kscp.data.repository.GuardianPatientUpdateInput
 import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -225,8 +226,7 @@ class GuardianPatientsViewModel(
                     patientRepository
                         .createPatient(
                             GuardianPatientCreateInput(
-                                name =
-                                    form.name,
+                                name = form.name,
                                 birthDate =
                                     form.birthDate,
                                 gender =
@@ -255,14 +255,16 @@ class GuardianPatientsViewModel(
                     } catch (
                         _: Exception
                     ) {
-                        insertCreatedPatient(
-                            current =
-                                _uiState
-                                    .value
-                                    .patients,
-                            created =
-                                createdPatient,
-                        )
+                        listOf(
+                            createdPatient,
+                        ) +
+                            _uiState
+                                .value
+                                .patients
+                                .filterNot {
+                                    it.id ==
+                                        createdPatient.id
+                                }
                     }
 
                 _uiState.update {
@@ -274,8 +276,6 @@ class GuardianPatientsViewModel(
                             false,
                         createForm =
                             GuardianPatientCreateFormState(),
-                        createErrorMessage =
-                            null,
                         successMessage =
                             "${createdPatient.name} 환자를 등록했습니다.",
                         hasLoaded = true,
@@ -296,24 +296,258 @@ class GuardianPatientsViewModel(
         }
     }
 
+    fun openEditDialog(
+        patient: GuardianPatient,
+    ) {
+        _uiState.update {
+            it.copy(
+                selectedPatient = null,
+                isEditDialogOpen = true,
+                editingPatientId =
+                    patient.id,
+                editForm =
+                    patient.toFormState(),
+                editErrorMessage = null,
+                successMessage = null,
+            )
+        }
+    }
+
+    fun closeEditDialog() {
+        if (_uiState.value.isUpdating) {
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                isEditDialogOpen = false,
+                editingPatientId = null,
+                editForm =
+                    GuardianPatientCreateFormState(),
+                editErrorMessage = null,
+            )
+        }
+    }
+
+    fun updateEditForm(
+        transform:
+            (
+                GuardianPatientCreateFormState,
+            ) -> GuardianPatientCreateFormState,
+    ) {
+        if (_uiState.value.isUpdating) {
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                editForm =
+                    transform(
+                        it.editForm,
+                    ),
+                editErrorMessage = null,
+            )
+        }
+    }
+
+    fun updatePatient() {
+        if (_uiState.value.isUpdating) {
+            return
+        }
+
+        val patientId =
+            _uiState.value
+                .editingPatientId
+                ?: return
+
+        val form =
+            _uiState.value.editForm
+
+        val validationMessage =
+            form.validate()
+
+        if (validationMessage != null) {
+            _uiState.update {
+                it.copy(
+                    editErrorMessage =
+                        validationMessage,
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isUpdating = true,
+                    editErrorMessage = null,
+                    successMessage = null,
+                )
+            }
+
+            try {
+                val updatedPatient =
+                    patientRepository
+                        .updatePatient(
+                            patientId =
+                                patientId,
+                            input =
+                                GuardianPatientUpdateInput(
+                                    name =
+                                        form.name,
+                                    birthDate =
+                                        form.birthDate,
+                                    gender =
+                                        form.gender,
+                                    relation =
+                                        form.relation,
+                                    phone =
+                                        form.phone,
+                                    diagnosis =
+                                        form.diagnosis,
+                                    cognitiveStatus =
+                                        form.cognitiveStatus,
+                                    mobilityStatus =
+                                        form.mobilityStatus,
+                                    address =
+                                        form.address,
+                                    memo =
+                                        form.memo,
+                                ),
+                        )
+
+                _uiState.update {
+                    it.copy(
+                        patients =
+                            it.patients.map {
+                                patient ->
+
+                                if (
+                                    patient.id ==
+                                    updatedPatient.id
+                                ) {
+                                    updatedPatient
+                                } else {
+                                    patient
+                                }
+                            },
+                        isUpdating = false,
+                        isEditDialogOpen =
+                            false,
+                        editingPatientId =
+                            null,
+                        editForm =
+                            GuardianPatientCreateFormState(),
+                        successMessage =
+                            "${updatedPatient.name} 환자 정보를 수정했습니다.",
+                    )
+                }
+            } catch (
+                exception: Exception
+            ) {
+                _uiState.update {
+                    it.copy(
+                        isUpdating = false,
+                        editErrorMessage =
+                            exception
+                                .toUpdateMessage(),
+                    )
+                }
+            }
+        }
+    }
+
+    fun requestDeletePatient(
+        patient: GuardianPatient,
+    ) {
+        _uiState.update {
+            it.copy(
+                selectedPatient = null,
+                deleteTarget =
+                    patient,
+                deleteErrorMessage = null,
+                successMessage = null,
+            )
+        }
+    }
+
+    fun cancelDeletePatient() {
+        if (_uiState.value.isDeleting) {
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                deleteTarget = null,
+                deleteErrorMessage = null,
+            )
+        }
+    }
+
+    fun confirmDeletePatient() {
+        if (_uiState.value.isDeleting) {
+            return
+        }
+
+        val patient =
+            _uiState.value
+                .deleteTarget
+                ?: return
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isDeleting = true,
+                    deleteErrorMessage = null,
+                    successMessage = null,
+                )
+            }
+
+            try {
+                patientRepository
+                    .deletePatient(
+                        patientId =
+                            patient.id,
+                    )
+
+                _uiState.update {
+                    it.copy(
+                        patients =
+                            it.patients
+                                .filterNot {
+                                    item ->
+                                    item.id ==
+                                        patient.id
+                                },
+                        deleteTarget = null,
+                        isDeleting = false,
+                        deleteErrorMessage =
+                            null,
+                        successMessage =
+                            "${patient.name} 환자를 삭제했습니다.",
+                    )
+                }
+            } catch (
+                exception: Exception
+            ) {
+                _uiState.update {
+                    it.copy(
+                        isDeleting = false,
+                        deleteErrorMessage =
+                            exception
+                                .toDeleteMessage(),
+                    )
+                }
+            }
+        }
+    }
+
     fun clearSuccessMessage() {
         _uiState.update {
             it.copy(
                 successMessage = null,
             )
         }
-    }
-
-    private fun insertCreatedPatient(
-        current:
-            List<GuardianPatient>,
-        created:
-            GuardianPatient,
-    ): List<GuardianPatient> {
-        return listOf(created) +
-            current.filterNot {
-                it.id == created.id
-            }
     }
 
     private fun Exception
@@ -385,6 +619,60 @@ class GuardianPatientsViewModel(
         }
     }
 
+    private fun Exception
+        .toUpdateMessage():
+        String {
+        return when (this) {
+            is IOException ->
+                "서버에 연결할 수 없습니다. 인터넷 연결을 확인해 주세요."
+
+            is HttpException ->
+                when (code()) {
+                    401, 403 ->
+                        "환자 정보를 수정할 권한이 없거나 로그인 정보가 만료되었습니다."
+
+                    404 ->
+                        "수정할 환자를 찾을 수 없습니다."
+
+                    422 ->
+                        "입력한 환자 정보의 형식을 확인해 주세요."
+
+                    else ->
+                        "환자 정보 수정에 실패했습니다."
+                }
+
+            else ->
+                "환자 정보를 수정하는 중 오류가 발생했습니다."
+        }
+    }
+
+    private fun Exception
+        .toDeleteMessage():
+        String {
+        return when (this) {
+            is IOException ->
+                "서버에 연결할 수 없습니다. 인터넷 연결을 확인해 주세요."
+
+            is HttpException ->
+                when (code()) {
+                    401, 403 ->
+                        "환자를 삭제할 권한이 없거나 로그인 정보가 만료되었습니다."
+
+                    404 ->
+                        "삭제할 환자를 찾을 수 없습니다."
+
+                    409 ->
+                        "케어 기록 또는 간병인 매칭이 진행 중인 환자는 삭제할 수 없습니다."
+
+                    else ->
+                        "환자 삭제에 실패했습니다."
+                }
+
+            else ->
+                "환자를 삭제하는 중 오류가 발생했습니다."
+        }
+    }
+
     class Factory(
         private val patientRepository:
             GuardianPatientRepository,
@@ -412,6 +700,31 @@ class GuardianPatientsViewModel(
             )
         }
     }
+}
+
+private fun GuardianPatient.toFormState():
+    GuardianPatientCreateFormState {
+    return GuardianPatientCreateFormState(
+        name = name,
+        birthDate =
+            birthDate.orEmpty(),
+        gender =
+            gender.orEmpty(),
+        relation =
+            relation.orEmpty(),
+        phone =
+            phone.orEmpty(),
+        diagnosis =
+            diagnosis.orEmpty(),
+        cognitiveStatus =
+            cognitiveStatus.orEmpty(),
+        mobilityStatus =
+            mobilityStatus.orEmpty(),
+        address =
+            address.orEmpty(),
+        memo =
+            memo.orEmpty(),
+    )
 }
 
 private fun GuardianPatientCreateFormState

@@ -35,6 +35,10 @@ fun GuardianPatientCreateDialog(
         ) -> Unit,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    title: String = "환자 등록",
+    description: String =
+        "환자 기본 정보를 입력해 주세요. 이름을 제외한 항목은 선택 사항입니다.",
+    confirmLabel: String = "등록",
 ) {
     AlertDialog(
         onDismissRequest = {
@@ -43,7 +47,7 @@ fun GuardianPatientCreateDialog(
             }
         },
         title = {
-            Text("환자 등록")
+            Text(title)
         },
         text = {
             LazyColumn(
@@ -59,7 +63,7 @@ fun GuardianPatientCreateDialog(
                 item {
                     Text(
                         text =
-                            "환자 기본 정보를 입력해 주세요. 이름을 제외한 항목은 선택 사항입니다.",
+                            description,
                         style =
                             MaterialTheme
                                 .typography
@@ -432,7 +436,7 @@ fun GuardianPatientCreateDialog(
                 if (isSaving) {
                     CircularProgressIndicator()
                 } else {
-                    Text("등록")
+                    Text(confirmLabel)
                 }
             }
         },

@@ -3,7 +3,11 @@ package com.domandev.kscp.data.repository
 import com.domandev.kscp.data.remote.api.GuardianApi
 import com.domandev.kscp.data.remote.dto.GuardianPatientCreateRequestDto
 import com.domandev.kscp.data.remote.dto.GuardianPatientDto
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 data class GuardianPatient(
     val id: String,
@@ -37,6 +41,19 @@ data class GuardianPatientCreateInput(
     val memo: String?,
 )
 
+data class GuardianPatientUpdateInput(
+    val name: String,
+    val birthDate: String?,
+    val gender: String?,
+    val relation: String?,
+    val phone: String?,
+    val diagnosis: String?,
+    val cognitiveStatus: String?,
+    val mobilityStatus: String?,
+    val address: String?,
+    val memo: String?,
+)
+
 class GuardianPatientRepository(
     private val guardianApi:
         GuardianApi,
@@ -47,8 +64,7 @@ class GuardianPatientRepository(
         return guardianApi
             .getMyPatients()
             .map {
-                patient ->
-                patient.toDomain()
+                it.toDomain()
             }
     }
 
@@ -102,6 +118,84 @@ class GuardianPatientRepository(
             )
             .toDomain()
     }
+
+    suspend fun updatePatient(
+        patientId: String,
+        input:
+            GuardianPatientUpdateInput,
+    ): GuardianPatient {
+        val request =
+            buildJsonObject {
+                put(
+                    "name",
+                    JsonPrimitive(
+                        input.name.trim(),
+                    ),
+                )
+
+                putNullableString(
+                    key = "birth_date",
+                    value = input.birthDate,
+                )
+
+                putNullableString(
+                    key = "gender",
+                    value = input.gender,
+                )
+
+                putNullableString(
+                    key = "relation",
+                    value = input.relation,
+                )
+
+                putNullableString(
+                    key = "phone",
+                    value = input.phone,
+                )
+
+                putNullableString(
+                    key = "diagnosis",
+                    value = input.diagnosis,
+                )
+
+                putNullableString(
+                    key = "cognitive_status",
+                    value =
+                        input.cognitiveStatus,
+                )
+
+                putNullableString(
+                    key = "mobility_status",
+                    value =
+                        input.mobilityStatus,
+                )
+
+                putNullableString(
+                    key = "address",
+                    value = input.address,
+                )
+
+                putNullableString(
+                    key = "memo",
+                    value = input.memo,
+                )
+            }
+
+        return guardianApi
+            .updatePatient(
+                patientId = patientId,
+                request = request,
+            )
+            .toDomain()
+    }
+
+    suspend fun deletePatient(
+        patientId: String,
+    ) {
+        guardianApi.deletePatient(
+            patientId = patientId,
+        )
+    }
 }
 
 private fun GuardianPatientDto.toDomain():
@@ -136,4 +230,22 @@ private fun String?
         ?.takeIf {
             it.isNotBlank()
         }
+}
+
+private fun kotlinx.serialization.json.JsonObjectBuilder
+    .putNullableString(
+        key: String,
+        value: String?,
+    ) {
+    val normalized =
+        value.normalizedOrNull()
+
+    put(
+        key,
+        if (normalized == null) {
+            JsonNull
+        } else {
+            JsonPrimitive(normalized)
+        },
+    )
 }

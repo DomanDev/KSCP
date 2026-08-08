@@ -79,6 +79,29 @@ fun GuardianPatientsScreen(
         )
     }
 
+    if (uiState.isEditDialogOpen) {
+        GuardianPatientCreateDialog(
+            form =
+                uiState.editForm,
+            isSaving =
+                uiState.isUpdating,
+            errorMessage =
+                uiState.editErrorMessage,
+            onFormChange =
+                viewModel::updateEditForm,
+            onConfirm =
+                viewModel::updatePatient,
+            onDismiss =
+                viewModel::closeEditDialog,
+            title =
+                "환자 정보 수정",
+            description =
+                "변경할 환자 정보를 수정한 뒤 저장해 주세요.",
+            confirmLabel =
+                "수정",
+        )
+    }
+
     if (uiState.isDetailLoading) {
         AlertDialog(
             onDismissRequest = {},
@@ -107,9 +130,106 @@ fun GuardianPatientsScreen(
 
             GuardianPatientDetailDialog(
                 patient = patient,
+                onEdit = {
+                    viewModel
+                        .openEditDialog(
+                            patient,
+                        )
+                },
+                onDelete = {
+                    viewModel
+                        .requestDeletePatient(
+                            patient,
+                        )
+                },
                 onDismiss =
                     viewModel::
                         closePatientDetail,
+            )
+        }
+
+    uiState.deleteTarget
+        ?.let {
+            patient ->
+
+            AlertDialog(
+                onDismissRequest = {
+                    if (!uiState.isDeleting) {
+                        viewModel
+                            .cancelDeletePatient()
+                    }
+                },
+                title = {
+                    Text(
+                        text =
+                            "환자 삭제",
+                    )
+                },
+                text = {
+                    Column(
+                        verticalArrangement =
+                            Arrangement.spacedBy(
+                                12.dp,
+                            ),
+                    ) {
+                        Text(
+                            text =
+                                "${patient.name} 환자를 삭제하시겠습니까?",
+                        )
+
+                        Text(
+                            text =
+                                "삭제한 환자 정보는 되돌릴 수 없습니다.",
+                            color =
+                                MaterialTheme
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                        )
+
+                        uiState
+                            .deleteErrorMessage
+                            ?.let {
+                                message ->
+
+                                Text(
+                                    text =
+                                        message,
+                                    color =
+                                        MaterialTheme
+                                            .colorScheme
+                                            .error,
+                                )
+                            }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick =
+                            viewModel::
+                                confirmDeletePatient,
+                        enabled =
+                            !uiState.isDeleting,
+                    ) {
+                        if (
+                            uiState.isDeleting
+                        ) {
+                            CircularProgressIndicator()
+                        } else {
+                            Text("삭제")
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick =
+                            viewModel::
+                                cancelDeletePatient,
+                        enabled =
+                            !uiState.isDeleting,
+                    ) {
+                        Text("취소")
+                    }
+                },
             )
         }
 
@@ -505,6 +625,8 @@ private fun GuardianPatientCard(
 @Composable
 private fun GuardianPatientDetailDialog(
     patient: GuardianPatient,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -608,9 +730,33 @@ private fun GuardianPatientDetailDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = onDismiss,
+                onClick =
+                    onEdit,
             ) {
-                Text("닫기")
+                Text("수정")
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(
+                    onClick =
+                        onDelete,
+                ) {
+                    Text(
+                        text = "삭제",
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .error,
+                    )
+                }
+
+                TextButton(
+                    onClick =
+                        onDismiss,
+                ) {
+                    Text("닫기")
+                }
             }
         },
     )

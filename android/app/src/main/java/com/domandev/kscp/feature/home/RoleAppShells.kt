@@ -54,6 +54,8 @@ import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.ui.graphics.Color
 import com.domandev.kscp.data.repository.CaregiverPatientRepository
 import com.domandev.kscp.feature.record.CaregiverRecordHubScreen
+import com.domandev.kscp.feature.guardianpatient.GuardianPatientsScreen
+import com.domandev.kscp.data.repository.GuardianPatientRepository
 
 private data class RoleTab(
     val id: String,
@@ -134,6 +136,7 @@ private val caregiverTabs =
 fun GuardianAppShell(
     user: UserDto,
     authRepository: AuthRepository,
+    guardianPatientRepository:  GuardianPatientRepository,
     onUserUpdated: (UserDto) -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -161,11 +164,10 @@ fun GuardianAppShell(
                     user = user,
                     modifier = modifier,
                 )
-
+                
             "patients" ->
-                FeaturePlaceholderScreen(
-                    description =
-                        "다음 작업에서 환자 목록과 등록 기능을 연결합니다.",
+                GuardianPatientsScreen(
+                    patientRepository = guardianPatientRepository,
                     modifier = modifier,
                 )
 

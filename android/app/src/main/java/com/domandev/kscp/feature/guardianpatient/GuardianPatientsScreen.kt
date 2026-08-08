@@ -1,0 +1,631 @@
+package com.domandev.kscp.feature.guardianpatient
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.domandev.kscp.data.repository.GuardianPatient
+import com.domandev.kscp.data.repository.GuardianPatientRepository
+
+@Composable
+fun GuardianPatientsScreen(
+    patientRepository:
+        GuardianPatientRepository,
+    modifier: Modifier = Modifier,
+) {
+    val viewModel:
+        GuardianPatientsViewModel =
+        viewModel(
+            factory =
+                GuardianPatientsViewModel
+                    .Factory(
+                        patientRepository,
+                    ),
+        )
+
+    val uiState =
+        viewModel
+            .uiState
+            .collectAsStateWithLifecycle()
+            .value
+
+    GuardianPatientsContent(
+        uiState = uiState,
+        onRetry =
+            viewModel::loadPatients,
+        onPatientClick =
+            viewModel::openPatientDetail,
+        modifier = modifier,
+    )
+
+    if (uiState.isDetailLoading) {
+        AlertDialog(
+            onDismissRequest = {},
+            confirmButton = {},
+            title = {
+                Text(
+                    text = "환자 정보",
+                )
+            },
+            text = {
+                Row(
+                    modifier =
+                        Modifier.fillMaxWidth(),
+                    horizontalArrangement =
+                        Arrangement.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+            },
+        )
+    }
+
+    uiState.selectedPatient
+        ?.let {
+            patient ->
+
+            GuardianPatientDetailDialog(
+                patient = patient,
+                onDismiss =
+                    viewModel::
+                        closePatientDetail,
+            )
+        }
+
+    if (
+        uiState.detailErrorMessage
+        != null
+    ) {
+        AlertDialog(
+            onDismissRequest =
+                viewModel::
+                    clearDetailError,
+            title = {
+                Text(
+                    text =
+                        "환자 정보 조회 실패",
+                )
+            },
+            text = {
+                Text(
+                    text =
+                        uiState
+                            .detailErrorMessage,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick =
+                        viewModel::
+                            clearDetailError,
+                ) {
+                    Text("확인")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun GuardianPatientsContent(
+    uiState:
+        GuardianPatientsUiState,
+    onRetry: () -> Unit,
+    onPatientClick:
+        (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    when {
+        uiState.isLoading &&
+            !uiState.hasLoaded -> {
+
+            Column(
+                modifier =
+                    modifier
+                        .fillMaxSize(),
+                horizontalAlignment =
+                    Alignment.CenterHorizontally,
+                verticalArrangement =
+                    Arrangement.Center,
+            ) {
+                CircularProgressIndicator()
+
+                Spacer(
+                    modifier =
+                        Modifier.height(
+                            12.dp,
+                        ),
+                )
+
+                Text(
+                    text =
+                        "환자 정보를 불러오는 중입니다.",
+                )
+            }
+        }
+
+        uiState.errorMessage != null &&
+            uiState.patients.isEmpty() -> {
+
+            Column(
+                modifier =
+                    modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                horizontalAlignment =
+                    Alignment.CenterHorizontally,
+                verticalArrangement =
+                    Arrangement.Center,
+            ) {
+                Text(
+                    text =
+                        uiState.errorMessage,
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .error,
+                )
+
+                Spacer(
+                    modifier =
+                        Modifier.height(
+                            16.dp,
+                        ),
+                )
+
+                OutlinedButton(
+                    onClick = onRetry,
+                ) {
+                    Text("다시 시도")
+                }
+            }
+        }
+
+        uiState.patients.isEmpty() -> {
+            Column(
+                modifier =
+                    modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                horizontalAlignment =
+                    Alignment.CenterHorizontally,
+                verticalArrangement =
+                    Arrangement.Center,
+            ) {
+                Text(
+                    text =
+                        "등록된 환자가 없습니다.",
+                    style =
+                        MaterialTheme
+                            .typography
+                            .titleMedium,
+                    fontWeight =
+                        FontWeight.SemiBold,
+                )
+
+                Spacer(
+                    modifier =
+                        Modifier.height(
+                            8.dp,
+                        ),
+                )
+
+                Text(
+                    text =
+                        "다음 단계에서 환자 등록 기능을 연결할 예정입니다.",
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .onSurfaceVariant,
+                )
+            }
+        }
+
+        else -> {
+            LazyColumn(
+                modifier =
+                    modifier
+                        .fillMaxSize()
+                        .padding(
+                            horizontal = 16.dp,
+                        ),
+                verticalArrangement =
+                    Arrangement.spacedBy(
+                        12.dp,
+                    ),
+            ) {
+                item {
+                    Spacer(
+                        modifier =
+                            Modifier.height(
+                                4.dp,
+                            ),
+                    )
+
+                    Text(
+                        text =
+                            "등록 환자 ${uiState.patients.size}명",
+                        style =
+                            MaterialTheme
+                                .typography
+                                .titleMedium,
+                        fontWeight =
+                            FontWeight.Bold,
+                    )
+
+                    Spacer(
+                        modifier =
+                            Modifier.height(
+                                4.dp,
+                            ),
+                    )
+
+                    Text(
+                        text =
+                            "환자를 선택하면 기본 정보와 현재 돌봄 상태를 확인할 수 있습니다.",
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .onSurfaceVariant,
+                    )
+                }
+
+                items(
+                    items =
+                        uiState.patients,
+                    key = {
+                        it.id
+                    },
+                ) {
+                    patient ->
+
+                    GuardianPatientCard(
+                        patient = patient,
+                        onDetailClick = {
+                            onPatientClick(
+                                patient.id,
+                            )
+                        },
+                    )
+                }
+
+                item {
+                    Spacer(
+                        modifier =
+                            Modifier.height(
+                                20.dp,
+                            ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuardianPatientCard(
+    patient: GuardianPatient,
+    onDetailClick: () -> Unit,
+) {
+    Card(
+        modifier =
+            Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier =
+                Modifier.padding(18.dp),
+        ) {
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth(),
+                horizontalArrangement =
+                    Arrangement.SpaceBetween,
+                verticalAlignment =
+                    Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text(
+                        text =
+                            patient.name,
+                        style =
+                            MaterialTheme
+                                .typography
+                                .titleMedium,
+                        fontWeight =
+                            FontWeight.Bold,
+                    )
+
+                    Text(
+                        text =
+                            patient.relation
+                                ?.takeIf {
+                                    it.isNotBlank()
+                                }
+                                ?: "관계 정보 없음",
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .onSurfaceVariant,
+                    )
+                }
+
+                Text(
+                    text =
+                        patient
+                            .careStatus
+                            .toCareStatusLabel(),
+                    style =
+                        MaterialTheme
+                            .typography
+                            .labelLarge,
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .primary,
+                )
+            }
+
+            Spacer(
+                modifier =
+                    Modifier.height(
+                        12.dp,
+                    ),
+            )
+
+            PatientSummaryRow(
+                label = "생년월일",
+                value =
+                    patient.birthDate
+                        ?: "미등록",
+            )
+
+            PatientSummaryRow(
+                label = "성별",
+                value =
+                    patient.gender
+                        ?: "미등록",
+            )
+
+            PatientSummaryRow(
+                label = "진단",
+                value =
+                    patient.diagnosis
+                        ?: "미등록",
+            )
+
+            Spacer(
+                modifier =
+                    Modifier.height(
+                        14.dp,
+                    ),
+            )
+
+            Button(
+                onClick =
+                    onDetailClick,
+                modifier =
+                    Modifier.fillMaxWidth(),
+            ) {
+                Text("상세 보기")
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuardianPatientDetailDialog(
+    patient: GuardianPatient,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest =
+            onDismiss,
+        title = {
+            Text(
+                text =
+                    "${patient.name} 환자 정보",
+            )
+        },
+        text = {
+            LazyColumn(
+                verticalArrangement =
+                    Arrangement.spacedBy(
+                        8.dp,
+                    ),
+            ) {
+                item {
+                    DetailRow(
+                        label = "돌봄 상태",
+                        value =
+                            patient
+                                .careStatus
+                                .toCareStatusLabel(),
+                    )
+
+                    HorizontalDivider(
+                        modifier =
+                            Modifier.padding(
+                                vertical = 8.dp,
+                            ),
+                    )
+
+                    DetailRow(
+                        label = "생년월일",
+                        value =
+                            patient.birthDate
+                                ?: "미등록",
+                    )
+
+                    DetailRow(
+                        label = "성별",
+                        value =
+                            patient.gender
+                                ?: "미등록",
+                    )
+
+                    DetailRow(
+                        label = "관계",
+                        value =
+                            patient.relation
+                                ?: "미등록",
+                    )
+
+                    DetailRow(
+                        label = "연락처",
+                        value =
+                            patient.phone
+                                ?: "미등록",
+                    )
+
+                    DetailRow(
+                        label = "진단",
+                        value =
+                            patient.diagnosis
+                                ?: "미등록",
+                    )
+
+                    DetailRow(
+                        label = "인지 상태",
+                        value =
+                            patient
+                                .cognitiveStatus
+                                ?: "미등록",
+                    )
+
+                    DetailRow(
+                        label = "거동 상태",
+                        value =
+                            patient
+                                .mobilityStatus
+                                ?: "미등록",
+                    )
+
+                    DetailRow(
+                        label = "주소",
+                        value =
+                            patient.address
+                                ?: "미등록",
+                    )
+
+                    DetailRow(
+                        label = "메모",
+                        value =
+                            patient.memo
+                                ?: "없음",
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+            ) {
+                Text("닫기")
+            }
+        },
+    )
+}
+
+@Composable
+private fun PatientSummaryRow(
+    label: String,
+    value: String,
+) {
+    Row(
+        modifier =
+            Modifier.fillMaxWidth(),
+        horizontalArrangement =
+            Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = label,
+            color =
+                MaterialTheme
+                    .colorScheme
+                    .onSurfaceVariant,
+        )
+
+        Text(
+            text = value,
+            fontWeight =
+                FontWeight.Medium,
+        )
+    }
+}
+
+@Composable
+private fun DetailRow(
+    label: String,
+    value: String,
+) {
+    Column(
+        modifier =
+            Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = label,
+            style =
+                MaterialTheme
+                    .typography
+                    .labelMedium,
+            color =
+                MaterialTheme
+                    .colorScheme
+                    .onSurfaceVariant,
+        )
+
+        Text(
+            text = value,
+            style =
+                MaterialTheme
+                    .typography
+                    .bodyLarge,
+        )
+    }
+}
+
+private fun String
+    .toCareStatusLabel():
+    String {
+    return when (this) {
+        "REGISTERED" ->
+            "등록 완료"
+
+        "MATCHING" ->
+            "간병인 매칭 중"
+
+        "MATCHED" ->
+            "매칭 완료"
+
+        "ASSIGNED" ->
+            "간병인 배정"
+
+        "ACTIVE" ->
+            "돌봄 진행 중"
+
+        else ->
+            this
+    }
+}

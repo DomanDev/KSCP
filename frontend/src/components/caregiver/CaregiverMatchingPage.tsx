@@ -7,6 +7,12 @@ import { apiClient } from "@/lib/apiClient";
 import {
   useSearchParams,
 } from "next/navigation";
+import CaregiverReviewPanel from "@/components/caregiver/CaregiverReviewPanel";
+
+import {
+  getAvailableCaregiverReviews,
+  type CaregiverReviewListResponse,
+} from "@/lib/caregiverReviewApi";
 
 type PageMode = "guardian" | "admin";
 
@@ -101,7 +107,7 @@ type ApprovedResultApiResponse = {
   updated_at: string;
 };
 
-type ActiveTab = "profile" | "assignment" | "edit";
+type ActiveTab = "profile" | "reviews" | "assignment" | "edit";
 type AvailabilityGrid = Record<string, number[]>;
 
 const serviceBadgeStyle: Record<string, string> = {
@@ -843,17 +849,30 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
                       {formatWon(caregiver.base_hourly_rate)}
                     </td>
                     <td className="px-3 py-4">
-                      <span className="text-yellow-400">
-                        {renderStars(
-                          toNumber(
-                            caregiver.rating
-                          )
-                        )}
-                      </span>
+                      {caregiver.review_count >
+                        0 &&
+                      caregiver.rating !== null ? (
+                        <div className="flex items-center justify-center gap-2">
+                          <span className="text-amber-400">
+                            ★
+                          </span>
 
-                      <span className="ml-2 text-slate-400">
-                        ({caregiver.review_count})
-                      </span>
+                          <span className="font-bold text-slate-800">
+                            {Number(
+                              caregiver.rating
+                            ).toFixed(1)}
+                          </span>
+
+                          <span className="text-slate-400">
+                            리뷰{" "}
+                            {caregiver.review_count}개
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-slate-400">
+                          리뷰 없음
+                        </span>
+                      )}
                     </td>
 
                     <td className="px-3 py-4 text-center">
@@ -1082,15 +1101,34 @@ function CaregiverDetailModal({
                   )}
                 </span>
 
-                <span className="font-semibold text-slate-700">
-                  {toNumber(
-                    caregiver.rating
-                  ).toFixed(1)}
-                </span>
+                {caregiver.review_count >
+                    0 &&
+                  caregiver.rating !== null ? (
+                    <>
+                      <span className="text-yellow-400">
+                        {renderStars(
+                          toNumber(
+                            caregiver.rating
+                          )
+                        )}
+                      </span>
 
-                <span className="text-slate-500">
-                  ({caregiver.review_count})
-                </span>
+                      <span className="font-semibold text-slate-700">
+                        {Number(
+                          caregiver.rating
+                        ).toFixed(1)}
+                      </span>
+
+                      <span className="text-slate-500">
+                        리뷰{" "}
+                        {caregiver.review_count}개
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-slate-500">
+                      아직 작성된 리뷰가 없습니다.
+                    </span>
+                  )}
               </div>
             </div>
           </div>
@@ -1124,6 +1162,25 @@ function CaregiverDetailModal({
           >
             프로필
           </DrawerTab>
+          {!isAdmin && (
+            <DrawerTab
+              active={
+                activeTab ===
+                "reviews"
+              }
+              onClick={() =>
+                setActiveTab(
+                  "reviews"
+                )
+              }
+            >
+              리뷰
+              {caregiver.review_count >
+                0
+                ? ` (${caregiver.review_count})`
+                : ""}
+            </DrawerTab>
+          )}
 
           <DrawerTab
             active={activeTab === "assignment"}
@@ -1152,6 +1209,16 @@ function CaregiverDetailModal({
               caregiver={caregiver}
               isAdmin={isAdmin}
             />
+          )}
+
+          {activeTab ===
+            "reviews" &&
+            !isAdmin && (
+              <CaregiverReviewsTab
+                caregiverId={
+                  caregiver.id
+                }
+              />
           )}
 
           {activeTab === "assignment" && (
@@ -1843,4 +1910,75 @@ function getTimestamp(
   return Number.isNaN(timestamp)
     ? 0
     : timestamp;
+}
+
+function CaregiverReviewsTab({
+  caregiverId,
+}: {
+  caregiverId: string;
+}) {
+  const [
+    data,
+    setData,
+  ] = useState<
+    CaregiverReviewListResponse | null
+  >(null);
+
+  const [
+    isLoading,
+    setIsLoading,
+  ] = useState(true);
+
+  const [
+    errorMessage,
+    setErrorMessage,
+  ] = useState("");
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadReviews() {
+      try {
+        setIsLoading(true);
+        setErrorMessage("");
+
+        const result =
+          await getAvailableCaregiverReviews(
+            caregiverId
+          );
+
+        if (isMounted) {
+          setData(result);
+        }
+      } catch (error) {
+        console.error(error);
+
+        if (isMounted) {
+          setErrorMessage(
+            "간병인 리뷰를 불러오지 못했습니다."
+          );
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    void loadReviews();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [caregiverId]);
+
+  return (
+    <CaregiverReviewPanel
+      data={data}
+      isLoading={isLoading}
+      errorMessage={
+        errorMessage
+      }
+    />
+  );
 }

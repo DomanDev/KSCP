@@ -17,6 +17,12 @@ from app.schemas.caregiver import (
     CaregiverPatientSurveySummaryRead,
     CaregiverAssignmentCompleteRequest,
 )
+from app.schemas.caregiver_review import (
+    CaregiverReviewListRead,
+)
+from app.services.caregiver_review_service import (
+    CaregiverReviewService,
+)
 from app.services.caregiver_service import CaregiverService
 from app.services.audit_service import AuditService
 from app.models.caregiver import Caregiver
@@ -142,6 +148,47 @@ def update_my_caregiver_profile(
 
     return caregiver
 
+@router.get(
+    "/me/reviews",
+    response_model=(
+        CaregiverReviewListRead
+    ),
+)
+def read_my_caregiver_reviews(
+    skip: int = Query(
+        default=0,
+        ge=0,
+    ),
+    limit: int = Query(
+        default=50,
+        ge=1,
+        le=100,
+    ),
+    db: Session = Depends(
+        get_db
+    ),
+    current_user: User = Depends(
+        require_caregiver
+    ),
+) -> CaregiverReviewListRead:
+    caregiver = (
+        get_current_caregiver_or_404(
+            db,
+            current_user,
+        )
+    )
+
+    return (
+        CaregiverReviewService
+        .list_caregiver_reviews(
+            db,
+            caregiver_id=(
+                caregiver.id
+            ),
+            skip=skip,
+            limit=limit,
+        )
+    )
 
 @router.get(
     "/patients",
@@ -1123,3 +1170,58 @@ def get_available_caregiver(
             detail="Caregiver not found.",
         )
     return caregiver
+
+@router.get(
+    "/available/{caregiver_id}/reviews",
+    response_model=(
+        CaregiverReviewListRead
+    ),
+)
+def read_available_caregiver_reviews(
+    caregiver_id: UUID,
+    skip: int = Query(
+        default=0,
+        ge=0,
+    ),
+    limit: int = Query(
+        default=50,
+        ge=1,
+        le=100,
+    ),
+    db: Session = Depends(
+        get_db
+    ),
+    _current_guardian: User = Depends(
+        require_guardian
+    ),
+) -> CaregiverReviewListRead:
+    caregiver = (
+        CaregiverService
+        .get_active_caregiver(
+            db,
+            caregiver_id,
+        )
+    )
+
+    if caregiver is None:
+        raise HTTPException(
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+            ),
+            detail=(
+                "Caregiver not found."
+            ),
+        )
+
+    return (
+        CaregiverReviewService
+        .list_caregiver_reviews(
+            db,
+            caregiver_id=(
+                caregiver.id
+            ),
+            skip=skip,
+            limit=limit,
+        )
+    )
+    

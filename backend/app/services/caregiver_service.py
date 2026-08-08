@@ -2483,6 +2483,18 @@ class CaregiverService:
                 "assignments can be cancelled."
             )
 
+        if (
+            current_status
+            == CaregiverAssignmentStatus.ACTIVE.value
+            and assignment
+            .caregiver_completion_requested_at
+            is not None
+        ):
+            raise ValueError(
+                "Guardian cannot cancel an assignment "
+                "after care completion has been requested."
+            )
+
         patient = None
         other_confirmed_assignments: list[
             CaregiverAssignment

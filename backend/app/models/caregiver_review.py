@@ -50,7 +50,6 @@ class CaregiverReview(Base):
             ondelete="RESTRICT",
         ),
         nullable=False,
-        unique=True,
         index=True,
     )
 

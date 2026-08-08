@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
+import { AppIcon, type AppIconName } from "@/components/icons/AppIcon";
 import {
   getAgeText,
   getAssignedPatient,
@@ -35,14 +36,14 @@ type PatientTab =
   | "senior-care"
   | "ai-guide";
 
-const tabs: { id: PatientTab; label: string; icon: string }[] = [
-  { id: "timeline", label: "케어 타임라인", icon: "◷" },
-  { id: "info", label: "환자 정보", icon: "♙" },
-  { id: "today-care", label: "오늘 케어", icon: "◷" },
-  { id: "care-records", label: "케어 기록", icon: "▤" },
-  { id: "shared-memo", label: "공유 메모", icon: "☵" },
-  { id: "senior-care", label: "시니어케어", icon: "♡" },
-  { id: "ai-guide", label: "AI 인수인계 가이드", icon: "♢" },
+const tabs: { id: PatientTab; label: string; icon: AppIconName }[] = [
+  { id: "timeline", label: "케어 타임라인", icon: "schedule" },
+  { id: "info", label: "환자 정보", icon: "patients" },
+  { id: "today-care", label: "오늘 케어", icon: "checklist" },
+  { id: "care-records", label: "케어 기록", icon: "records" },
+  { id: "shared-memo", label: "공유 메모", icon: "messages" },
+  { id: "senior-care", label: "시니어케어", icon: "carePlan" },
+  { id: "ai-guide", label: "AI 인수인계 가이드", icon: "aiSchedule" },
 ];
 
 const statusLabel: Record<string, string> = {
@@ -116,7 +117,7 @@ export default function CaregiverPatientDetailPage() {
     setActionErrorMessage,
   ] = useState("");
 
-    const [
+  const [
     surveySummary,
     setSurveySummary,
   ] = useState<
@@ -546,9 +547,14 @@ export default function CaregiverPatientDetailPage() {
     <>
       <Link
         href="/caregiver/patients"
-        className="mb-4 inline-flex text-sm font-semibold text-slate-500 transition hover:text-[#b85c3d]"
+        className="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-slate-500 transition hover:text-[#b85c3d]"
       >
-        ← 환자 목록으로
+        <AppIcon
+          name="chevronLeft"
+          size={15}
+          strokeWidth={2}
+        />
+        <span>환자 목록으로</span>
       </Link>
 
       {actionMessage && (
@@ -614,11 +620,20 @@ export default function CaregiverPatientDetailPage() {
                   ? "돌봄을 시작합니다."
                   : "배정 시작일부터 종료일 사이에만 돌봄을 시작할 수 있습니다."
               }
-              className="inline-flex w-full justify-center rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 sm:w-auto"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 sm:w-auto"
             >
-              {isStartingCare
-                ? "처리 중..."
-                : "▶ 돌봄 시작"}
+              {isStartingCare ? (
+                "처리 중..."
+              ) : (
+                <>
+                  <AppIcon
+                    name="chevronRight"
+                    size={15}
+                    strokeWidth={2}
+                  />
+                  <span>돌봄 시작</span>
+                </>
+              )}
             </button>
           ) : (
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
@@ -627,9 +642,14 @@ export default function CaregiverPatientDetailPage() {
                 onClick={() => {
                   void handleOpenSurveyModal();
                 }}
-                className="inline-flex w-full justify-center rounded-xl border border-[#b85c3d] bg-white px-5 py-3 text-sm font-semibold text-[#b85c3d] transition hover:bg-[#fff5ef] sm:w-auto"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#b85c3d] bg-white px-5 py-3 text-sm font-semibold text-[#b85c3d] transition hover:bg-[#fff5ef] sm:w-auto"
               >
-                ▤ 설문 정보
+                <AppIcon
+                  name="records"
+                  size={15}
+                  strokeWidth={2}
+                />
+                <span>설문 정보</span>
               </button>
 
               {!isCompletionPending && (
@@ -649,9 +669,14 @@ export default function CaregiverPatientDetailPage() {
                       )}`
                     )
                   }
-                  className="inline-flex w-full justify-center rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34] sm:w-auto"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34] sm:w-auto"
                 >
-                  ✎ 기록 작성
+                  <AppIcon
+                    name="records"
+                    size={15}
+                    strokeWidth={2}
+                  />
+                  <span>기록 작성</span>
                 </Link>
               )}
 
@@ -664,11 +689,20 @@ export default function CaregiverPatientDetailPage() {
                   onClick={() => {
                     void handleRequestCompletion();
                   }}
-                  className="inline-flex w-full justify-center rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 sm:w-auto"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 sm:w-auto"
                 >
-                  {isRequestingCompletion
-                    ? "처리 중..."
-                    : "✓ 돌봄 완료"}
+                  {isRequestingCompletion ? (
+                    "처리 중..."
+                  ) : (
+                    <>
+                      <AppIcon
+                        name="checklist"
+                        size={15}
+                        strokeWidth={2}
+                      />
+                      <span>돌봄 완료</span>
+                    </>
+                  )}
                 </button>
               )}
 
@@ -689,7 +723,13 @@ export default function CaregiverPatientDetailPage() {
       <section className="mb-5 grid gap-4 xl:grid-cols-[1fr_0.7fr]">
         <article className="rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm">
           <div className="flex items-start gap-3">
-            <span className="text-blue-500">⌖</span>
+            <span className="mt-0.5 text-blue-500">
+              <AppIcon
+                name="home"
+                size={17}
+                strokeWidth={2}
+              />
+            </span>
             <div>
               <h2 className="font-bold text-slate-900">거주지 주소</h2>
               <p className="mt-2 text-sm text-slate-600">
@@ -734,7 +774,14 @@ export default function CaregiverPatientDetailPage() {
                 : "border-transparent hover:text-[#b85c3d]"
             }`}
           >
-            {tab.icon} {tab.label}
+            <span className="flex items-center gap-1.5">
+              <AppIcon
+                name={tab.icon}
+                size={15}
+                strokeWidth={2}
+              />
+              <span>{tab.label}</span>
+            </span>
           </Link>
         ))}
       </nav>
@@ -850,12 +897,12 @@ export default function CaregiverPatientDetailPage() {
                             {section.title}
                           </span>
 
-                          <span
-                            aria-hidden="true"
-                            className="text-lg text-[#b85c3d] transition-transform duration-200 group-open:rotate-180"
-                          >
-                            ⌄
-                          </span>
+                          <AppIcon
+                            name="chevronRight"
+                            size={16}
+                            strokeWidth={2}
+                            className="rotate-90 text-[#b85c3d] transition-transform duration-200 group-open:rotate-[270deg]"
+                          />
                         </summary>
 
                         <dl className="divide-y divide-slate-100">
@@ -951,7 +998,14 @@ function ContactLine({
       <span className="text-slate-600">
         {name?.trim() || "-"} <span className="text-slate-400">({label})</span>
       </span>
-      <span className="font-semibold text-slate-800">⌁ {phone?.trim() || "-"}</span>
+      <span className="inline-flex items-center gap-1 font-semibold text-slate-800">
+        <AppIcon
+          name="messages"
+          size={14}
+          strokeWidth={2}
+        />
+        <span>{phone?.trim() || "-"}</span>
+      </span>
     </div>
   );
 }
@@ -1070,9 +1124,14 @@ function TimelineTab({
                   `/caregiver/patients/${patientId}` +
                   "?tab=care-records"
                 }
-                className="w-fit text-sm font-semibold text-[#b85c3d] hover:underline"
+                className="inline-flex w-fit items-center gap-1 text-sm font-semibold text-[#b85c3d] hover:underline"
               >
-                전체 케어 기록 보기 →
+                <span>전체 케어 기록 보기</span>
+                <AppIcon
+                  name="chevronRight"
+                  size={15}
+                  strokeWidth={2}
+                />
               </Link>
             </div>
 
@@ -1095,7 +1154,11 @@ function TimelineTab({
                       className="relative flex gap-4"
                     >
                       <div className="relative z-10 mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-4 border-white bg-[#b85c3d] text-sm font-bold text-white shadow-sm">
-                        ✓
+                        <AppIcon
+                          name="checklist"
+                          size={17}
+                          strokeWidth={2}
+                        />
                       </div>
 
                       <div className="min-w-0 flex-1 rounded-2xl border border-[#ead7c8] bg-white p-4 transition hover:border-[#d9bda8] hover:bg-[#fffaf6]">
@@ -1167,9 +1230,14 @@ function TimelineTab({
                             "?tab=care-records" +
                             `#care-record-${record.id}`
                           }
-                          className="mt-4 inline-flex text-sm font-semibold text-[#b85c3d] hover:underline"
+                          className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-[#b85c3d] hover:underline"
                         >
-                          기록 상세 보기 →
+                          <span>기록 상세 보기</span>
+                          <AppIcon
+                            name="chevronRight"
+                            size={15}
+                            strokeWidth={2}
+                          />
                         </Link>
                       </div>
                     </article>
@@ -1318,12 +1386,12 @@ function TodayCareTab({ schedule }: { schedule: AssignmentSchedule | null }) {
               </span>
             </span>
 
-            <span
-              aria-hidden="true"
-              className="text-lg text-[#b85c3d] transition-transform duration-200 group-open/today-care:rotate-180"
-            >
-              ⌄
-            </span>
+            <AppIcon
+              name="chevronRight"
+              size={16}
+              strokeWidth={2}
+              className="rotate-90 text-[#b85c3d] transition-transform duration-200 group-open/today-care:rotate-[270deg]"
+            />
           </div>
         </summary>
 
@@ -1401,10 +1469,7 @@ function CareRecordsTab({
         ) : (
           <div className="space-y-5">
             {records.map(
-              (
-                record,
-                index
-              ) => (
+              (record) => (
                 <CareRecordCard
                   key={record.id}
                   patientId={
@@ -1502,12 +1567,12 @@ function CareRecordCard({
             </span>
           </span>
 
-          <span
-            aria-hidden="true"
-            className="text-xl text-[#b85c3d] transition-transform duration-200 group-open:rotate-180"
-          >
-            ⌄
-          </span>
+          <AppIcon
+            name="chevronRight"
+            size={16}
+            strokeWidth={2}
+            className="rotate-90 text-[#b85c3d] transition-transform duration-200 group-open:rotate-[270deg]"
+          />
         </div>
       </summary>
 
@@ -1720,9 +1785,12 @@ function CareRecordCard({
                         </p>
                       </div>
 
-                      <span className="text-lg text-[#b85c3d] transition-transform group-open/meal:rotate-180">
-                        ⌄
-                      </span>
+                      <AppIcon
+                        name="chevronRight"
+                        size={16}
+                        strokeWidth={2}
+                        className="rotate-90 text-[#b85c3d] transition-transform duration-200 group-open/meal:rotate-[270deg]"
+                      />
                     </summary>
 
                     <div className="border-t border-[#ead7c8] px-4 py-3">
@@ -1821,9 +1889,12 @@ function CollapsibleRecordSection({
             </span>
           </span>
 
-          <span className="text-lg text-[#b85c3d] transition-transform duration-200 group-open/section:rotate-180">
-            ⌄
-          </span>
+          <AppIcon
+            name="chevronRight"
+            size={16}
+            strokeWidth={2}
+            className="rotate-90 text-[#b85c3d] transition-transform duration-200 group-open/section:rotate-[270deg]"
+          />
         </div>
       </summary>
 
@@ -1844,13 +1915,21 @@ function CareItemDetail({
   return (
     <details className="group/item overflow-hidden rounded-xl border border-emerald-200 bg-emerald-50">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
-        <p className="text-sm font-bold text-emerald-800">
-          ✓ {title}
+        <p className="flex items-center gap-1.5 text-sm font-bold text-emerald-800">
+          <AppIcon
+            name="checklist"
+            size={15}
+            strokeWidth={2}
+          />
+          <span>{title}</span>
         </p>
 
-        <span className="text-lg text-emerald-700 transition-transform duration-200 group-open/item:rotate-180">
-          ⌄
-        </span>
+        <AppIcon
+          name="chevronRight"
+          size={16}
+          strokeWidth={2}
+          className="rotate-90 text-emerald-700 transition-transform duration-200 group-open/item:rotate-[270deg]"
+        />
       </summary>
 
       <div className="border-t border-emerald-200 px-4 py-3">

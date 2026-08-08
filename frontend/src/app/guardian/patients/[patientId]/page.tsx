@@ -1613,7 +1613,7 @@ export default function GuardianPatientDetailPage() {
         <section className="mb-5 rounded-3xl border border-[#ead7c8] bg-white shadow-sm">
           <div className="flex flex-col gap-3 border-b border-[#ead7c8] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="font-bold text-slate-800">
-              최근 간병인 배정 요청
+              간병인 배정 이력
             </h2>
 
             <Link
@@ -1648,8 +1648,18 @@ export default function GuardianPatientDetailPage() {
                   </th>
 
                   <th className="px-3 py-3 font-semibold">
+                    완료일
+                  </th>
+
+                  <th className="px-3 py-3 font-semibold">
                     메모
                   </th>
+
+                  <th className="px-3 py-3 font-semibold">
+                    상세
+                  </th>
+
+                  
                 </tr>
               </thead>
 
@@ -1694,6 +1704,8 @@ export default function GuardianPatientDetailPage() {
                           )}
                         </td>
 
+                        
+
                         <td className="whitespace-nowrap px-3 py-4 text-slate-700">
                           {formatAssignmentHourlyRate(
                             assignment
@@ -1701,10 +1713,40 @@ export default function GuardianPatientDetailPage() {
                           )}
                         </td>
 
+                        <td className="whitespace-nowrap px-3 py-4 text-slate-600">
+                          {assignment.status ===
+                            "COMPLETED" &&
+                          assignment.completed_at
+                            ? new Date(
+                                assignment.completed_at
+                              ).toLocaleDateString(
+                                "ko-KR"
+                              )
+                            : "-"}
+                        </td>
+                        
                         <td className="max-w-xs truncate px-3 py-4 text-slate-600">
                           {assignment.memo ||
                             "-"}
                         </td>
+
+                        <td className="px-3 py-4">
+                        {assignment.status ===
+                        "COMPLETED" ? (
+                          <Link
+                            href={
+                              `/guardian/care-history/${assignment.id}`
+                            }
+                            className="rounded-lg border border-[#ddcdbd] bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
+                          >
+                            상세보기
+                          </Link>
+                        ) : (
+                          <span className="text-xs text-slate-300">
+                            -
+                          </span>
+                        )}
+                      </td>
                       </tr>
                     )
                   )}

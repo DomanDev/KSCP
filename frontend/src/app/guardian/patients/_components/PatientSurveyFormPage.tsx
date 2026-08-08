@@ -9,6 +9,10 @@ import {
 } from "react";
 
 import {
+  AppIcon,
+  type AppIconName,
+} from "@/components/icons/AppIcon";
+import {
   ApiError,
   apiClient,
 } from "@/lib/apiClient";
@@ -192,63 +196,63 @@ const steps: {
   id: StepId;
   title: string;
   subtitle: string;
-  icon: string;
+  icon: AppIconName;
   shortLabel: string;
 }[] = [
   {
     id: "basic",
     title: "기본 정보",
     subtitle: "성함 · 생년월일 · 성별 · 혈액형 · 진단",
-    icon: "▣",
+    icon: "profile",
     shortLabel: "기본",
   },
   {
     id: "contact",
     title: "보호자 · 연락처",
     subtitle: "주보호자 · 부보호자 · 주치의 · 약국",
-    icon: "⌕",
+    icon: "users",
     shortLabel: "연락처",
   },
   {
     id: "home",
     title: "주거 환경",
     subtitle: "주소 · 엘리베이터 · 안전장치 · 반려동물",
-    icon: "⌂",
+    icon: "home",
     shortLabel: "주거",
   },
   {
     id: "health",
     title: "건강 상태 · ADL",
     subtitle: "인지 · 의식 · 이동 · 식이 · ADL/IADL",
-    icon: "♡",
+    icon: "healthTest",
     shortLabel: "건강",
   },
   {
     id: "medication",
     title: "복약 · 의료 이력",
     subtitle: "복용 약물 · 특수 투약 · 최근 입원/수술",
-    icon: "▣",
+    icon: "records",
     shortLabel: "복약",
   },
   {
     id: "routine",
     title: "일상 생활 루틴",
     subtitle: "하루 일과 · 식사 · 배설 · 위생",
-    icon: "▤",
+    icon: "schedule",
     shortLabel: "일상",
   },
   {
     id: "cognitive",
     title: "인지 · 정서 · 비상",
     subtitle: "문제 행동 · 비상 연락",
-    icon: "◯",
+    icon: "audit",
     shortLabel: "인지",
   },
   {
     id: "work",
     title: "근무 조건 · 요청사항",
     subtitle: "근무 시간 · 식사/숙소 · 업무 제외 · 요청사항",
-    icon: "▢",
+    icon: "assignments",
     shortLabel: "근무",
   },
 ];
@@ -1148,8 +1152,13 @@ export default function PatientSurveyFormPage({
           <section className="rounded-[28px] border border-[#ead7c8] bg-white p-5 shadow-sm sm:p-6">
             <div className="mb-5 flex items-start justify-between gap-4">
               <div>
-                <h2 className="text-xl font-bold text-slate-900">
-                  {currentStepData.icon} {currentStepData.title}
+                <h2 className="flex items-center gap-2 text-xl font-bold text-slate-900">
+                  <AppIcon
+                    name={currentStepData.icon}
+                    size={22}
+                    strokeWidth={2}
+                  />
+                  <span>{currentStepData.title}</span>
                 </h2>
                 <p className="mt-1 text-sm text-slate-400">
                   {currentStepData.subtitle}
@@ -1378,7 +1387,11 @@ function StepNavigator({ currentStep }: { currentStep: number }) {
                       : "border-slate-200 bg-white text-slate-300"
                 }`}
               >
-                {step.icon}
+                <AppIcon
+                  name={step.icon}
+                  size={15}
+                  strokeWidth={2}
+                />
               </div>
 
               <div

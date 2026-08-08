@@ -5,13 +5,21 @@ import {
   useEffect,
   useState,
 } from "react";
-
 import {
   CAREGIVER_PROFILE_UPDATED_EVENT,
   getMyCaregiverProfile,
   updateMyCaregiverProfile,
   type CaregiverProfileResponse,
 } from "../_lib/caregiverApi";
+import CaregiverReviewPanel from "@/components/caregiver/CaregiverReviewPanel";
+import {
+  getMyCaregiverReviews,
+  type CaregiverReviewListResponse,
+} from "@/lib/caregiverReviewApi";
+
+type ProfileTab =
+  | "profile"
+  | "reviews";
 
 const weekDays = [
   "월",
@@ -344,6 +352,18 @@ export default function CaregiverProfilePage() {
     setSaveMessage,
   ] = useState("");
 
+  const [
+    profileRating,
+    setProfileRating,
+  ] = useState<
+    string | number | null
+  >(null);
+
+  const [
+    profileReviewCount,
+    setProfileReviewCount,
+  ] = useState(0);
+
   const applyProfileResponse =
     useCallback(
       (
@@ -386,9 +406,77 @@ export default function CaregiverProfilePage() {
         setAvailability(
           form.availability
         );
+        setProfileRating(
+          profile.rating
+        );
+
+        setProfileReviewCount(
+          profile.review_count
+        );
       },
       []
     );
+
+  
+  const [
+    activeTab,
+    setActiveTab,
+  ] = useState<ProfileTab>(
+    "profile"
+  );
+
+  const [
+    reviewData,
+    setReviewData,
+  ] = useState<
+    CaregiverReviewListResponse | null
+  >(null);
+
+  const [
+    isReviewLoading,
+    setIsReviewLoading,
+  ] = useState(false);
+
+  const [
+    reviewErrorMessage,
+    setReviewErrorMessage,
+  ] = useState("");
+
+  useEffect(() => {
+    if (
+      activeTab !== "reviews" ||
+      reviewData ||
+      isReviewLoading
+    ) {
+      return;
+    }
+
+    async function loadReviews() {
+      try {
+        setIsReviewLoading(true);
+        setReviewErrorMessage("");
+
+        const result =
+          await getMyCaregiverReviews();
+
+        setReviewData(result);
+      } catch (error) {
+        console.error(error);
+
+        setReviewErrorMessage(
+          "받은 리뷰를 불러오지 못했습니다."
+        );
+      } finally {
+        setIsReviewLoading(false);
+      }
+    }
+
+    void loadReviews();
+  }, [
+    activeTab,
+    reviewData,
+    isReviewLoading,
+  ]);
 
   useEffect(() => {
     let isMounted = true;
@@ -568,334 +656,391 @@ export default function CaregiverProfilePage() {
               </p>
 
               <p className="mt-1 text-xs text-slate-500">
-                프로필 수정
+                {profileReviewCount > 0 &&
+                profileRating !== null
+                  ? `★ ${Number(
+                      profileRating
+                    ).toFixed(1)} · 리뷰 ${profileReviewCount}개`
+                  : "아직 받은 리뷰가 없습니다."}
               </p>
             </div>
           </div>
         </div>
       </header>
 
-      <div className="space-y-7">
-        <label className="block">
-          <div className="mb-2 flex items-center justify-between gap-3">
-            <span className="text-sm font-semibold text-slate-700">자기소개</span>
-            <span className="text-xs text-slate-400">{introduction.length} / 2000</span>
-          </div>
-          <textarea
-            value={introduction}
-            onChange={(event) => setIntroduction(event.target.value)}
-            maxLength={2000}
-            rows={5}
-            className="w-full rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm leading-6 outline-none transition focus:border-[#1f3b2d] focus:ring-2 focus:ring-[#1f3b2d]/15"
-            placeholder="경력, 제공 가능한 비의료 돌봄 서비스, 선호하는 근무 형태를 입력하세요."
-          />
-        </label>
+      <nav className="mb-6 flex border-b border-[#ead7c8]">
+        <button
+          type="button"
+          onClick={() =>
+            setActiveTab(
+              "profile"
+            )
+          }
+          className={
+            "border-b-2 px-5 py-3 text-sm font-semibold " +
+            (
+              activeTab === "profile"
+                ? "border-[#1f3b2d] text-[#1f3b2d]"
+                : "border-transparent text-slate-500"
+            )
+          }
+        >
+          프로필 관리
+        </button>
 
-        <section>
-          <p className="mb-2 text-sm font-semibold text-slate-700">제공 서비스</p>
-          <div className="relative">
-            <div
-              className={`min-h-12 rounded-xl border bg-white px-3 py-2 transition ${
-                isServiceOpen ? "border-[#1f3b2d] ring-2 ring-[#1f3b2d]/15" : "border-[#ddcdbd]"
-              }`}
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                {selectedServices.map((service) => (
-                  <Tag key={service} value={`${serviceIconMap[service] ?? "＋"} ${service}`} onRemove={() => removeService(service)} />
-                ))}
-                <input
-                  value={serviceInput}
-                  onFocus={() => setIsServiceOpen(true)}
-                  onChange={(event) => setServiceInput(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      addCustomService();
-                    }
-                  }}
-                  className="min-w-44 flex-1 bg-transparent px-2 py-1 text-sm outline-none"
-                  placeholder="직접 입력 후 Enter"
-                />
-                <button
-                  type="button"
-                  aria-label={
-                    isServiceOpen
-                      ? "서비스 목록 닫기"
-                      : "서비스 목록 열기"
-                  }
-                  aria-expanded={
-                    isServiceOpen
-                  }
-                  aria-controls="caregiver-service-options"
-                  onClick={() =>
-                    setIsServiceOpen(
-                      (current) =>
-                        !current
-                    )
-                  }
-                  className="ml-auto rounded-md px-2 py-1 text-sm text-slate-400 hover:text-[#1f3b2d]"
-                >
-                  ⌄
-                </button>
-              </div>
+        <button
+          type="button"
+          onClick={() =>
+            setActiveTab(
+              "reviews"
+            )
+          }
+          className={
+            "border-b-2 px-5 py-3 text-sm font-semibold " +
+            (
+              activeTab === "reviews"
+                ? "border-[#1f3b2d] text-[#1f3b2d]"
+                : "border-transparent text-slate-500"
+            )
+          }
+        >
+          받은 리뷰
+        </button>
+      </nav>
+      {activeTab === "profile" && (
+        <div className="space-y-7">
+          <label className="block">
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <span className="text-sm font-semibold text-slate-700">자기소개</span>
+              <span className="text-xs text-slate-400">{introduction.length} / 2000</span>
             </div>
+            <textarea
+              value={introduction}
+              onChange={(event) => setIntroduction(event.target.value)}
+              maxLength={2000}
+              rows={5}
+              className="w-full rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm leading-6 outline-none transition focus:border-[#1f3b2d] focus:ring-2 focus:ring-[#1f3b2d]/15"
+              placeholder="경력, 제공 가능한 비의료 돌봄 서비스, 선호하는 근무 형태를 입력하세요."
+            />
+          </label>
 
-            {isServiceOpen && (
+          <section>
+            <p className="mb-2 text-sm font-semibold text-slate-700">제공 서비스</p>
+            <div className="relative">
               <div
-                id="caregiver-service-options"
-                className="absolute left-0 right-0 z-20 mt-2 max-h-72 overflow-y-auto rounded-2xl border border-[#ead7c8] bg-white p-2 shadow-xl"
+                className={`min-h-12 rounded-xl border bg-white px-3 py-2 transition ${
+                  isServiceOpen ? "border-[#1f3b2d] ring-2 ring-[#1f3b2d]/15" : "border-[#ddcdbd]"
+                }`}
               >
-                {serviceOptions.map((service) => {
-                  const isSelected = selectedServices.includes(service);
-                  return (
-                    <button
-                      key={service}
-                      type="button"
-                      aria-pressed={
-                        isSelected
+                <div className="flex flex-wrap items-center gap-2">
+                  {selectedServices.map((service) => (
+                    <Tag key={service} value={`${serviceIconMap[service] ?? "＋"} ${service}`} onRemove={() => removeService(service)} />
+                  ))}
+                  <input
+                    value={serviceInput}
+                    onFocus={() => setIsServiceOpen(true)}
+                    onChange={(event) => setServiceInput(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        addCustomService();
                       }
-                      onClick={() =>
-                        toggleService(
-                          service
-                        )
-                      }
-                      className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm transition ${
-                        isSelected ? "bg-slate-700 text-white" : "text-slate-700 hover:bg-[#fffaf6]"
-                      }`}
-                    >
-                      <span>{serviceIconMap[service]} {service}</span>
-                      {isSelected && <span>✓</span>}
-                    </button>
-                  );
-                })}
+                    }}
+                    className="min-w-44 flex-1 bg-transparent px-2 py-1 text-sm outline-none"
+                    placeholder="직접 입력 후 Enter"
+                  />
+                  <button
+                    type="button"
+                    aria-label={
+                      isServiceOpen
+                        ? "서비스 목록 닫기"
+                        : "서비스 목록 열기"
+                    }
+                    aria-expanded={
+                      isServiceOpen
+                    }
+                    aria-controls="caregiver-service-options"
+                    onClick={() =>
+                      setIsServiceOpen(
+                        (current) =>
+                          !current
+                      )
+                    }
+                    className="ml-auto rounded-md px-2 py-1 text-sm text-slate-400 hover:text-[#1f3b2d]"
+                  >
+                    ⌄
+                  </button>
+                </div>
               </div>
-            )}
-          </div>
-          <p className="mt-2 text-xs text-slate-400">
-            기본 카테고리를 선택하거나 직접 입력할 수 있습니다. 저장 시 배열 형태로 API에 전달하기 쉽게 구성했습니다.
-          </p>
-        </section>
 
-        <section>
-          <div className="mb-2 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-            <div>
-              <p className="text-sm font-semibold text-slate-700">가능 요일 · 시간대</p>
-              <p className="mt-1 text-xs text-slate-400">
-                각 셀은 1시간 단위입니다. 클릭하면 선택/해제됩니다. 예: 월 09시 셀 = 월요일 09:00-10:00 가능.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <PresetButton label="평일 09-17시" onClick={() => setAvailability(createAvailability([9, 10, 11, 12, 13, 14, 15, 16]))} />
-              <PresetButton label="평일 오전 (06-11)" onClick={() => setAvailability(createAvailability([6, 7, 8, 9, 10], ["월", "화", "수", "목", "금"]))} />
-              <PresetButton label="평일 야간 (18-23)" onClick={() => setAvailability(createAvailability([18, 19, 20, 21, 22], ["월", "화", "수", "목", "금"]))} />
-              <PresetButton label="전 요일 06-24시" onClick={() => setAvailability(createAvailability(hours, weekDays))} />
-              <PresetButton label="전체 지우기" onClick={() => setAvailability(emptyAvailability())} />
-            </div>
-          </div>
-
-          <div className="overflow-x-auto rounded-2xl border border-[#ead7c8]">
-            <table className="w-full min-w-[900px] table-fixed border-separate border-spacing-0 text-xs">
-              <thead>
-                <tr className="bg-slate-50 text-slate-500">
-                  <th className="w-[84px] min-w-[84px] border-b border-r border-[#ead7c8] px-2 py-2 text-center font-semibold">
-                    요일 / 시간
-                  </th>
-
-                  {hours.map(
-                    (
-                      hour,
-                      hourIndex
-                    ) => (
-                      <th
-                        key={hour}
-                        className={`border-b border-[#ead7c8] px-1 py-2 text-center font-semibold ${
-                          hourIndex <
-                          hours.length - 1
-                            ? "border-r"
-                            : ""
+              {isServiceOpen && (
+                <div
+                  id="caregiver-service-options"
+                  className="absolute left-0 right-0 z-20 mt-2 max-h-72 overflow-y-auto rounded-2xl border border-[#ead7c8] bg-white p-2 shadow-xl"
+                >
+                  {serviceOptions.map((service) => {
+                    const isSelected = selectedServices.includes(service);
+                    return (
+                      <button
+                        key={service}
+                        type="button"
+                        aria-pressed={
+                          isSelected
+                        }
+                        onClick={() =>
+                          toggleService(
+                            service
+                          )
+                        }
+                        className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm transition ${
+                          isSelected ? "bg-slate-700 text-white" : "text-slate-700 hover:bg-[#fffaf6]"
                         }`}
                       >
-                        {hour}
-                      </th>
-                    )
-                  )}
-                </tr>
-              </thead>
+                        <span>{serviceIconMap[service]} {service}</span>
+                        {isSelected && <span>✓</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+            <p className="mt-2 text-xs text-slate-400">
+              기본 카테고리를 선택하거나 직접 입력할 수 있습니다. 저장 시 배열 형태로 API에 전달하기 쉽게 구성했습니다.
+            </p>
+          </section>
 
-              <tbody>
-                {weekDays.map(
-                  (day, dayIndex) => {
-                    const isLastRow =
-                      dayIndex ===
-                      weekDays.length - 1;
+          <section>
+            <div className="mb-2 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+              <div>
+                <p className="text-sm font-semibold text-slate-700">가능 요일 · 시간대</p>
+                <p className="mt-1 text-xs text-slate-400">
+                  각 셀은 1시간 단위입니다. 클릭하면 선택/해제됩니다. 예: 월 09시 셀 = 월요일 09:00-10:00 가능.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <PresetButton label="평일 09-17시" onClick={() => setAvailability(createAvailability([9, 10, 11, 12, 13, 14, 15, 16]))} />
+                <PresetButton label="평일 오전 (06-11)" onClick={() => setAvailability(createAvailability([6, 7, 8, 9, 10], ["월", "화", "수", "목", "금"]))} />
+                <PresetButton label="평일 야간 (18-23)" onClick={() => setAvailability(createAvailability([18, 19, 20, 21, 22], ["월", "화", "수", "목", "금"]))} />
+                <PresetButton label="전 요일 06-24시" onClick={() => setAvailability(createAvailability(hours, weekDays))} />
+                <PresetButton label="전체 지우기" onClick={() => setAvailability(emptyAvailability())} />
+              </div>
+            </div>
 
-                    return (
-                      <tr key={day}>
+            <div className="overflow-x-auto rounded-2xl border border-[#ead7c8]">
+              <table className="w-full min-w-[900px] table-fixed border-separate border-spacing-0 text-xs">
+                <thead>
+                  <tr className="bg-slate-50 text-slate-500">
+                    <th className="w-[84px] min-w-[84px] border-b border-r border-[#ead7c8] px-2 py-2 text-center font-semibold">
+                      요일 / 시간
+                    </th>
+
+                    {hours.map(
+                      (
+                        hour,
+                        hourIndex
+                      ) => (
                         <th
-                          className={`w-[84px] min-w-[84px] border-r border-[#ead7c8] bg-white px-2 py-2 text-center font-bold text-slate-700 ${
-                            isLastRow
-                              ? ""
-                              : "border-b"
+                          key={hour}
+                          className={`border-b border-[#ead7c8] px-1 py-2 text-center font-semibold ${
+                            hourIndex <
+                            hours.length - 1
+                              ? "border-r"
+                              : ""
                           }`}
                         >
-                          {day}요일
+                          {hour}
                         </th>
+                      )
+                    )}
+                  </tr>
+                </thead>
 
-                        {hours.map(
-                          (
-                            hour,
-                            hourIndex
-                          ) => {
-                            const selected =
-                              availability[
-                                day
-                              ]?.includes(
-                                hour
-                              ) ?? false;
+                <tbody>
+                  {weekDays.map(
+                    (day, dayIndex) => {
+                      const isLastRow =
+                        dayIndex ===
+                        weekDays.length - 1;
 
-                            return (
-                              <td
-                                key={`${day}-${hour}`}
-                                className={`border-[#ead7c8] p-0 ${
-                                  !isLastRow
-                                    ? "border-b"
-                                    : ""
-                                } ${
-                                  hourIndex <
-                                  hours.length -
-                                    1
-                                    ? "border-r"
-                                    : ""
-                                }`}
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setAvailability(
-                                      (current) =>
-                                        toggleAvailability(
-                                          current,
-                                          day,
-                                          hour
-                                        )
-                                    );
-                                  }}
-                                  className={`h-9 w-full transition ${
-                                    selected
-                                      ? "bg-blue-500 hover:bg-blue-600"
-                                      : "bg-white hover:bg-blue-50"
+                      return (
+                        <tr key={day}>
+                          <th
+                            className={`w-[84px] min-w-[84px] border-r border-[#ead7c8] bg-white px-2 py-2 text-center font-bold text-slate-700 ${
+                              isLastRow
+                                ? ""
+                                : "border-b"
+                            }`}
+                          >
+                            {day}요일
+                          </th>
+
+                          {hours.map(
+                            (
+                              hour,
+                              hourIndex
+                            ) => {
+                              const selected =
+                                availability[
+                                  day
+                                ]?.includes(
+                                  hour
+                                ) ?? false;
+
+                              return (
+                                <td
+                                  key={`${day}-${hour}`}
+                                  className={`border-[#ead7c8] p-0 ${
+                                    !isLastRow
+                                      ? "border-b"
+                                      : ""
+                                  } ${
+                                    hourIndex <
+                                    hours.length -
+                                      1
+                                      ? "border-r"
+                                      : ""
                                   }`}
-                                  aria-label={`${day} ${hour}시 ${
-                                    selected
-                                      ? "해제"
-                                      : "선택"
-                                  }`}
-                                />
-                              </td>
-                            );
-                          }
-                        )}
-                      </tr>
-                    );
-                  }
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setAvailability(
+                                        (current) =>
+                                          toggleAvailability(
+                                            current,
+                                            day,
+                                            hour
+                                          )
+                                      );
+                                    }}
+                                    className={`h-9 w-full transition ${
+                                      selected
+                                        ? "bg-blue-500 hover:bg-blue-600"
+                                        : "bg-white hover:bg-blue-50"
+                                    }`}
+                                    aria-label={`${day} ${hour}시 ${
+                                      selected
+                                        ? "해제"
+                                        : "선택"
+                                    }`}
+                                  />
+                                </td>
+                              );
+                            }
+                          )}
+                        </tr>
+                      );
+                    }
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
 
-        <TagInputSection
-          title="서비스 가능 지역"
-          values={serviceAreas}
-          inputValue={areaInput}
-          placeholder="예: 서대문구"
-          onInputChange={setAreaInput}
-          onAdd={() => {
-            const value = areaInput.trim();
-            if (!value) return;
-            setServiceAreas((current) => (current.includes(value) ? current : [...current, value]));
-            setAreaInput("");
-          }}
-          onRemove={(value) => setServiceAreas((current) => current.filter((item) => item !== value))}
-        />
-
-        <TagInputSection
-          title="언어"
-          values={languages}
-          inputValue={languageInput}
-          placeholder="예: 중국어"
-          onInputChange={setLanguageInput}
-          onAdd={() => {
-            const value = languageInput.trim();
-            if (!value) return;
-            setLanguages((current) => (current.includes(value) ? current : [...current, value]));
-            setLanguageInput("");
-          }}
-          onRemove={(value) => setLanguages((current) => current.filter((item) => item !== value))}
-        />
-
-        <label className="block max-w-xs">
-          <span className="text-sm font-semibold text-slate-700">기본 시급(원)</span>
-          <input
-            value={baseHourlyRate}
-            onChange={(event) => setBaseHourlyRate(event.target.value.replace(/[^0-9]/g, ""))}
-            className="mt-2 w-full rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm outline-none transition focus:border-[#1f3b2d] focus:ring-2 focus:ring-[#1f3b2d]/15"
-            placeholder="기본 시급"
+          <TagInputSection
+            title="서비스 가능 지역"
+            values={serviceAreas}
+            inputValue={areaInput}
+            placeholder="예: 서대문구"
+            onInputChange={setAreaInput}
+            onAdd={() => {
+              const value = areaInput.trim();
+              if (!value) return;
+              setServiceAreas((current) => (current.includes(value) ? current : [...current, value]));
+              setAreaInput("");
+            }}
+            onRemove={(value) => setServiceAreas((current) => current.filter((item) => item !== value))}
           />
-        </label>
 
-        <TagInputSection
-          title="자격증 (쉼표 구분)"
-          values={certifications}
-          inputValue={certificationInput}
-          placeholder="예: 응급처치교육"
-          onInputChange={setCertificationInput}
-          onAdd={() => {
-            const values = certificationInput
-              .split(",")
-              .map((item) => item.trim())
-              .filter(Boolean);
-            if (values.length === 0) return;
-            setCertifications((current) => Array.from(new Set([...current, ...values])));
-            setCertificationInput("");
-          }}
-          onRemove={(value) => setCertifications((current) => current.filter((item) => item !== value))}
-        />
+          <TagInputSection
+            title="언어"
+            values={languages}
+            inputValue={languageInput}
+            placeholder="예: 중국어"
+            onInputChange={setLanguageInput}
+            onAdd={() => {
+              const value = languageInput.trim();
+              if (!value) return;
+              setLanguages((current) => (current.includes(value) ? current : [...current, value]));
+              setLanguageInput("");
+            }}
+            onRemove={(value) => setLanguages((current) => current.filter((item) => item !== value))}
+          />
 
-        {errorMessage && (
-          <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
-            {errorMessage}
-          </p>
-        )}
+          <label className="block max-w-xs">
+            <span className="text-sm font-semibold text-slate-700">기본 시급(원)</span>
+            <input
+              value={baseHourlyRate}
+              onChange={(event) => setBaseHourlyRate(event.target.value.replace(/[^0-9]/g, ""))}
+              className="mt-2 w-full rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm outline-none transition focus:border-[#1f3b2d] focus:ring-2 focus:ring-[#1f3b2d]/15"
+              placeholder="기본 시급"
+            />
+          </label>
 
-        {saveMessage && (
-          <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">
-            {saveMessage}
-          </p>
-        )}
+          <TagInputSection
+            title="자격증 (쉼표 구분)"
+            values={certifications}
+            inputValue={certificationInput}
+            placeholder="예: 응급처치교육"
+            onInputChange={setCertificationInput}
+            onAdd={() => {
+              const values = certificationInput
+                .split(",")
+                .map((item) => item.trim())
+                .filter(Boolean);
+              if (values.length === 0) return;
+              setCertifications((current) => Array.from(new Set([...current, ...values])));
+              setCertificationInput("");
+            }}
+            onRemove={(value) => setCertifications((current) => current.filter((item) => item !== value))}
+          />
 
-        <div className="flex flex-col gap-3 border-t border-[#f0e2d6] pt-5 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs text-slate-400">
-            입력한 전문 프로필은 서버에 저장되며
-            간병인 정보와 배정 과정에 활용됩니다.
-          </p>
-          <button
-            type="button"
-            onClick={() =>
-              void saveProfile()
-            }
-            disabled={
-              isSaving ||
-              !isProfileLoaded
-            }
-            className="rounded-xl bg-[#b85c3d] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {isSaving
-              ? "저장 중..."
-              : "저장"}
-          </button>
+          {errorMessage && (
+            <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
+              {errorMessage}
+            </p>
+          )}
+
+          {saveMessage && (
+            <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">
+              {saveMessage}
+            </p>
+          )}
+
+          <div className="flex flex-col gap-3 border-t border-[#f0e2d6] pt-5 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-slate-400">
+              입력한 전문 프로필은 서버에 저장되며
+              간병인 정보와 배정 과정에 활용됩니다.
+            </p>
+            <button
+              type="button"
+              onClick={() =>
+                void saveProfile()
+              }
+              disabled={
+                isSaving ||
+                !isProfileLoaded
+              }
+              className="rounded-xl bg-[#b85c3d] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isSaving
+                ? "저장 중..."
+                : "저장"}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
+      {activeTab === "reviews" && (
+        <CaregiverReviewPanel
+          data={reviewData}
+          isLoading={
+            isReviewLoading
+          }
+          errorMessage={
+            reviewErrorMessage
+          }
+        />
+      )}
     </section>
   );
 }

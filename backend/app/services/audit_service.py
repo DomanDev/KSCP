@@ -40,6 +40,10 @@ class AuditService:
         "role_before",
         "role_after",
         "failure_count",
+
+        "forced_by_admin",
+        "completion_pending",
+        "completion_requested_at",
     }
     SORT_COLUMNS = {
         "created_at": AuditLog.created_at,

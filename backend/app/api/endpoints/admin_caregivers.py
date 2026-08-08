@@ -17,6 +17,12 @@ from app.services.audit_service import AuditService
 from app.models.caregiver_assignment import (
     CaregiverAssignmentStatus,
 )
+from app.schemas.care_completion_history import (
+    CompletedCareHistoryRead,
+)
+from app.services.care_completion_history_service import (
+    CareCompletionHistoryService,
+)
 
 router = APIRouter()
 
@@ -212,6 +218,17 @@ def cancel_admin_caregiver_assignment(
 
     status_before = assignment.status
 
+    completion_requested_at = (
+        assignment
+        .caregiver_completion_requested_at
+    )
+
+    completion_pending = (
+        assignment.status
+        == CaregiverAssignmentStatus.ACTIVE.value
+        and completion_requested_at is not None
+    )
+
     try:
         cancelled = (
             CaregiverService
@@ -257,12 +274,27 @@ def cancel_admin_caregiver_assignment(
         target_id=result.id,
         target_user_id=result.guardian_id,
         metadata={
-            "endpoint": "cancel_admin_caregiver_assignment",
+            "endpoint": (
+                "cancel_admin_caregiver_assignment"
+            ),
             "success": True,
             "assignment_id": result.id,
             "patient_id": result.patient_id,
             "status_before": status_before,
             "status_after": result.status,
+
+            "forced_by_admin": True,
+
+            "completion_pending": (
+                completion_pending
+            ),
+
+            "completion_requested_at": (
+                completion_requested_at.isoformat()
+                if completion_requested_at
+                is not None
+                else None
+            ),
         },
         request=request,
     )
@@ -364,3 +396,40 @@ def activate_admin_caregiver_assignment(
     )
 
     return result
+
+@router.get(
+    "/caregiver-assignments/"
+    "{assignment_id}/completed-history",
+    response_model=(
+        CompletedCareHistoryRead
+    ),
+)
+def get_admin_completed_care_history(
+    assignment_id: UUID,
+    db: Session = Depends(get_db),
+    _current_admin: User = Depends(
+        require_admin
+    ),
+) -> CompletedCareHistoryRead:
+    history = (
+        CareCompletionHistoryService
+        .get_for_admin(
+            db,
+            assignment_id=(
+                assignment_id
+            ),
+        )
+    )
+
+    if history is None:
+        raise HTTPException(
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+            ),
+            detail=(
+                "Completed care history "
+                "not found."
+            ),
+        )
+
+    return history

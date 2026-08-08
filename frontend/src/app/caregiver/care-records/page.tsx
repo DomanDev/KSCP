@@ -10,6 +10,10 @@ import {
   useState,
 } from "react";
 
+import {
+  AppIcon,
+  type AppIconName,
+} from "@/components/icons/AppIcon";
 import { apiClient } from "@/lib/apiClient";
 import {
   loadAssignedPatientsWithSchedules,
@@ -100,12 +104,12 @@ type CareRecordResponse = CareRecordUpsertPayload & {
   updated_at: string;
 };
 
-const tabs: { id: RecordTab; label: string; icon: string }[] = [
-  { id: "checklist", label: "돌봄 체크리스트", icon: "⊙" },
-  { id: "observation", label: "전반적 관찰", icon: "⊙" },
-  { id: "meal", label: "식사/영양 기록", icon: "◉" },
-  { id: "bowel-sleep", label: "배변/수면 기록", icon: "◔" },
-  { id: "handover", label: "관찰 및 인수인계", icon: "▤" },
+const tabs: { id: RecordTab; label: string; icon: AppIconName }[] = [
+  { id: "checklist", label: "돌봄 체크리스트", icon: "checklist" },
+  { id: "observation", label: "전반적 관찰", icon: "audit" },
+  { id: "meal", label: "식사/영양 기록", icon: "carePlan" },
+  { id: "bowel-sleep", label: "배변/수면 기록", icon: "schedule" },
+  { id: "handover", label: "관찰 및 인수인계", icon: "messages" },
 ];
 
 const careCategories: CareCategory[] = [
@@ -603,7 +607,16 @@ function CaregiverCareRecordsContent() {
   return (
     <>
       <header className="mb-5">
-        <h1 className="text-2xl font-bold text-slate-900">비의료 돌봄 기록 작성</h1>
+        <div className="flex items-center gap-2">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-blue-500">
+            <AppIcon
+              name="records"
+              size={19}
+              strokeWidth={2}
+            />
+          </span>
+          <h1 className="text-2xl font-bold text-slate-900">비의료 돌봄 기록 작성</h1>
+        </div>
         <p className="mt-2 text-sm text-slate-500">
           방문 스케줄과 돌봄 날짜를 선택한 뒤 비의료 범위의 돌봄 수행 내용과 관찰 사항을 기록합니다.
         </p>
@@ -623,7 +636,14 @@ function CaregiverCareRecordsContent() {
                   : "border-transparent hover:text-[#b85c3d]"
               }`}
             >
-              {tab.icon} {tab.label}
+              <span className="flex items-center gap-1.5">
+                <AppIcon
+                  name={tab.icon}
+                  size={15}
+                  strokeWidth={2}
+                />
+                <span>{tab.label}</span>
+              </span>
             </button>
           ))}
         </nav>

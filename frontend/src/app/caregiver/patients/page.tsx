@@ -22,9 +22,11 @@ import {
   getTodayScheduleTasks,
   isKoreaTodayWithinPeriod,
   loadAssignedPatientsWithSchedules,
+  getReceivedAssignments,
   startAcceptedAssignment,
   canRequestCareCompletion,
   requestAssignmentCompletion,
+  type CaregiverAssignment,
   type AssignedPatientWithSchedule,
   type CareRecordResponse,
 } from "../_lib/caregiverApi";
@@ -48,6 +50,13 @@ export default function CaregiverPatientsPage() {
     setRows,
   ] = useState<
     AssignedPatientWithSchedule[]
+  >([]);
+
+  const [
+    completedAssignments,
+    setCompletedAssignments,
+  ] = useState<
+    CaregiverAssignment[]
   >([]);
 
   const [
@@ -87,8 +96,36 @@ export default function CaregiverPatientsPage() {
         setIsLoading(true);
         setErrorMessage("");
 
-        const result =
-          await loadAssignedPatientsWithSchedules();
+        const [
+          result,
+          assignmentRows,
+        ] = await Promise.all([
+          loadAssignedPatientsWithSchedules(),
+          getReceivedAssignments(),
+        ]);
+
+        const completedRows =
+          assignmentRows
+            .filter(
+              (assignment) =>
+                assignment.status ===
+                "COMPLETED"
+            )
+            .sort((first, second) => {
+              const firstTime =
+                new Date(
+                  first.completed_at ??
+                    first.updated_at
+                ).getTime();
+
+              const secondTime =
+                new Date(
+                  second.completed_at ??
+                    second.updated_at
+                ).getTime();
+
+              return secondTime - firstTime;
+            });
 
         let nextRecordsByAssignmentId:
           Record<string, CareRecordResponse> =
@@ -128,6 +165,10 @@ export default function CaregiverPatientsPage() {
 
         if (isMounted) {
           setRows(result);
+          
+          setCompletedAssignments(
+            completedRows
+          );
 
           setTodayRecordsByAssignmentId(
             nextRecordsByAssignmentId
@@ -138,6 +179,8 @@ export default function CaregiverPatientsPage() {
 
         if (isMounted) {
           setRows([]);
+
+          setCompletedAssignments([]);
 
           setTodayRecordsByAssignmentId(
             {}
@@ -448,6 +491,39 @@ export default function CaregiverPatientsPage() {
           ))}
         </section>
       )}
+
+      {completedAssignments.length > 0 && (
+        <section className="mt-8 rounded-3xl border border-[#ead7c8] bg-white shadow-sm">
+          <div className="flex flex-col gap-2 border-b border-[#ead7c8] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">
+                완료된 돌봄
+              </h2>
+
+              <p className="mt-1 text-sm text-slate-500">
+                종료된 돌봄의 배정 기간과 완료
+                이력을 확인할 수 있습니다.
+              </p>
+            </div>
+
+            <span className="text-sm font-semibold text-slate-400">
+              총 {completedAssignments.length}건
+            </span>
+          </div>
+
+          <div className="divide-y divide-[#f0e2d6]">
+            {completedAssignments.map(
+              (assignment) => (
+                <CompletedCareRow
+                  key={assignment.id}
+                  assignment={assignment}
+                />
+              )
+            )}
+          </div>
+        </section>
+      )}
+
     </>
   );
 }
@@ -673,6 +749,58 @@ function PatientCard({
   );
 }
 
+function CompletedCareRow({
+  assignment,
+}: {
+  assignment: CaregiverAssignment;
+}) {
+  return (
+    <article className="flex flex-col gap-4 px-5 py-5 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="font-bold text-slate-900">
+            {assignment.patient_name ??
+              "환자 이름 없음"}
+          </h3>
+
+          <span className="rounded-md border border-green-200 bg-green-50 px-2 py-1 text-xs font-semibold text-green-700">
+            돌봄 완료
+          </span>
+        </div>
+
+        <div className="mt-3 space-y-1 text-sm text-slate-500">
+          <p>
+            배정 기간 ·{" "}
+            {formatCompletedCarePeriod(
+              assignment.start_date,
+              assignment.end_date
+            )}
+          </p>
+
+          <p>
+            완료 일시 ·{" "}
+            {assignment.completed_at
+              ? formatCompletedCareDateTime(
+                  assignment.completed_at
+                )
+              : "-"}
+          </p>
+
+          <p>
+            보호자 ·{" "}
+            {assignment.guardian_name ??
+              "-"}
+          </p>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-500">
+        읽기 전용 이력
+      </div>
+    </article>
+  );
+}
+
 function InfoLine({
   icon,
   label,
@@ -696,5 +824,37 @@ function InfoLine({
       <span className="shrink-0 text-slate-400">{label}:</span>
       <span className={`min-w-0 truncate ${strong ? "font-bold text-slate-800" : "text-slate-600"}`}>{value}</span>
     </div>
+  );
+}
+
+function formatCompletedCarePeriod(
+  startDate: string,
+  endDate: string
+) {
+  return `${startDate} ~ ${endDate}`;
+}
+
+function formatCompletedCareDateTime(
+  value: string
+) {
+  const date = new Date(value);
+
+  if (
+    Number.isNaN(
+      date.getTime()
+    )
+  ) {
+    return "-";
+  }
+
+  return date.toLocaleString(
+    "ko-KR",
+    {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    }
   );
 }

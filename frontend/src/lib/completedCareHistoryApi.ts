@@ -90,3 +90,13 @@ export async function getGuardianCompletedCareHistory(
     `/api/caregivers/assignments/${assignmentId}/completed-history`
   );
 }
+
+export async function getAdminCompletedCareHistory(
+  assignmentId: string
+) {
+  return apiClient<
+    CompletedCareHistory
+  >(
+    `/api/admin/caregiver-assignments/${assignmentId}/completed-history`
+  );
+}

@@ -7,6 +7,13 @@ import {
   type ReactNode,
 } from "react";
 
+import CompletedCareHistoryView from "@/components/caregiver/CompletedCareHistoryView";
+
+import {
+  getAdminCompletedCareHistory,
+  type CompletedCareHistory,
+} from "@/lib/completedCareHistoryApi";
+
 import { apiClient } from "@/lib/apiClient";
 
 
@@ -43,9 +50,23 @@ type Assignment = {
   approved_by: string | null;
   cancelled_by: string | null;
 
+  caregiver_completion_requested_by:
+    | string
+    | null;
+
+  guardian_completed_by:
+    | string
+    | null;
+
   requested_at: string;
   approved_at: string | null;
   cancelled_at: string | null;
+
+  caregiver_completion_requested_at:
+    | string
+    | null;
+
+  completed_at: string | null;
 
   created_at: string;
   updated_at: string;
@@ -83,10 +104,14 @@ type AssignmentSchedule = {
   approved_at: string | null;
 };
 
-
+type AssignmentFilterStatus =
+  | AssignmentStatus
+  | "COMPLETION_PENDING";
+  
 const statusOptions: {
   label: string;
-  value: AssignmentStatus;
+  value:
+    AssignmentFilterStatus;
 }[] = [
   {
     label: "요청됨",
@@ -112,6 +137,10 @@ const statusOptions: {
     label: "완료",
     value: "COMPLETED",
   },
+  {
+    label: "완료 확인 대기",
+    value: "COMPLETION_PENDING",
+  }
 ];
 
 
@@ -183,7 +212,7 @@ export default function AdminAssignmentsPage() {
     statusFilter,
     setStatusFilter,
   ] = useState<
-    AssignmentStatus | ""
+    AssignmentFilterStatus | ""
   >("");
 
   const [
@@ -231,6 +260,23 @@ export default function AdminAssignmentsPage() {
     setSuccessMessage,
   ] = useState("");
 
+  const [
+    selectedCompletedHistory,
+    setSelectedCompletedHistory,
+  ] = useState<
+    CompletedCareHistory | null
+  >(null);
+
+  const [
+    isCompletedHistoryLoading,
+    setIsCompletedHistoryLoading,
+  ] = useState(false);
+
+  const [
+    completedHistoryError,
+    setCompletedHistoryError,
+  ] = useState("");
+
 
   const periodFilterError =
     periodStartFilter &&
@@ -264,7 +310,19 @@ export default function AdminAssignmentsPage() {
       return [...assignments]
         .filter((assignment) => {
           if (
+            statusFilter ===
+              "COMPLETION_PENDING" &&
+            !isCompletionPending(
+              assignment
+            )
+          ) {
+            return false;
+          }
+
+          if (
             statusFilter &&
+            statusFilter !==
+              "COMPLETION_PENDING" &&
             assignment.status !==
               statusFilter
           ) {
@@ -359,7 +417,6 @@ export default function AdminAssignmentsPage() {
     void loadAssignments();
   }, []);
 
-
   function resetFilters() {
     setStatusFilter("");
     setPatientSearch("");
@@ -369,27 +426,30 @@ export default function AdminAssignmentsPage() {
     setPeriodEndFilter("");
   }
 
-
   function openDetailModal(
     assignment: Assignment
   ) {
     setSelectedAssignment(
       assignment
     );
-    setErrorMessage("");
-  }
 
+    setErrorMessage("");
+    setScheduleError("");
+    setCompletedHistoryError("");
+  }
 
   function closeDetailModal() {
     if (
       processingAssignmentId ||
-      isScheduleLoading
+      isScheduleLoading ||
+      isCompletedHistoryLoading
     ) {
       return;
     }
 
     setSelectedAssignment(null);
     setScheduleError("");
+    setCompletedHistoryError("");
   }
 
   async function openScheduleModal(
@@ -422,6 +482,42 @@ export default function AdminAssignmentsPage() {
     }
   }
 
+  async function openCompletedHistory(
+    assignment: Assignment
+  ) {
+    if (
+      assignment.status !==
+      "COMPLETED"
+    ) {
+      return;
+    }
+
+    try {
+      setIsCompletedHistoryLoading(
+        true
+      );
+      setCompletedHistoryError("");
+
+      const result =
+        await getAdminCompletedCareHistory(
+          assignment.id
+        );
+
+      setSelectedCompletedHistory(
+        result
+      );
+    } catch (error) {
+      console.error(error);
+
+      setCompletedHistoryError(
+        "완료된 돌봄 이력을 불러오지 못했습니다."
+      );
+    } finally {
+      setIsCompletedHistoryLoading(
+        false
+      );
+    }
+  }
 
   async function cancelAssignment(
     assignment: Assignment
@@ -487,7 +583,6 @@ export default function AdminAssignmentsPage() {
     }
   }
 
-
   return (
     <>
       <header className="mb-4">
@@ -511,7 +606,7 @@ export default function AdminAssignmentsPage() {
               onChange={(event) => {
                 const nextStatus =
                   event.target.value as
-                    | AssignmentStatus
+                    | AssignmentFilterStatus
                     | "";
 
                 setStatusFilter(nextStatus);
@@ -698,6 +793,10 @@ export default function AdminAssignmentsPage() {
                   배정 기간
                 </th>
 
+                <th className="hidden px-4 py-3 font-bold xl:table-cell">
+                  완료일
+                </th>
+
                 <th className="hidden px-4 py-3 font-bold 2xl:table-cell">
                   전달 메모
                 </th>
@@ -712,7 +811,7 @@ export default function AdminAssignmentsPage() {
               {isLoading ? (
                 <tr>
                   <td
-                    colSpan={9}
+                    colSpan={10}
                     className="px-4 py-12 text-center text-slate-500"
                   >
                     배정 목록을
@@ -723,7 +822,7 @@ export default function AdminAssignmentsPage() {
                   .length === 0 ? (
                 <tr>
                   <td
-                    colSpan={9}
+                    colSpan={10}
                     className="px-4 py-12 text-center text-slate-500"
                   >
                     검색 조건에 맞는
@@ -766,10 +865,8 @@ export default function AdminAssignmentsPage() {
                         </td>
 
                         <td className="px-4 py-4">
-                          <AssignmentStatusBadge
-                            status={
-                              assignment.status
-                            }
+                          <AdminAssignmentStatusBadge
+                            assignment={assignment}
                           />
                         </td>
 
@@ -784,6 +881,17 @@ export default function AdminAssignmentsPage() {
                             assignment.start_date,
                             assignment.end_date
                           )}
+                        </td>
+                        <td className="hidden whitespace-nowrap px-4 py-4 text-slate-500 xl:table-cell">
+                          {assignment.completed_at
+                            ? formatDateTime(
+                                assignment.completed_at
+                              )
+                            : isCompletionPending(
+                                assignment
+                              )
+                              ? "보호자 확인 대기"
+                              : "-"}
                         </td>
 
                         <td
@@ -876,6 +984,17 @@ export default function AdminAssignmentsPage() {
           scheduleError={
             scheduleError
           }
+          onViewCompletedHistory={() =>
+            void openCompletedHistory(
+              selectedAssignment
+            )
+          }
+          isCompletedHistoryLoading={
+            isCompletedHistoryLoading
+          }
+          completedHistoryError={
+            completedHistoryError
+          }
         />
       )}
 
@@ -886,6 +1005,71 @@ export default function AdminAssignmentsPage() {
             setSelectedSchedule(null)
           }
         />
+      )}
+
+      {selectedCompletedHistory && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4"
+          role="presentation"
+        >
+          <button
+            type="button"
+            aria-label="완료된 돌봄 이력 닫기"
+            onClick={() =>
+              setSelectedCompletedHistory(
+                null
+              )
+            }
+            className="absolute inset-0 h-full w-full cursor-default"
+          />
+
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="completed-care-history-title"
+            className="relative z-10 max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-3xl bg-[#fbfaf8] p-5 shadow-2xl"
+          >
+            <header className="mb-5 flex items-start justify-between gap-4">
+              <div>
+                <p className="text-sm font-semibold text-[#b85c3d]">
+                  관리자 조회
+                </p>
+
+                <h2
+                  id="completed-care-history-title"
+                  className="mt-1 text-xl font-bold text-slate-900"
+                >
+                  완료된 돌봄 이력
+                </h2>
+
+                <p className="mt-2 text-sm text-slate-500">
+                  완료된 배정의 돌봄 기록과
+                  보호자 리뷰를 읽기 전용으로
+                  확인합니다.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                aria-label="닫기"
+                onClick={() =>
+                  setSelectedCompletedHistory(
+                    null
+                  )
+                }
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xl text-slate-400 transition hover:bg-white hover:text-slate-700"
+              >
+                ×
+              </button>
+            </header>
+
+            <CompletedCareHistoryView
+              history={
+                selectedCompletedHistory
+              }
+            />
+          </section>
+        </div>
       )}
     </>
   );
@@ -919,19 +1103,38 @@ function AssignmentDetailModal({
   onViewSchedule,
   isScheduleLoading,
   scheduleError,
+  onViewCompletedHistory,
+  isCompletedHistoryLoading,
+  completedHistoryError,
 }: {
   assignment: Assignment;
   isProcessing: boolean;
+
   onClose: () => void;
   onCancel: () => void;
+
   onViewSchedule: () => void;
   isScheduleLoading: boolean;
   scheduleError: string;
+
+  onViewCompletedHistory:
+    () => void;
+
+  isCompletedHistoryLoading:
+    boolean;
+
+  completedHistoryError:
+    string;
 }) {
   const canCancel =
     isCancellableAssignment(
       assignment
     );
+
+  const isBusy =
+    isProcessing ||
+    isScheduleLoading ||
+    isCompletedHistoryLoading;
 
   return (
     <div
@@ -961,10 +1164,8 @@ function AssignmentDetailModal({
                 배정 상세
               </h2>
 
-              <AssignmentStatusBadge
-                status={
-                  assignment.status
-                }
+              <AdminAssignmentStatusBadge
+                assignment={assignment}
               />
             </div>
 
@@ -978,7 +1179,7 @@ function AssignmentDetailModal({
           <button
             type="button"
             onClick={onClose}
-            disabled={isProcessing}
+            disabled={isBusy}
             aria-label="닫기"
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-2xl leading-none text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -998,6 +1199,19 @@ function AssignmentDetailModal({
             조건으로 다시 요청해야
             합니다.
           </div>
+
+          {isCompletionPending(
+            assignment
+          ) && (
+            <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-800">
+              간병인이 돌봄 완료를
+              요청했으며 현재 보호자의
+              최종 확인과 리뷰 작성을
+              기다리고 있습니다.
+              관리자는 이 상태를 직접
+              완료 처리하지 않습니다.
+            </div>
+          )}
 
           <section className="rounded-xl border border-[#ead7c8]">
             <div className="border-b border-[#ead7c8] px-5 py-4">
@@ -1083,9 +1297,9 @@ function AssignmentDetailModal({
               <DetailItem
                 label="현재 상태"
                 value={
-                  statusLabel[
-                    assignment.status
-                  ]
+                  getAdminAssignmentStatusLabel(
+                    assignment
+                  )
                 }
               />
 
@@ -1105,6 +1319,12 @@ function AssignmentDetailModal({
           {scheduleError && (
             <p className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
               {scheduleError}
+            </p>
+          )}
+
+          {completedHistoryError && (
+            <p className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">
+              {completedHistoryError}
             </p>
           )}
 
@@ -1145,7 +1365,21 @@ function AssignmentDetailModal({
                 value={formatDateTime(
                   assignment.cancelled_at
                 )}
-              />           
+              />  
+              <DetailItem
+                label="간병인 완료 요청"
+                value={formatDateTime(
+                  assignment
+                    .caregiver_completion_requested_at
+                )}
+              />
+
+              <DetailItem
+                label="보호자 완료 확정"
+                value={formatDateTime(
+                  assignment.completed_at
+                )}
+              />         
             </div>
           </section>
         </div>
@@ -1161,6 +1395,22 @@ function AssignmentDetailModal({
           </div>
 
           <div className="flex gap-2">
+            {assignment.status ===
+              "COMPLETED" && (
+              <button
+                type="button"
+                onClick={
+                  onViewCompletedHistory
+                }
+                disabled={isBusy}
+                className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isCompletedHistoryLoading
+                  ? "불러오는 중..."
+                  : "완료 이력 · 리뷰 보기"}
+              </button>
+            )}
+
             {canCancel && (
               <button
                 type="button"
@@ -1177,7 +1427,7 @@ function AssignmentDetailModal({
             <button
               type="button"
               onClick={onClose}
-              disabled={isProcessing}
+              disabled={isBusy}
               className="rounded-lg bg-[#1f3b2d] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#162c21] disabled:cursor-not-allowed disabled:opacity-50"
             >
               닫기
@@ -1685,3 +1935,57 @@ function getPeriodFilterDescription(
 
   return "";
 }
+
+function isCompletionPending(
+  assignment: Assignment
+) {
+  return (
+    assignment.status === "ACTIVE" &&
+    Boolean(
+      assignment
+        .caregiver_completion_requested_at
+    )
+  );
+}
+
+function getAdminAssignmentStatusLabel(
+  assignment: Assignment
+) {
+  if (
+    isCompletionPending(
+      assignment
+    )
+  ) {
+    return "완료 확인 대기";
+  }
+
+  return statusLabel[
+    assignment.status
+  ];
+}
+
+function AdminAssignmentStatusBadge({
+  assignment,
+}: {
+  assignment: Assignment;
+}) {
+  if (
+    isCompletionPending(
+      assignment
+    )
+  ) {
+    return (
+      <span className="inline-flex rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-700">
+        완료 확인 대기
+      </span>
+    );
+  }
+
+  return (
+    <AssignmentStatusBadge
+      status={assignment.status}
+    />
+  );
+}
+
+

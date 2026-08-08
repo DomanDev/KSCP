@@ -70,9 +70,23 @@ type Assignment = {
   approved_by: string | null;
   cancelled_by: string | null;
 
+  caregiver_completion_requested_by:
+    | string
+    | null;
+
+  guardian_completed_by:
+    | string
+    | null;
+
   requested_at: string;
   approved_at: string | null;
   cancelled_at: string | null;
+
+  caregiver_completion_requested_at:
+    | string
+    | null;
+
+  completed_at: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -412,43 +426,31 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
     }
   }
 
-  async function updateAssignmentStatus(assignment: Assignment, status: string) {
-    if (!isAdmin) {
-      return;
-    }
-
-    try {
-      setIsWorking(true);
-      setMessage("");
-      await apiClient(`/api/admin/caregiver-assignments/${assignment.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ status }),
-      });
-      await loadData();
-    } catch (error) {
-      console.error(error);
-      setMessage("배정 상태를 변경하지 못했습니다.");
-    } finally {
-      setIsWorking(false);
-    }
-  }
-
-  async function cancelAssignment(assignment: Assignment) {
+  async function cancelAssignment(
+    assignment: Assignment
+  ) {
     if (isAdmin) {
-      await updateAssignmentStatus(assignment, "CANCELLED");
       return;
     }
 
     try {
       setIsWorking(true);
       setMessage("");
-      await apiClient(`/api/caregivers/assignments/${assignment.id}/cancel`, {
-        method: "PATCH",
-      });
+
+      await apiClient(
+        `/api/caregivers/assignments/${assignment.id}/cancel`,
+        {
+          method: "PATCH",
+        }
+      );
+
       await loadData();
     } catch (error) {
       console.error(error);
-      setMessage("배정 취소를 처리하지 못했습니다.");
+
+      setMessage(
+        "배정 취소를 처리하지 못했습니다."
+      );
     } finally {
       setIsWorking(false);
     }
@@ -459,8 +461,12 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
       {isAdmin && (
         <section className="mb-4 flex items-center justify-between rounded-lg border border-purple-200 bg-purple-50 px-4 py-3 text-sm text-slate-700">
           <span>
-            <strong>관리자 뷰</strong> · 보호자 간병인 배정 화면을 기준으로 전체 배정과
-            간병인 프로필을 관리합니다.
+            <strong>관리자 뷰</strong>
+            {" · "}
+            간병인 프로필을 조회·관리할 수
+            있습니다. 배정 상태 확인과 강제
+            취소는 배정 관리 화면에서
+            처리합니다.
           </span>
           <Link
             href="/dashboard/assignments"
@@ -800,7 +806,11 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
 
       <section className="mb-4 rounded-lg border border-[#ead7c8] bg-white shadow-sm">
         <div className="border-b border-[#ead7c8] px-5 py-4">
-          <h2 className="font-bold text-slate-900">신청 가능한 간병인</h2>
+          <h2 className="font-bold text-slate-900">
+              {isAdmin
+              ? "간병인 목록"
+              : "신청 가능한 간병인"}
+          </h2>
         </div>
 
         <div className="overflow-x-auto p-5">
@@ -931,7 +941,15 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
                       {assignment.caregiver_name ?? caregiverNameById(caregivers, assignment.caregiver_id)}
                     </td>
                     <td className="px-3 py-4">
-                      <StatusBadge status={assignment.status} />
+                      <StatusBadge
+                        status={
+                          assignment.status
+                        }
+                        completionRequestedAt={
+                          assignment
+                            .caregiver_completion_requested_at
+                        }
+                      />
                     </td>
                     <td className="whitespace-nowrap px-3 py-4 text-slate-600">
                       {formatAssignmentPeriod(
@@ -947,25 +965,23 @@ export default function CaregiverMatchingPage({ mode }: { mode: PageMode }) {
                     </td>
                     <td className="px-3 py-4">
                       {isAdmin ? (
-                        <select
-                          value={assignment.status}
-                          disabled={isWorking}
-                          onChange={(event) => void updateAssignmentStatus(assignment, event.target.value)}
-                          className="rounded-md border border-[#ddcdbd] bg-white px-2 py-1.5 text-sm"
+                        <Link
+                          href="/dashboard/assignments"
+                          className="inline-flex whitespace-nowrap rounded-md border border-[#ddcdbd] bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
                         >
-                          {["REQUESTED", "ACCEPTED", "REJECTED", "ACTIVE", "CANCELLED", "COMPLETED"].map((status) => (
-                            <option key={status} value={status}>
-                              {assignmentStatusLabel[status]}
-                            </option>
-                          ))}
-                        </select>
+                          배정 관리
+                        </Link>
                       ) : (
-                        assignment.status === "REQUESTED" ||
-                        assignment.status === "ACCEPTED" ? (
+                        assignment.status ===
+                          "REQUESTED" ||
+                        assignment.status ===
+                          "ACCEPTED" ? (
                           <button
                             type="button"
                             onClick={() =>
-                              void cancelAssignment(assignment)
+                              void cancelAssignment(
+                                assignment
+                              )
                             }
                             disabled={isWorking}
                             className="rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
@@ -1304,11 +1320,31 @@ function CaregiverProfile({ caregiver, isAdmin }: { caregiver: Caregiver; isAdmi
 function CaregiverAssignmentInfo({ caregiver }: { caregiver: Caregiver }) {
   return (
     <div className="space-y-5">
-      <DetailCard title="배정 전 확인사항">
+      <DetailCard title="배정 진행 방식">
         <div className="space-y-2 text-sm leading-6 text-slate-600">
-          <p>· 보호자 화면에서는 배정 요청이 생성되고, 관리자는 상태를 수락/진행/취소/완료로 관리합니다.</p>
-          <p>· 관리자 화면의 편집 탭은 간병인 프로필 수정 전용입니다.</p>
-          <p>· 실제 스케줄과 돌봄 기록 연동은 다음 단계에서 별도 테이블과 API로 확장합니다.</p>
+          <p>
+            · 보호자가 환자와 간병인을
+            선택해 배정 요청을 생성합니다.
+          </p>
+
+          <p>
+            · 간병인이 요청을 수락한 뒤
+            배정 기간에 맞춰 돌봄을
+            시작합니다.
+          </p>
+
+          <p>
+            · 배정 종료 후 간병인이 돌봄
+            완료를 요청하고, 보호자가
+            리뷰를 작성해 최종 완료합니다.
+          </p>
+
+          <p>
+            · 관리자는 배정 상태를 임의로
+            완료 처리하지 않으며, 운영상
+            필요한 배정 관리는 전용 배정
+            관리 화면에서 수행합니다.
+          </p>
         </div>
       </DetailCard>
 
@@ -1698,19 +1734,46 @@ function EditableAvailabilityTable({
   );
 }
 
-function StatusBadge({ status }: { status: string }) {
+function StatusBadge({
+  status,
+  completionRequestedAt,
+}: {
+  status: string;
+  completionRequestedAt:
+    | string
+    | null;
+}) {
+  const completionPending =
+    status === "ACTIVE" &&
+    Boolean(
+      completionRequestedAt
+    );
+
   const style =
-    status === "CANCELLED"
-      ? "border-red-300 bg-red-50 text-red-600"
-      : status === "ACTIVE" || status === "ACCEPTED"
-        ? "border-green-300 bg-green-50 text-green-600"
-        : status === "COMPLETED"
-        ? "border-purple-300 bg-purple-50 text-purple-600"
-        : "border-yellow-300 bg-yellow-50 text-yellow-700";
+    completionPending
+      ? "border-amber-300 bg-amber-50 text-amber-700"
+      : status === "CANCELLED" ||
+          status === "REJECTED"
+        ? "border-red-300 bg-red-50 text-red-600"
+        : status === "ACTIVE" ||
+            status === "ACCEPTED"
+          ? "border-green-300 bg-green-50 text-green-600"
+          : status === "COMPLETED"
+            ? "border-purple-300 bg-purple-50 text-purple-600"
+            : "border-yellow-300 bg-yellow-50 text-yellow-700";
+
+  const label =
+    completionPending
+      ? "완료 확인 대기"
+      : assignmentStatusLabel[
+          status
+        ] ?? status;
 
   return (
-    <span className={`rounded-md border px-2 py-1 text-xs font-semibold ${style}`}>
-      {assignmentStatusLabel[status] ?? status}
+    <span
+      className={`rounded-md border px-2 py-1 text-xs font-semibold ${style}`}
+    >
+      {label}
     </span>
   );
 }

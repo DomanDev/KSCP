@@ -17,6 +17,12 @@ from app.services.audit_service import AuditService
 from app.models.caregiver_assignment import (
     CaregiverAssignmentStatus,
 )
+from app.schemas.care_completion_history import (
+    CompletedCareHistoryRead,
+)
+from app.services.care_completion_history_service import (
+    CareCompletionHistoryService,
+)
 
 router = APIRouter()
 
@@ -364,3 +370,41 @@ def activate_admin_caregiver_assignment(
     )
 
     return result
+
+@router.get(
+    "/caregiver-assignments/"
+    "{assignment_id}/completed-history",
+    response_model=(
+        CompletedCareHistoryRead
+    ),
+)
+def get_admin_completed_care_history(
+    assignment_id: UUID,
+    db: Session = Depends(get_db),
+    _current_admin: User = Depends(
+        require_admin
+    ),
+) -> CompletedCareHistoryRead:
+    history = (
+        CareCompletionHistoryService
+        .get_for_admin(
+            db,
+            assignment_id=(
+                assignment_id
+            ),
+        )
+    )
+
+    if history is None:
+        raise HTTPException(
+            status_code=(
+                status.HTTP_404_NOT_FOUND
+            ),
+            detail=(
+                "Completed care history "
+                "not found."
+            ),
+        )
+
+    return history
+    

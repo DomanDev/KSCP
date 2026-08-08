@@ -195,3 +195,37 @@ class CareCompletionHistoryService:
                 assignment=assignment,
             )
         )
+
+    @staticmethod
+    def get_for_admin(
+        db: Session,
+        *,
+        assignment_id: UUID,
+    ) -> CompletedCareHistoryRead | None:
+        assignment = (
+            db.query(
+                CaregiverAssignment
+            )
+            .filter(
+                CaregiverAssignment.id
+                == assignment_id,
+                CaregiverAssignment.status
+                == (
+                    CaregiverAssignmentStatus
+                    .COMPLETED.value
+                ),
+            )
+            .first()
+        )
+
+        if assignment is None:
+            return None
+
+        return (
+            CareCompletionHistoryService
+            ._build_history(
+                db,
+                assignment=assignment,
+            )
+        )
+    

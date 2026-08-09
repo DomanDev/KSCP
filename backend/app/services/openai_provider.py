@@ -119,10 +119,11 @@ class OpenAIProvider:
             "필수 준수 규칙:\n"
             "1. 모든 내용은 비의료적 생활 보조 및 안전 케어로 작성하고, 호칭은 '어르신'으로 통일합니다.\n"
             "2. weeklySchedule은 월요일부터 일요일까지 **정확히 7일간의 요일별 스케줄 배열**로 구성되어야 합니다.\n"
-            "3. **각 요일별 tasks 배열 내의 항목들은 반드시 시간순(오름차순)으로 완벽하게 정렬되어야 합니다.** (시간이 뒤죽박죽 섞이면 절대 안 됩니다)\n"
-            "4. 스케줄 내 모든 TaskItem의 priority 값은 반드시 '필수', '권장', '선택' 중 하나여야 합니다.\n"
-            "5. vipPlan 내의 detailedCareRisks는 risk_factor, trigger_condition, prevention_guide 필드를 가진 객체 리스트로 작성하십시오.\n"
-            "6. emergencyProtocol은 designated_hospital, first_action, crucial_info 필드를 빠짐없이 채워 넣으십시오.\n"
+            "3. **각 요일별 스케줄은 아침 기상부터 밤 취침까지 하루 일과가 공백 없이 촘촘하게 이어지도록 최소 8~9개 이상의 상세 타스크로 풍성하게 구성하십시오.**(취침까지 1시간 이상의 공백이 없도록 구성하십시오.)\n"
+            "4. **각 요일별 tasks 배열 내의 항목들은 반드시 시간순(오름차순)으로 완벽하게 정렬되어야 합니다.** (시간이 뒤죽박죽 섞이지 않도록 구성하십시오.)\n"
+            "5. 스케줄 내 모든 TaskItem의 priority 값은 반드시 '필수', '권장', '선택' 중 하나여야 합니다.\n"
+            "6. vipPlan 내의 detailedCareRisks는 risk_factor, trigger_condition, prevention_guide 필드를 가진 객체 리스트로 작성하십시오.\n"
+            "7. emergencyProtocol은 designated_hospital, first_action, crucial_info 필드를 빠짐없이 채워 넣으십시오.\n"
 
 
                     )

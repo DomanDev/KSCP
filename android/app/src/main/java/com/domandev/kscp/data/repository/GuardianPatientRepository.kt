@@ -8,6 +8,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.domandev.kscp.data.remote.dto.GuardianPatientRegistrationDraftDto
+import com.domandev.kscp.data.remote.dto.GuardianPatientRegistrationDraftUpsertDto
+import kotlinx.serialization.json.contentOrNull
+import retrofit2.HttpException
 
 data class GuardianPatient(
     val id: String,
@@ -52,6 +56,33 @@ data class GuardianPatientUpdateInput(
     val mobilityStatus: String?,
     val address: String?,
     val memo: String?,
+)
+
+data class GuardianPatientRegistrationDraftInput(
+    val name: String,
+    val birthDate: String,
+    val gender: String,
+    val relation: String,
+    val phone: String,
+    val diagnosis: String,
+    val cognitiveStatus: String,
+    val mobilityStatus: String,
+    val address: String,
+    val memo: String,
+)
+
+data class GuardianPatientRegistrationDraft(
+    val name: String,
+    val birthDate: String,
+    val gender: String,
+    val relation: String,
+    val phone: String,
+    val diagnosis: String,
+    val cognitiveStatus: String,
+    val mobilityStatus: String,
+    val address: String,
+    val memo: String,
+    val updatedAt: String,
 )
 
 class GuardianPatientRepository(
@@ -196,6 +227,105 @@ class GuardianPatientRepository(
             patientId = patientId,
         )
     }
+
+    suspend fun getRegistrationDraft():
+        GuardianPatientRegistrationDraft? {
+        return try {
+            guardianApi
+                .getPatientRegistrationDraft()
+                .toDomain()
+        } catch (
+            exception: HttpException
+        ) {
+            if (exception.code() == 404) {
+                null
+            } else {
+                throw exception
+            }
+        }
+    }
+
+    suspend fun saveRegistrationDraft(
+        input:
+            GuardianPatientRegistrationDraftInput,
+    ): GuardianPatientRegistrationDraft {
+        val formData =
+            buildJsonObject {
+                put(
+                    "name",
+                    input.name,
+                )
+
+                put(
+                    "birth_date",
+                    input.birthDate,
+                )
+
+                put(
+                    "gender",
+                    input.gender,
+                )
+
+                put(
+                    "relation",
+                    input.relation,
+                )
+
+                put(
+                    "phone",
+                    input.phone,
+                )
+
+                put(
+                    "diagnosis",
+                    input.diagnosis,
+                )
+
+                put(
+                    "cognitive_status",
+                    input.cognitiveStatus,
+                )
+
+                put(
+                    "mobility_status",
+                    input.mobilityStatus,
+                )
+
+                put(
+                    "address",
+                    input.address,
+                )
+
+                put(
+                    "memo",
+                    input.memo,
+                )
+            }
+
+        return guardianApi
+            .savePatientRegistrationDraft(
+                GuardianPatientRegistrationDraftUpsertDto(
+                    surveyId = null,
+                    formData = formData,
+                    currentStep = 0,
+                ),
+            )
+            .toDomain()
+    }
+
+    suspend fun deleteRegistrationDraft() {
+        try {
+            guardianApi
+                .deletePatientRegistrationDraft()
+        } catch (
+            exception: HttpException
+        ) {
+            if (exception.code() != 404) {
+                throw exception
+            }
+        }
+    }
+    
 }
 
 private fun GuardianPatientDto.toDomain():
@@ -248,4 +378,63 @@ private fun kotlinx.serialization.json.JsonObjectBuilder
             JsonPrimitive(normalized)
         },
     )
+}
+
+private fun GuardianPatientRegistrationDraftDto
+    .toDomain():
+    GuardianPatientRegistrationDraft {
+    return GuardianPatientRegistrationDraft(
+        name =
+            formData.stringValue(
+                "name",
+            ),
+        birthDate =
+            formData.stringValue(
+                "birth_date",
+            ),
+        gender =
+            formData.stringValue(
+                "gender",
+            ),
+        relation =
+            formData.stringValue(
+                "relation",
+            ),
+        phone =
+            formData.stringValue(
+                "phone",
+            ),
+        diagnosis =
+            formData.stringValue(
+                "diagnosis",
+            ),
+        cognitiveStatus =
+            formData.stringValue(
+                "cognitive_status",
+            ),
+        mobilityStatus =
+            formData.stringValue(
+                "mobility_status",
+            ),
+        address =
+            formData.stringValue(
+                "address",
+            ),
+        memo =
+            formData.stringValue(
+                "memo",
+            ),
+        updatedAt =
+            updatedAt,
+    )
+}
+
+private fun JsonObject.stringValue(
+    key: String,
+): String {
+    return (
+        this[key] as? JsonPrimitive
+    )
+        ?.contentOrNull
+        .orEmpty()
 }

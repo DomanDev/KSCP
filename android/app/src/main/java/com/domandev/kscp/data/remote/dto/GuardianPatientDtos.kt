@@ -71,3 +71,38 @@ data class GuardianPatientCreateRequestDto(
             emptyMap(),
         ),
 )
+
+@Serializable
+data class GuardianPatientRegistrationDraftUpsertDto(
+    @SerialName("survey_id")
+    val surveyId: String? = null,
+
+    @SerialName("form_data")
+    val formData: JsonObject,
+
+    @SerialName("current_step")
+    val currentStep: Int = 0,
+)
+
+@Serializable
+data class GuardianPatientRegistrationDraftDto(
+    val id: String,
+
+    @SerialName("guardian_id")
+    val guardianId: String,
+
+    @SerialName("survey_id")
+    val surveyId: String? = null,
+
+    @SerialName("form_data")
+    val formData: JsonObject,
+
+    @SerialName("current_step")
+    val currentStep: Int,
+
+    @SerialName("created_at")
+    val createdAt: String,
+
+    @SerialName("updated_at")
+    val updatedAt: String,
+)

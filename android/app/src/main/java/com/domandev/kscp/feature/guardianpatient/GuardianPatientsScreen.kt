@@ -76,6 +76,32 @@ fun GuardianPatientsScreen(
                 viewModel::createPatient,
             onDismiss =
                 viewModel::closeCreateDialog,
+
+            showDraftActions =
+                true,
+
+            isDraftLoading =
+                uiState.isDraftLoading,
+
+            isDraftSaving =
+                uiState.isDraftSaving,
+
+            isDraftDeleting =
+                uiState.isDraftDeleting,
+
+            hasDraft =
+                uiState.hasRegistrationDraft,
+
+            draftStatusMessage =
+                uiState.draftStatusMessage,
+
+            onSaveDraft =
+                viewModel::
+                    saveRegistrationDraft,
+
+            onDeleteDraft =
+                viewModel::
+                    deleteRegistrationDraft,
         )
     }
 

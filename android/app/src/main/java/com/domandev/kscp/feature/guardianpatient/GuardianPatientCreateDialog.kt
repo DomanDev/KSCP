@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.OutlinedButton
 
 @Composable
 fun GuardianPatientCreateDialog(
@@ -39,6 +40,31 @@ fun GuardianPatientCreateDialog(
     description: String =
         "환자 기본 정보를 입력해 주세요. 이름을 제외한 항목은 선택 사항입니다.",
     confirmLabel: String = "등록",
+
+    showDraftActions:
+        Boolean = false,
+
+    isDraftLoading:
+        Boolean = false,
+
+    isDraftSaving:
+        Boolean = false,
+
+    isDraftDeleting:
+        Boolean = false,
+
+    hasDraft:
+        Boolean = false,
+
+    draftStatusMessage:
+        String? = null,
+
+    onSaveDraft:
+        () -> Unit = {},
+
+    onDeleteDraft:
+        () -> Unit = {},
+
 ) {
     AlertDialog(
         onDismissRequest = {
@@ -74,6 +100,42 @@ fun GuardianPatientCreateDialog(
                                 .onSurfaceVariant,
                     )
                 }
+
+                if (showDraftActions) {
+                    if (isDraftLoading) {
+                        item {
+                            Row(
+                                modifier =
+                                    Modifier.fillMaxWidth(),
+                                horizontalArrangement =
+                                    Arrangement.spacedBy(
+                                        8.dp,
+                                    ),
+                            ) {
+                                CircularProgressIndicator()
+
+                                Text(
+                                    text =
+                                        "임시 저장 내용을 불러오는 중입니다.",
+                                )
+                            }
+                        }
+                    }
+
+                    if (draftStatusMessage != null) {
+                        item {
+                            Text(
+                                text =
+                                    draftStatusMessage,
+                                color =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .primary,
+                            )
+                        }
+                    }
+                }
+
 
                 item {
                     OutlinedTextField(
@@ -413,6 +475,54 @@ fun GuardianPatientCreateDialog(
                     )
                 }
 
+                if (showDraftActions) {
+                    item {
+                        Row(
+                            modifier =
+                                Modifier.fillMaxWidth(),
+                            horizontalArrangement =
+                                Arrangement.spacedBy(
+                                    8.dp,
+                                ),
+                        ) {
+                            OutlinedButton(
+                                onClick =
+                                    onSaveDraft,
+                                modifier =
+                                    Modifier.weight(1f),
+                                enabled =
+                                    !isSaving &&
+                                    !isDraftLoading &&
+                                    !isDraftSaving &&
+                                    !isDraftDeleting,
+                            ) {
+                                if (isDraftSaving) {
+                                    CircularProgressIndicator()
+                                } else {
+                                    Text("임시 저장")
+                                }
+                            }
+
+                            if (hasDraft) {
+                                TextButton(
+                                    onClick =
+                                        onDeleteDraft,
+                                    enabled =
+                                        !isSaving &&
+                                        !isDraftSaving &&
+                                        !isDraftDeleting,
+                                ) {
+                                    if (isDraftDeleting) {
+                                        CircularProgressIndicator()
+                                    } else {
+                                        Text("임시저장 삭제")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (errorMessage != null) {
                     item {
                         Text(
@@ -431,7 +541,10 @@ fun GuardianPatientCreateDialog(
             Button(
                 onClick = onConfirm,
                 enabled =
-                    !isSaving,
+                    !isSaving &&
+                    !isDraftLoading &&
+                    !isDraftSaving &&
+                    !isDraftDeleting,
             ) {
                 if (isSaving) {
                     CircularProgressIndicator()

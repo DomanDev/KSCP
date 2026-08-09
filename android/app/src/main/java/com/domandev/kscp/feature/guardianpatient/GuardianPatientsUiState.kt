@@ -76,6 +76,24 @@ data class GuardianPatientsUiState(
     val deleteErrorMessage:
         String? = null,
 
+    val isDraftLoading:
+        Boolean = false,
+
+    val isDraftSaving:
+        Boolean = false,
+
+    val isDraftDeleting:
+        Boolean = false,
+
+    val hasRegistrationDraft:
+        Boolean = false,
+
+    val draftUpdatedAt:
+        String? = null,
+
+    val draftStatusMessage:
+        String? = null,
+        
     val successMessage:
         String? = null,
 )

@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 
 type InvoiceStatus = "초안" | "미결제" | "결제완료";
 type InvoiceFilter = "전체" | "미결제" | "결제완료";
+type WorkCategory = "주간" | "야간" | "휴일";
 
 type AssignmentOption = {
   id: string;
@@ -18,7 +19,7 @@ type InvoiceItem = {
   startTime: string;
   endTime: string;
   minutes: number;
-  category: "주간" | "야간" | "주말";
+  category: WorkCategory;
   hourlyRate: number;
   amount: number;
   note: string;
@@ -27,7 +28,7 @@ type InvoiceItem = {
 type RatePolicy = {
   weekday: number;
   night: number;
-  weekend: number;
+  holiday: number;
 };
 
 type Invoice = {
@@ -81,8 +82,8 @@ const initialInvoices: Invoice[] = [
     items: [],
     ratePolicy: {
       weekday: 20170,
-      night: 25213,
-      weekend: 30255,
+      night: 30255,
+      holiday: 30255,
     },
   },
   {
@@ -144,8 +145,8 @@ const initialInvoices: Invoice[] = [
     ],
     ratePolicy: {
       weekday: 18992,
-      night: 23740,
-      weekend: 28488,
+      night: 28488,
+      holiday: 28488,
     },
   },
   {
@@ -207,8 +208,8 @@ const initialInvoices: Invoice[] = [
     ],
     ratePolicy: {
       weekday: 19345,
-      night: 24181,
-      weekend: 29018,
+      night: 29018,
+      holiday: 29018,
     },
   },
 ];
@@ -222,14 +223,15 @@ export default function GuardianBillingPage() {
   const [filter, setFilter] = useState<InvoiceFilter>("전체");
   const [selectedInvoiceId, setSelectedInvoiceId] = useState("");
   const [paymentTargetId, setPaymentTargetId] = useState("");
+  const [costTargetId, setCostTargetId] = useState("");
 
   const selectedInvoice = invoices.find(
     (invoice) => invoice.id === selectedInvoiceId
   );
-
   const paymentTarget = invoices.find(
     (invoice) => invoice.id === paymentTargetId
   );
+  const costTarget = invoices.find((invoice) => invoice.id === costTargetId);
 
   const summary = useMemo(() => {
     const totalAmount = invoices.reduce(
@@ -294,8 +296,8 @@ export default function GuardianBillingPage() {
       items: [],
       ratePolicy: {
         weekday: assignment.hourlyWage,
-        night: Math.round(assignment.hourlyWage * 1.25),
-        weekend: Math.round(assignment.hourlyWage * 1.5),
+        night: Math.round(assignment.hourlyWage * 1.5),
+        holiday: Math.round(assignment.hourlyWage * 1.5),
       },
     };
 
@@ -331,6 +333,8 @@ export default function GuardianBillingPage() {
 
   return (
     <>
+      <PrintStyle />
+
       <header className="mb-4 rounded-3xl border border-[#ead7c8] bg-white px-5 py-5 shadow-sm sm:px-6">
         <div className="flex items-center gap-3">
           <span className="flex h-9 w-9 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-lg font-bold text-emerald-700">
@@ -470,7 +474,7 @@ export default function GuardianBillingPage() {
         </div>
 
         <div className="overflow-x-auto p-4">
-          <table className="w-full min-w-[980px] text-left text-sm">
+          <table className="w-full min-w-[1080px] text-left text-sm">
             <thead className="bg-slate-50 text-slate-600">
               <tr>
                 <th className="px-4 py-3 font-semibold">번호</th>
@@ -501,7 +505,6 @@ export default function GuardianBillingPage() {
                       {invoice.invoiceNumber}
                     </span>
                   </td>
-
                   <td className="px-4 py-4">
                     <p className="font-bold text-slate-800">
                       {invoice.patientName}
@@ -510,23 +513,18 @@ export default function GuardianBillingPage() {
                       ← {invoice.caregiverName}
                     </p>
                   </td>
-
                   <td className="px-4 py-4 text-slate-600">
                     {formatShortDate(invoice.periodStart)} ~ {formatShortDate(invoice.periodEnd)}
                   </td>
-
                   <td className="px-4 py-4 text-slate-600">
                     {invoice.items.length}건
                   </td>
-
                   <td className="px-4 py-4 font-bold text-slate-800">
                     {formatWon(getInvoiceTotal(invoice))}원
                   </td>
-
                   <td className="px-4 py-4">
                     <InvoiceStatusBadge status={invoice.status} />
                   </td>
-
                   <td className="px-4 py-4">
                     <div className="flex items-center gap-2">
                       <button
@@ -538,6 +536,17 @@ export default function GuardianBillingPage() {
                         className="whitespace-nowrap rounded-lg border border-[#ddcdbd] bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
                       >
                         ◉ 상세
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setCostTargetId(invoice.id);
+                        }}
+                        className="whitespace-nowrap rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 transition hover:border-emerald-300 hover:bg-emerald-100"
+                      >
+                        ₩ 비용 계산
                       </button>
 
                       {invoice.status !== "결제완료" && (
@@ -565,30 +574,21 @@ export default function GuardianBillingPage() {
             </div>
           )}
         </div>
-
-        <div className="flex justify-end border-t border-[#ead7c8] px-5 py-4">
-          <div className="flex items-center gap-3 text-sm text-slate-400">
-            <button type="button" disabled className="disabled:opacity-30">
-              ‹
-            </button>
-            <button
-              type="button"
-              className="h-8 w-8 rounded-lg border border-[#1f3b2d] bg-white font-bold text-[#1f3b2d]"
-            >
-              1
-            </button>
-            <button type="button" disabled className="disabled:opacity-30">
-              ›
-            </button>
-          </div>
-        </div>
       </section>
 
       {selectedInvoice && (
         <InvoiceDetailDrawer
           invoice={selectedInvoice}
           onClose={() => setSelectedInvoiceId("")}
+          onOpenCost={() => setCostTargetId(selectedInvoice.id)}
           onRequestPayment={() => handlePaymentRequest(selectedInvoice.id)}
+        />
+      )}
+
+      {costTarget && (
+        <AssignmentCostDrawer
+          invoice={costTarget}
+          onClose={() => setCostTargetId("")}
         />
       )}
 
@@ -600,6 +600,56 @@ export default function GuardianBillingPage() {
         />
       )}
     </>
+  );
+}
+
+function PrintStyle() {
+  return (
+    <style>{`
+      @page {
+        size: A4;
+        margin: 12mm;
+      }
+
+      @media print {
+        html,
+        body {
+          background: #ffffff !important;
+        }
+
+        body * {
+          visibility: hidden !important;
+        }
+
+        #cost-print-area,
+        #cost-print-area * {
+          visibility: visible !important;
+        }
+
+        #cost-print-area {
+          position: absolute !important;
+          left: 0 !important;
+          top: 0 !important;
+          width: 100% !important;
+          max-width: none !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          border: 0 !important;
+          border-radius: 0 !important;
+          box-shadow: none !important;
+          background: #ffffff !important;
+        }
+
+        .print-hidden {
+          display: none !important;
+        }
+
+        .cost-print-card {
+          break-inside: avoid;
+          page-break-inside: avoid;
+        }
+      }
+    `}</style>
   );
 }
 
@@ -623,26 +673,28 @@ function SummaryCard({
 function InvoiceDetailDrawer({
   invoice,
   onClose,
+  onOpenCost,
   onRequestPayment,
 }: {
   invoice: Invoice;
   onClose: () => void;
+  onOpenCost: () => void;
   onRequestPayment: () => void;
 }) {
   const totalMinutes = getInvoiceMinutes(invoice);
   const totalAmount = getInvoiceTotal(invoice);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/45 print:static print:bg-white">
+    <div className="fixed inset-0 z-50 bg-black/45">
       <button
         type="button"
         aria-label="청구서 상세 닫기"
         onClick={onClose}
-        className="absolute inset-0 h-full w-full cursor-default print:hidden"
+        className="absolute inset-0 h-full w-full cursor-default"
       />
 
-      <aside className="absolute right-0 top-0 flex h-full w-full max-w-[660px] flex-col bg-white shadow-2xl print:static print:h-auto print:max-w-none print:shadow-none">
-        <header className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-[#ead7c8] px-5 py-3 print:hidden">
+      <aside className="absolute right-0 top-0 flex h-full w-full max-w-[660px] flex-col bg-white shadow-2xl">
+        <header className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-[#ead7c8] px-5 py-3">
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
@@ -661,12 +713,11 @@ function InvoiceDetailDrawer({
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
-              onClick={() => window.print()}
-              className="rounded-lg border border-[#ddcdbd] bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:text-[#b85c3d]"
+              onClick={onOpenCost}
+              className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
             >
-              ▤ 인쇄
+              ₩ 비용
             </button>
-
             {invoice.status !== "결제완료" && (
               <button
                 type="button"
@@ -679,19 +730,18 @@ function InvoiceDetailDrawer({
           </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto px-6 py-6 print:overflow-visible">
+        <div className="flex-1 overflow-y-auto px-6 py-6">
           <div className="flex items-start justify-between gap-5">
             <div>
               <h3 className="text-2xl font-black text-emerald-900">
-                청구서 INVOICE
+                청구 상세
               </h3>
               <p className="mt-1 text-xs text-slate-400">
                 발행일: {invoice.issuedAt}
               </p>
             </div>
-
             <div className="text-right">
-              <p className="text-xs text-slate-400">청구번호</p>
+              <p className="text-xs text-slate-400">번호</p>
               <p className="mt-1 break-all font-bold text-emerald-900">
                 {invoice.invoiceNumber}
               </p>
@@ -699,10 +749,10 @@ function InvoiceDetailDrawer({
           </div>
 
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            <InfoCard title="환자 (청구 대상)">
+            <InfoCard title="환자">
               <p className="font-bold text-slate-800">{invoice.patientName}</p>
             </InfoCard>
-            <InfoCard title="간병인 (수령인)">
+            <InfoCard title="간병인">
               <p className="font-bold text-slate-800">
                 {invoice.caregiverName}
               </p>
@@ -720,40 +770,8 @@ function InvoiceDetailDrawer({
             />
           </section>
 
-          <section className="mt-4 overflow-hidden rounded-2xl border border-[#ead7c8]">
-            <div className="border-b border-[#ead7c8] px-4 py-3">
-              <h4 className="font-bold text-slate-800">▣ 시급 정책 · 금액 산출 근거</h4>
-            </div>
-
-            <div className="grid gap-4 p-4 sm:grid-cols-3">
-              <RateBox
-                label="주간 기본"
-                value={invoice.ratePolicy.weekday}
-                note="평일 · 06:00~22:00"
-                accent="border-blue-500 text-blue-500"
-              />
-              <RateBox
-                label="야간 할증"
-                value={invoice.ratePolicy.night}
-                note="야간 22:00~06:00"
-                accent="border-purple-500 text-purple-500"
-              />
-              <RateBox
-                label="주말 할증"
-                value={invoice.ratePolicy.weekend}
-                note="토요일 · 일요일"
-                accent="border-orange-500 text-orange-500"
-              />
-            </div>
-
-            <p className="px-4 pb-4 text-xs text-slate-500">
-              ◥ 산출 공식: 금액 = 시간 × 적용 시급. 분 단위는 소수점 시간으로 환산합니다.
-            </p>
-          </section>
-
           <section className="mt-5">
-            <h4 className="font-bold text-slate-800">▤ 일자별 상세 내역</h4>
-
+            <h4 className="font-bold text-slate-800">▤ 일자별 내역</h4>
             {invoice.items.length === 0 ? (
               <div className="py-10 text-center">
                 <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 text-3xl text-slate-300">
@@ -783,7 +801,6 @@ function InvoiceDetailDrawer({
                         </p>
                         <p className="mt-1 text-xs text-slate-400">{item.note}</p>
                       </div>
-
                       <div className="text-right">
                         <p className="text-xs text-slate-400">
                           시급 {formatWon(item.hourlyRate)}원
@@ -814,9 +831,8 @@ function InvoiceDetailDrawer({
                   </p>
                 )}
               </div>
-
               <div className="text-right">
-                <p className="text-xs text-slate-400">총 청구액</p>
+                <p className="text-xs text-slate-400">총 금액</p>
                 <p className="mt-1 text-3xl font-black text-orange-500">
                   {formatWon(totalAmount)}
                   <span className="ml-1 text-base">원</span>
@@ -824,13 +840,214 @@ function InvoiceDetailDrawer({
               </div>
             </div>
           </section>
+        </div>
+      </aside>
+    </div>
+  );
+}
 
-          <section className="mt-4 rounded-2xl bg-[#738178] p-5 text-white">
-            <p className="font-bold">● 결제 안내</p>
-            <p className="mt-2 text-sm leading-6 text-white/85">
-              현재 화면은 프론트엔드 결제 처리 예시입니다. 실제 서비스에서는 결제 게이트웨이 승인 후 서버가 결제 상태와 처리 시각을 저장해야 합니다.
+function AssignmentCostDrawer({
+  invoice,
+  onClose,
+}: {
+  invoice: Invoice;
+  onClose: () => void;
+}) {
+  const recordedMinutes = getInvoiceMinutes(invoice);
+  const recordedHours = recordedMinutes / 60;
+  const baseRate = invoice.ratePolicy.weekday;
+  const [dailyHours, setDailyHours] = useState(
+    invoice.items.length > 0 ? "" : "4"
+  );
+  const [careDays, setCareDays] = useState(invoice.items.length > 0 ? "" : "20");
+  const [nightHours, setNightHours] = useState("0");
+  const [holidayHours, setHolidayHours] = useState("0");
+  const [platformFeeRate, setPlatformFeeRate] = useState("0");
+
+  const manualBaseHours = toNumber(dailyHours) * toNumber(careDays);
+  const baseHours = invoice.items.length > 0 ? recordedHours : manualBaseHours;
+  const baseAmount = Math.round(baseHours * baseRate);
+  const nightExtraAmount = Math.round(toNumber(nightHours) * baseRate * 0.5);
+  const holidayExtraAmount = Math.round(toNumber(holidayHours) * baseRate * 0.5);
+  const subtotal = baseAmount + nightExtraAmount + holidayExtraAmount;
+  const platformFee = Math.round(subtotal * (toNumber(platformFeeRate) / 100));
+  const totalAmount = subtotal + platformFee;
+
+  return (
+    <div className="fixed inset-0 z-[60] bg-black/45">
+      <button
+        type="button"
+        aria-label="비용 계산 닫기"
+        onClick={onClose}
+        className="absolute inset-0 h-full w-full cursor-default"
+      />
+
+      <aside className="absolute right-0 top-0 flex h-full w-full max-w-[720px] flex-col bg-white shadow-2xl">
+        <header className="print-hidden flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-[#ead7c8] px-5 py-3">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-[#b85c3d]">
+              환자-배정인 비용 계산
+            </p>
+            <h2 className="mt-1 truncate font-bold text-slate-800">
+              {invoice.patientName} ↔ {invoice.caregiverName}
+            </h2>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
+            >
+              ₩ 비용 PDF 출력
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-xl text-slate-400 transition hover:text-slate-700"
+              aria-label="닫기"
+            >
+              ×
+            </button>
+          </div>
+        </header>
+
+        <div id="cost-print-area" className="flex-1 overflow-y-auto px-6 py-6">
+          <section className="cost-print-card mb-5 rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <p className="text-xs font-bold tracking-[0.25em] text-slate-400">
+                  CAREADVISOR
+                </p>
+                <h3 className="mt-3 text-2xl font-black text-slate-900">
+                  환자-배정인 비용 계산 결과
+                </h3>
+                <p className="mt-2 text-sm text-slate-500">
+                  시급과 돌봄 시간을 기준으로 산정한 예상 비용입니다.
+                </p>
+              </div>
+              <div className="rounded-2xl bg-[#1f3b2d] px-5 py-4 text-right text-white">
+                <p className="text-xs font-semibold text-white/70">
+                  최종 예상 비용
+                </p>
+                <p className="mt-2 text-3xl font-black">
+                  {formatWon(totalAmount)}원
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section className="cost-print-card grid gap-3 sm:grid-cols-3">
+            <MiniCard label="기본 시급" value={`${formatWon(baseRate)}원`} />
+            <MiniCard
+              label="계산 시간"
+              value={`${formatHours(baseHours * 60)}시간`}
+            />
+            <MiniCard label="예상 비용" value={`${formatWon(totalAmount)}원`} />
+          </section>
+
+          <section className="cost-print-card mt-5 rounded-2xl border border-[#ead7c8] bg-[#fffaf6] p-5">
+            <h3 className="font-bold text-slate-800">계산 기준</h3>
+            <p className="mt-2 text-sm leading-6 text-slate-500">
+              완료된 상세 항목이 있으면 기록된 근무 시간을 기준으로 계산하고,
+              항목이 없는 초안 상태에서는 돌봄 일수와 1일 돌봄 시간을 직접
+              입력해 예상 비용을 계산합니다. 야간과 휴일 추가 비용은 각각
+              시급의 50% 가산분으로 계산합니다.
             </p>
           </section>
+
+          <section className="print-hidden mt-5 grid gap-4 sm:grid-cols-2">
+            <NumberInput
+              label="돌봄 일수"
+              value={careDays}
+              onChange={setCareDays}
+              suffix="일"
+              disabled={invoice.items.length > 0}
+            />
+            <NumberInput
+              label="1일 기본 돌봄 시간"
+              value={dailyHours}
+              onChange={setDailyHours}
+              suffix="시간"
+              disabled={invoice.items.length > 0}
+            />
+            <NumberInput
+              label="야간 추가 시간"
+              value={nightHours}
+              onChange={setNightHours}
+              suffix="시간"
+            />
+            <NumberInput
+              label="휴일 추가 시간"
+              value={holidayHours}
+              onChange={setHolidayHours}
+              suffix="시간"
+            />
+            <NumberInput
+              label="플랫폼 수수료"
+              value={platformFeeRate}
+              onChange={setPlatformFeeRate}
+              suffix="%"
+            />
+          </section>
+
+          <section className="cost-print-card mt-6 overflow-hidden rounded-2xl border border-[#ead7c8]">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-slate-600">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">항목</th>
+                  <th className="px-4 py-3 font-semibold">계산식</th>
+                  <th className="px-4 py-3 text-right font-semibold">금액</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#f0e2d6]">
+                <CostRow
+                  label="기본 돌봄 비용"
+                  formula={`${formatWon(baseRate)}원 × ${formatNumber(baseHours)}시간`}
+                  amount={baseAmount}
+                />
+                <CostRow
+                  label="야간 추가 비용"
+                  formula={`야간 ${formatNumber(toNumber(nightHours))}시간 × 시급 × 50%`}
+                  amount={nightExtraAmount}
+                />
+                <CostRow
+                  label="휴일 추가 비용"
+                  formula={`휴일 ${formatNumber(toNumber(holidayHours))}시간 × 시급 × 50%`}
+                  amount={holidayExtraAmount}
+                />
+                <CostRow
+                  label="플랫폼 수수료"
+                  formula={`소계 × ${formatNumber(toNumber(platformFeeRate))}%`}
+                  amount={platformFee}
+                />
+              </tbody>
+            </table>
+          </section>
+
+          <section className="cost-print-card mt-6 rounded-2xl border border-[#ead7c8] p-5">
+            <TotalLine label="기본 비용" value={baseAmount} />
+            <TotalLine
+              label="추가 비용"
+              value={nightExtraAmount + holidayExtraAmount}
+            />
+            <TotalLine label="플랫폼 수수료" value={platformFee} />
+            <div className="mt-4 border-t border-[#ead7c8] pt-4">
+              <TotalLine label="최종 예상 비용" value={totalAmount} strong />
+            </div>
+          </section>
+
+          <section className="cost-print-card mt-5 rounded-2xl border border-blue-200 bg-blue-50 p-5">
+            <h3 className="font-bold text-blue-900">연동 기준</h3>
+            <p className="mt-2 text-sm leading-6 text-blue-700">
+              실제 적용 시에는 배정 ID, 환자 ID, 간병인 ID, 완료된 돌봄 기록의
+              총 근무 시간을 백엔드에서 받아와 이 계산 화면에 자동 반영합니다.
+            </p>
+          </section>
+
+          <footer className="cost-print-card mt-8 border-t border-[#ead7c8] pt-4 text-center text-xs text-slate-400">
+            CareAdvisor · 환자-배정인 비용 계산 결과
+          </footer>
         </div>
       </aside>
     </div>
@@ -924,25 +1141,98 @@ function Metric({
   );
 }
 
-function RateBox({
+function MiniCard({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-2xl border border-[#ead7c8] bg-white p-4">
+      <p className="text-xs font-semibold text-slate-400">{label}</p>
+      <p className="mt-2 text-lg font-bold text-slate-900">{value}</p>
+    </div>
+  );
+}
+
+function NumberInput({
   label,
   value,
-  note,
-  accent,
+  onChange,
+  suffix,
+  disabled = false,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  suffix: string;
+  disabled?: boolean;
+}) {
+  return (
+    <label className="block">
+      <span className="text-xs font-semibold text-slate-400">{label}</span>
+      <div className="mt-2 flex items-center rounded-xl border border-[#ddcdbd] bg-white px-4 focus-within:border-[#b85c3d] focus-within:ring-2 focus-within:ring-[#b85c3d]/20">
+        <input
+          type="number"
+          min="0"
+          value={value}
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={disabled ? "기록 시간 자동 적용" : "0"}
+          className="min-w-0 flex-1 bg-transparent py-3 text-sm font-semibold text-slate-800 outline-none disabled:text-slate-300"
+        />
+        <span className="ml-2 text-xs font-semibold text-slate-400">
+          {suffix}
+        </span>
+      </div>
+    </label>
+  );
+}
+
+function CostRow({
+  label,
+  formula,
+  amount,
+}: {
+  label: string;
+  formula: string;
+  amount: number;
+}) {
+  return (
+    <tr>
+      <td className="px-4 py-4 font-semibold text-slate-800">{label}</td>
+      <td className="px-4 py-4 text-slate-500">{formula}</td>
+      <td className="px-4 py-4 text-right font-bold text-slate-900">
+        {formatWon(amount)}원
+      </td>
+    </tr>
+  );
+}
+
+function TotalLine({
+  label,
+  value,
+  strong = false,
 }: {
   label: string;
   value: number;
-  note: string;
-  accent: string;
+  strong?: boolean;
 }) {
   return (
-    <div className={`border-l-2 pl-3 ${accent}`}>
-      <p className="text-xs text-slate-400">{label}</p>
-      <p className="mt-1 text-xl font-bold">
-        {formatWon(value)}
-        <span className="ml-0.5 text-xs">원/시간</span>
-      </p>
-      <p className="mt-1 text-xs text-slate-400">{note}</p>
+    <div className="mb-3 flex items-center justify-between gap-4 last:mb-0">
+      <span
+        className={
+          strong
+            ? "text-base font-black text-slate-900"
+            : "text-sm font-semibold text-slate-500"
+        }
+      >
+        {label}
+      </span>
+      <span
+        className={
+          strong
+            ? "text-2xl font-black text-[#b85c3d]"
+            : "text-sm font-bold text-slate-900"
+        }
+      >
+        {formatWon(value)}원
+      </span>
     </div>
   );
 }
@@ -955,8 +1245,25 @@ function getInvoiceMinutes(invoice: Invoice) {
   return invoice.items.reduce((sum, item) => sum + item.minutes, 0);
 }
 
+function toNumber(value: string) {
+  const parsed = Number(value);
+  if (Number.isNaN(parsed) || parsed < 0) {
+    return 0;
+  }
+
+  return parsed;
+}
+
 function formatWon(value: number) {
-  return value.toLocaleString("ko-KR");
+  return Math.round(value).toLocaleString("ko-KR");
+}
+
+function formatNumber(value: number) {
+  if (Number.isInteger(value)) {
+    return value.toLocaleString("ko-KR");
+  }
+
+  return value.toFixed(1);
 }
 
 function formatShortDate(value: string) {
@@ -978,14 +1285,25 @@ function formatDateTime(date: Date) {
 }
 
 function formatHours(minutes: number) {
-  return (minutes / 60).toFixed(2);
+  const hours = minutes / 60;
+  if (Number.isInteger(hours)) {
+    return `${hours}`;
+  }
+
+  return hours.toFixed(1);
 }
 
 function formatMinutes(minutes: number) {
   const hours = Math.floor(minutes / 60);
   const remainingMinutes = minutes % 60;
 
-  if (hours === 0) return `${remainingMinutes}분`;
-  if (remainingMinutes === 0) return `${hours}시간`;
+  if (hours === 0) {
+    return `${remainingMinutes}분`;
+  }
+
+  if (remainingMinutes === 0) {
+    return `${hours}시간`;
+  }
+
   return `${hours}시간 ${remainingMinutes}분`;
 }

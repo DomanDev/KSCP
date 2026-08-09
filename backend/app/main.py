@@ -23,6 +23,7 @@ from app.api.endpoints import (
     auth,
     caregiver_match_requests,
     caregivers,
+    guardian_billing,
     patient_registration_drafts,
     patients,
     results,
@@ -153,6 +154,11 @@ app.include_router(
     caregiver_match_requests.router,
     prefix="/api/caregiver-match-requests",
     tags=["Caregiver Match Requests"],
+)
+app.include_router(
+    guardian_billing.router,
+    prefix="/api/guardian/billing",
+    tags=["Guardian Billing"],
 )
 
 @app.get("/", tags=["Health Check"])

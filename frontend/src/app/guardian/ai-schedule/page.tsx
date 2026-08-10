@@ -95,6 +95,21 @@ type UserResultApiResponse = {
   updated_at: string;
 };
 
+type CareScheduleTypeId =
+  | "comprehensive"
+  | "practical"
+  | "cognitive"
+  | "functional";
+
+type CareScheduleTypeOption = {
+  id: CareScheduleTypeId;
+  title: string;
+  subtitle: string;
+  description: string;
+  emphasis: string[];
+  promptGuide: string;
+};
+
 type AiScheduleVersion = {
   id: string;
   version: string;
@@ -105,6 +120,7 @@ type AiScheduleVersion = {
   createdAt: string;
   approvedAt: string | null;
   status: "승인됨";
+  scheduleTypeIds: CareScheduleTypeId[];
   warning: string;
   vipPlan: VipPlan;
   weeklySchedule: DaySchedule[];
@@ -146,6 +162,16 @@ type DisplayNote = {
   value: string;
 };
 
+type PageData = {
+  patients: Patient[];
+  schedules: AiScheduleVersion[];
+  surveyResponses: SurveyResponseApiResponse[];
+  aiRequests: AIRequestApiResponse[];
+  isSurveyStateAvailable: boolean;
+  isAiRequestStateAvailable: boolean;
+  hasPartialFailure: boolean;
+};
+
 const EMPTY_VIP_PLAN: VipPlan = {
   title: "AI 케어 스케줄",
   subtitle: "최종 승인된 돌봄 계획",
@@ -163,6 +189,49 @@ const EMPTY_VIP_PLAN: VipPlan = {
 const RESULT_WARNING =
   "관리자가 최종 검토하고 승인한 비의료 돌봄 계획입니다. 환자의 상태가 달라지거나 의료적 판단이 필요한 경우 의료진과 상의해 주세요.";
 
+const careScheduleTypeOptions: CareScheduleTypeOption[] = [
+  {
+    id: "comprehensive",
+    title: "종합 케어형",
+    subtitle: "기본 돌봄 전체 반영",
+    description:
+      "식사, 위생, 수면, 이동, 복약 알림 등 기본 돌봄 요소와 환자별 주의사항을 전체적으로 반영합니다.",
+    emphasis: ["식사", "위생", "수면", "이동", "복약 알림", "주의사항"],
+    promptGuide:
+      "기본 돌봄 요소와 환자별 주의사항을 균형 있게 반영한 케어 스케줄을 생성합니다.",
+  },
+  {
+    id: "practical",
+    title: "간단 실무형",
+    subtitle: "현장 수행 중심",
+    description:
+      "간병인이 현장에서 바로 확인할 수 있도록 핵심 업무와 체크리스트 중심으로 단순화합니다.",
+    emphasis: ["핵심 업무", "체크리스트", "수행 순서", "짧은 문장"],
+    promptGuide:
+      "현장에서 바로 수행 가능한 핵심 업무와 체크리스트 중심의 케어 스케줄을 생성합니다.",
+  },
+  {
+    id: "cognitive",
+    title: "인지·정서 안정형",
+    subtitle: "대화와 정서 안정 중심",
+    description:
+      "대화, 회상 활동, 음악 감상, TV·드라마·영화 시청 등 정서 안정과 인지 자극 활동을 강화합니다.",
+    emphasis: ["대화", "회상 활동", "음악 감상", "정서 안정", "인지 활동"],
+    promptGuide:
+      "인지 상태와 정서 안정을 고려해 대화, 회상, 음악·영상 감상 등 정서·인지 활동을 포함합니다.",
+  },
+  {
+    id: "functional",
+    title: "기능 회복·활동 유지형",
+    subtitle: "신체 기능 유지 중심",
+    description:
+      "보행, 관절 움직임, 근력 유지, 스트레칭, 실내 활동 등 신체 기능 유지와 회복을 돕는 활동을 포함합니다.",
+    emphasis: ["보행", "관절 움직임", "근력 유지", "스트레칭", "실내 활동"],
+    promptGuide:
+      "환자의 보행, 관절 움직임, 근력 유지, 스트레칭 등 기능 유지 활동을 포함합니다.",
+  },
+];
+
 export default function GuardianAiSchedulePage() {
   const [patients, setPatients] = useState<Patient[]>([]);
   const [schedules, setSchedules] = useState<AiScheduleVersion[]>([]);
@@ -172,6 +241,7 @@ export default function GuardianAiSchedulePage() {
   const [selectedPatientId, setSelectedPatientId] = useState("");
   const [selectedVersionId, setSelectedVersionId] = useState("");
   const [selectedView, setSelectedView] = useState<ScheduleView>("weekly");
+  const [isTypeModalOpen, setIsTypeModalOpen] = useState(false);
 
   const [isLoading, setIsLoading] = useState(true);
   const [isRequesting, setIsRequesting] = useState(false);
@@ -190,48 +260,26 @@ export default function GuardianAiSchedulePage() {
         setErrorMessage("");
         setWarningMessage("");
 
-        const [patientResult, resultRows, surveyResponseRows, aiRequestRows] = await Promise.allSettled([
-          apiClient<PatientApiResponse[]>("/api/patients/"),
-          apiClient<UserResultApiResponse[]>("/api/results/me"),
-          apiClient<SurveyResponseApiResponse[]>("/api/survey-responses/me"),
-          apiClient<AIRequestApiResponse[]>("/api/ai-requests/me"),
-        ]);
-
-        if (patientResult.status === "rejected") {
-          throw new Error("Required guardian patient data failed to load.");
-        }
-
-        const patientRows = patientResult.value;
-        const approvedResultRows = resultRows.status === "fulfilled" ? resultRows.value : [];
-        const surveyRows = surveyResponseRows.status === "fulfilled" ? surveyResponseRows.value : [];
-        const requestRows = aiRequestRows.status === "fulfilled" ? aiRequestRows.value : [];
-        const mappedPatients = patientRows.map(mapPatient);
-        const mappedSchedules = mapResultsToSchedules(approvedResultRows);
-
-        setPatients(mappedPatients);
-        setSchedules(mappedSchedules);
-        setSurveyResponses(surveyRows);
-        setAiRequests(requestRows);
-        setIsSurveyStateAvailable(surveyResponseRows.status === "fulfilled");
-        setIsAiRequestStateAvailable(aiRequestRows.status === "fulfilled");
-
-        if (
-          resultRows.status === "rejected" ||
-          surveyResponseRows.status === "rejected" ||
-          aiRequestRows.status === "rejected"
-        ) {
-          setWarningMessage(
-            "일부 승인 결과 또는 AI 요청 상태를 불러오지 못했습니다. 불러오지 못한 기능은 안전을 위해 비활성화합니다."
-          );
-        }
+        const data = await fetchPageData();
+        setPatients(data.patients);
+        setSchedules(data.schedules);
+        setSurveyResponses(data.surveyResponses);
+        setAiRequests(data.aiRequests);
+        setIsSurveyStateAvailable(data.isSurveyStateAvailable);
+        setIsAiRequestStateAvailable(data.isAiRequestStateAvailable);
+        setWarningMessage(
+          data.hasPartialFailure
+            ? "일부 승인 결과 또는 AI 요청 상태를 불러오지 못했습니다. 불러오지 못한 기능은 안전을 위해 비활성화합니다."
+            : ""
+        );
 
         const queryPatientId = new URLSearchParams(window.location.search).get("patientId");
         const initialPatientId =
-          queryPatientId && mappedPatients.some((patient) => patient.id === queryPatientId)
+          queryPatientId && data.patients.some((patient) => patient.id === queryPatientId)
             ? queryPatientId
             : "";
 
-        const initialSchedule = mappedSchedules
+        const initialSchedule = data.schedules
           .filter((schedule) => schedule.patientId === initialPatientId)
           .sort(compareSchedulesNewestFirst)[0];
 
@@ -288,6 +336,8 @@ export default function GuardianAiSchedulePage() {
     setSelectedPatientId(patientId);
     setSelectedView("weekly");
     setRequestFeedback(null);
+    setRequestMessage("");
+    setIsTypeModalOpen(false);
 
     const nextSchedule = schedules
       .filter((schedule) => schedule.patientId === patientId)
@@ -296,7 +346,13 @@ export default function GuardianAiSchedulePage() {
     setSelectedVersionId(nextSchedule?.id ?? "");
   }
 
-  async function handleRequestSchedule() {
+  function handleOpenRequestModal() {
+    if (!canRequestSchedule) return;
+    setRequestFeedback(null);
+    setIsTypeModalOpen(true);
+  }
+
+  async function handleRequestSchedule(selectedTypeIds: CareScheduleTypeId[]) {
     if (!selectedPatient || !selectedSurveyResponse || !canRequestSchedule) return;
 
     try {
@@ -312,9 +368,10 @@ export default function GuardianAiSchedulePage() {
         createdRequest,
         ...current.filter((request) => request.id !== createdRequest.id),
       ]);
+      setIsTypeModalOpen(false);
       setRequestFeedback({
         type: "success",
-        message: `${selectedPatient.name} 환자의 AI 케어 스케줄 생성 요청이 접수되었습니다.`,
+        message: `${selectedPatient.name} 환자의 AI 케어 스케줄 생성 요청이 접수되었습니다. 선택 유형: ${getScheduleTypeLabels(selectedTypeIds).join(", ")}`,
       });
     } catch (error) {
       const statusCode = error instanceof ApiError ? error.status : null;
@@ -338,51 +395,26 @@ export default function GuardianAiSchedulePage() {
       setIsRefreshing(true);
       setRequestMessage("");
 
-      const [resultRows, surveyResponseRows, aiRequestRows] = await Promise.allSettled([
-        apiClient<UserResultApiResponse[]>("/api/results/me"),
-        apiClient<SurveyResponseApiResponse[]>("/api/survey-responses/me"),
-        apiClient<AIRequestApiResponse[]>("/api/ai-requests/me"),
-      ]);
+      const data = await fetchPageData();
+      setPatients(data.patients);
+      setSchedules(data.schedules);
+      setSurveyResponses(data.surveyResponses);
+      setAiRequests(data.aiRequests);
+      setIsSurveyStateAvailable(data.isSurveyStateAvailable);
+      setIsAiRequestStateAvailable(data.isAiRequestStateAvailable);
 
-      const mappedSchedules =
-        resultRows.status === "fulfilled" ? mapResultsToSchedules(resultRows.value) : schedules;
+      const newestSchedule = data.schedules
+        .filter((schedule) => schedule.patientId === selectedPatientId)
+        .sort(compareSchedulesNewestFirst)[0];
 
-      if (resultRows.status === "fulfilled") setSchedules(mappedSchedules);
-
-      if (surveyResponseRows.status === "fulfilled") {
-        setSurveyResponses(surveyResponseRows.value);
-        setIsSurveyStateAvailable(true);
-      } else {
-        setIsSurveyStateAvailable(false);
-      }
-
-      if (aiRequestRows.status === "fulfilled") {
-        setAiRequests(aiRequestRows.value);
-        setIsAiRequestStateAvailable(true);
-      } else {
-        setIsAiRequestStateAvailable(false);
-      }
-
-      if (selectedPatientId) {
-        const newestSchedule = mappedSchedules
-          .filter((schedule) => schedule.patientId === selectedPatientId)
-          .sort(compareSchedulesNewestFirst)[0];
-
-        setSelectedVersionId(newestSchedule?.id ?? "");
-      }
-
-      const hasRefreshFailure =
-        resultRows.status === "rejected" ||
-        surveyResponseRows.status === "rejected" ||
-        aiRequestRows.status === "rejected";
-
+      setSelectedVersionId(newestSchedule?.id ?? "");
       setWarningMessage(
-        hasRefreshFailure
+        data.hasPartialFailure
           ? "일부 승인 결과 또는 AI 요청 상태를 갱신하지 못했습니다. 불러오지 못한 기능은 안전을 위해 비활성화합니다."
           : ""
       );
       setRequestMessage(
-        hasRefreshFailure
+        data.hasPartialFailure
           ? "불러올 수 있는 최신 정보만 반영했습니다."
           : "최신 AI 요청 상태와 승인 결과를 불러왔습니다."
       );
@@ -437,7 +469,7 @@ export default function GuardianAiSchedulePage() {
 
             <button
               type="button"
-              onClick={handleRequestSchedule}
+              onClick={handleOpenRequestModal}
               disabled={!canRequestSchedule}
               className={`w-full whitespace-nowrap rounded-xl px-4 py-3 text-sm font-semibold transition sm:w-52 ${
                 canRequestSchedule
@@ -537,7 +569,208 @@ export default function GuardianAiSchedulePage() {
           </section>
         </section>
       )}
+
+      <AiScheduleTypeRequestModal
+        isOpen={isTypeModalOpen}
+        patientName={selectedPatient?.name ?? "선택 환자"}
+        isSubmitting={isRequesting}
+        onClose={() => setIsTypeModalOpen(false)}
+        onSubmit={(selectedTypeIds) => {
+          void handleRequestSchedule(selectedTypeIds);
+        }}
+      />
     </>
+  );
+}
+
+function AiScheduleTypeRequestModal({
+  isOpen,
+  patientName,
+  isSubmitting,
+  onClose,
+  onSubmit,
+}: {
+  isOpen: boolean;
+  patientName: string;
+  isSubmitting: boolean;
+  onClose: () => void;
+  onSubmit: (selectedTypeIds: CareScheduleTypeId[]) => void;
+}) {
+  const [selectedTypeIds, setSelectedTypeIds] = useState<CareScheduleTypeId[]>(["comprehensive"]);
+
+  const selectedOptions = careScheduleTypeOptions.filter((option) =>
+    selectedTypeIds.includes(option.id)
+  );
+
+  if (!isOpen) return null;
+
+  function toggleType(typeId: CareScheduleTypeId) {
+    setSelectedTypeIds((current) => {
+      if (current.includes(typeId)) {
+        return current.filter((item) => item !== typeId);
+      }
+
+      return [...current, typeId];
+    });
+  }
+
+  function handleSubmit() {
+    if (selectedTypeIds.length === 0 || isSubmitting) return;
+    onSubmit(selectedTypeIds);
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4 py-6"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ai-schedule-type-modal-title"
+    >
+      <button
+        type="button"
+        aria-label="AI 유형 선택 창 닫기"
+        onClick={onClose}
+        className="absolute inset-0 h-full w-full cursor-default"
+      />
+
+      <section className="relative flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-[#ead7c8] bg-white shadow-2xl">
+        <header className="shrink-0 border-b border-[#ead7c8] px-6 py-5">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-600">
+                AI Schedule Request
+              </p>
+              <h2 id="ai-schedule-type-modal-title" className="mt-2 text-xl font-bold text-blue-900">
+                AI 케어 스케줄 유형 선택
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-slate-500">
+                {patientName} 환자에게 적용할 AI 스케줄 유형을 하나 이상 선택합니다. 기본 돌봄 요소는 공통으로 포함되고, 선택한 유형의 강조점이 함께 반영됩니다.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-full border border-[#ead7c8] bg-white px-3 py-1 text-lg leading-none text-slate-400 transition hover:border-[#b85c3d] hover:text-[#b85c3d]"
+              aria-label="닫기"
+            >
+              ×
+            </button>
+          </div>
+        </header>
+
+        <div className="flex-1 overflow-y-auto px-6 py-5">
+          <div className="grid gap-4 md:grid-cols-2">
+            {careScheduleTypeOptions.map((option) => {
+              const isSelected = selectedTypeIds.includes(option.id);
+
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  onClick={() => toggleType(option.id)}
+                  className={`rounded-2xl border p-5 text-left transition ${
+                    isSelected
+                      ? "border-[#1f3b2d] bg-emerald-50 shadow-sm"
+                      : "border-[#ead7c8] bg-white hover:border-[#b85c3d] hover:bg-[#fffaf6]"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-bold text-slate-900">{option.title}</h3>
+                      <p className="mt-1 text-xs font-semibold text-emerald-700">{option.subtitle}</p>
+                    </div>
+
+                    <span
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${
+                        isSelected
+                          ? "border-[#1f3b2d] bg-[#1f3b2d] text-white"
+                          : "border-[#ddcdbd] bg-white text-transparent"
+                      }`}
+                    >
+                      ✓
+                    </span>
+                  </div>
+
+                  <p className="mt-4 text-sm leading-6 text-slate-600">{option.description}</p>
+
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {option.emphasis.map((item) => (
+                      <span
+                        key={item}
+                        className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                          isSelected ? "bg-white text-emerald-700" : "bg-slate-50 text-slate-500"
+                        }`}
+                      >
+                        {item}
+                      </span>
+                    ))}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <section className="mt-5 rounded-2xl border border-blue-100 bg-blue-50 p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <h3 className="font-bold text-blue-900">선택된 요청 방향</h3>
+                <p className="mt-2 text-sm leading-6 text-blue-700">
+                  현재 백엔드 API는 유형 배열 저장을 아직 받지 않으므로 요청 접수 API와의 호환성을 유지하고, 선택 유형은 화면 피드백으로 먼저 표시합니다.
+                </p>
+              </div>
+
+              <span className="w-fit rounded-lg bg-white px-3 py-2 text-xs font-bold text-blue-600">
+                {selectedTypeIds.length}개 선택
+              </span>
+            </div>
+
+            {selectedOptions.length === 0 ? (
+              <p className="mt-4 rounded-xl bg-white/70 px-4 py-3 text-sm font-semibold text-red-600">
+                최소 1개 이상의 AI 유형을 선택해야 합니다.
+              </p>
+            ) : (
+              <ul className="mt-4 space-y-2">
+                {selectedOptions.map((option) => (
+                  <li key={option.id} className="rounded-xl bg-white/70 px-4 py-3 text-sm leading-6 text-blue-900">
+                    <span className="font-bold">{option.title}</span>
+                    <span className="mx-2 text-blue-300">/</span>
+                    {option.promptGuide}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+
+        <footer className="shrink-0 border-t border-[#ead7c8] bg-[#fffaf6] px-6 py-4">
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs leading-5 text-slate-500">
+              요청 후에는 관리자가 검토하고 최종 승인한 결과만 보호자 화면에 표시됩니다.
+            </p>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={isSubmitting}
+                className="rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={handleSubmit}
+                disabled={selectedTypeIds.length === 0 || isSubmitting}
+                className="rounded-xl bg-[#b85c3d] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#a64f34] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+              >
+                {isSubmitting ? "요청 중" : "선택 유형으로 요청"}
+              </button>
+            </div>
+          </div>
+        </footer>
+      </section>
+    </div>
   );
 }
 
@@ -718,8 +951,9 @@ function ScheduleHistory({
                     <StatusBadge />
                   </div>
                   <p className="mt-2 text-sm text-slate-500">생성 {formatApiDateTime(schedule.createdAt)}</p>
+                  <SelectedTypeBadges typeIds={schedule.scheduleTypeIds} className="mt-3" />
                   {schedule.approvedAt && (
-                    <p className="mt-1 text-xs font-semibold text-emerald-600">
+                    <p className="mt-2 text-xs font-semibold text-emerald-600">
                       최종 승인 {formatApiDateTime(schedule.approvedAt)}
                     </p>
                   )}
@@ -766,8 +1000,9 @@ function ScheduleDetail({
               <StatusBadge />
             </div>
             <p className="mt-2 text-sm text-slate-500">생성일 {formatApiDateTime(schedule.createdAt)}</p>
+            <SelectedTypeBadges typeIds={schedule.scheduleTypeIds} className="mt-3" />
             {schedule.approvedAt && (
-              <p className="mt-1 text-xs font-semibold text-emerald-600">
+              <p className="mt-2 text-xs font-semibold text-emerald-600">
                 최종 승인일 {formatApiDateTime(schedule.approvedAt)}
               </p>
             )}
@@ -829,20 +1064,7 @@ function VipCarePlan({ schedule }: { schedule: AiScheduleVersion }) {
         <p className="mt-1 text-sm text-slate-400">{vipPlan.subtitle}</p>
       </div>
 
-      <section className="overflow-hidden rounded-3xl border border-[#ead7c8] bg-white">
-        <div className="border-b border-[#ead7c8] px-5 py-4">
-          <h3 className="font-bold">케어 목적</h3>
-        </div>
-        {vipPlan.clinicalPurpose.length === 0 ? (
-          <EmptySectionMessage />
-        ) : (
-          <ol className="list-inside list-decimal space-y-2 p-5 text-sm leading-6 text-slate-700">
-            {vipPlan.clinicalPurpose.map((purpose, index) => (
-              <li key={`${purpose}-${index}`}>{purpose}</li>
-            ))}
-          </ol>
-        )}
-      </section>
+      <SimpleListSection title="케어 목적" items={vipPlan.clinicalPurpose} ordered />
 
       <section className="overflow-hidden rounded-3xl border border-[#ead7c8] bg-white">
         <div className="border-b border-[#ead7c8] px-5 py-4">
@@ -867,48 +1089,18 @@ function VipCarePlan({ schedule }: { schedule: AiScheduleVersion }) {
         )}
       </section>
 
-      <section className="grid gap-5 lg:grid-cols-2">
-        <GuideListCard title="행동 대응 지침" items={vipPlan.behavioralInterventions} />
-        <GuideListCard title="환경 안전 지침" items={vipPlan.environmentalSafetyGuides} />
-      </section>
+      <SimpleListSection title="행동 중재 가이드" items={vipPlan.behavioralInterventions} />
+      <SimpleListSection title="환경 안전 가이드" items={vipPlan.environmentalSafetyGuides} />
 
-      <section className="overflow-hidden rounded-3xl border border-[#ead7c8] bg-white">
-        <div className="border-b border-[#ead7c8] bg-slate-700 px-5 py-4 text-white">
-          <h3 className="font-bold">응급 대응 절차</h3>
-        </div>
-        <div className="grid gap-4 p-5 md:grid-cols-3">
-          <EmergencyCard title="지정 병원" content={vipPlan.emergencyProtocol.designated_hospital} />
-          <EmergencyCard title="최초 대응" content={vipPlan.emergencyProtocol.first_action} />
-          <EmergencyCard title="필수 확인 정보" content={vipPlan.emergencyProtocol.crucial_info} />
+      <section className="rounded-3xl border border-red-100 bg-red-50 p-5">
+        <h3 className="font-bold text-red-700">응급 대응 프로토콜</h3>
+        <div className="mt-4 grid gap-3 text-sm leading-6 text-slate-700 md:grid-cols-3">
+          <InfoBox label="지정 병원" value={vipPlan.emergencyProtocol.designated_hospital} />
+          <InfoBox label="최초 행동" value={vipPlan.emergencyProtocol.first_action} />
+          <InfoBox label="핵심 전달 정보" value={vipPlan.emergencyProtocol.crucial_info} />
         </div>
       </section>
     </div>
-  );
-}
-
-function GuideListCard({ title, items }: { title: string; items: string[] }) {
-  return (
-    <article className="rounded-3xl border border-[#ead7c8] bg-white p-5">
-      <h3 className="font-bold">{title}</h3>
-      {items.length === 0 ? (
-        <p className="mt-4 text-sm text-slate-400">등록된 지침이 없습니다.</p>
-      ) : (
-        <ul className="mt-4 list-inside list-disc space-y-2 text-sm leading-6 text-slate-600">
-          {items.map((item, index) => (
-            <li key={`${item}-${index}`}>{item}</li>
-          ))}
-        </ul>
-      )}
-    </article>
-  );
-}
-
-function EmergencyCard({ title, content }: { title: string; content: string }) {
-  return (
-    <article className="rounded-2xl border border-[#ead7c8] bg-[#fffaf6] p-4">
-      <h4 className="font-bold text-[#b85c3d]">{title}</h4>
-      <p className="mt-2 text-sm leading-6 text-slate-600">{content}</p>
-    </article>
   );
 }
 
@@ -919,354 +1111,269 @@ function WeeklySchedule({
   schedule: AiScheduleVersion;
   displayContext: ScheduleDisplayContext;
 }) {
-  const [openDayIndexes, setOpenDayIndexes] = useState<number[]>([]);
-
-  useEffect(() => {
-    setOpenDayIndexes(schedule.weeklySchedule.length > 0 ? [0] : []);
-  }, [schedule.id, schedule.weeklySchedule.length]);
-
-  if (schedule.weeklySchedule.length === 0) {
-    return (
-      <section className="rounded-3xl border border-dashed border-[#ead7c8] p-10 text-center">
-        <p className="font-semibold text-slate-500">등록된 주간 일정이 없습니다.</p>
-      </section>
-    );
-  }
-
   return (
-    <div className="grid items-start gap-4 xl:grid-cols-3">
-      {schedule.weeklySchedule.map((daySchedule, dayIndex) => {
-        const isOpen = openDayIndexes.includes(dayIndex);
-        const panelId = `weekly-schedule-${schedule.id}-${dayIndex}`;
+    <div className="space-y-4">
+      {schedule.weeklySchedule.length === 0 ? (
+        <EmptySectionMessage />
+      ) : (
+        schedule.weeklySchedule.map((day) => (
+          <section key={day.day} className="overflow-hidden rounded-3xl border border-[#ead7c8] bg-white">
+            <div className="border-b border-[#ead7c8] bg-[#fffaf6] px-5 py-4">
+              <h3 className="font-bold text-slate-800">{day.day}</h3>
+            </div>
 
-        return (
-          <section key={`${daySchedule.day}-${dayIndex}`} className="overflow-hidden rounded-2xl border border-[#ead7c8] bg-white shadow-sm">
-            <button
-              type="button"
-              onClick={() =>
-                setOpenDayIndexes((current) =>
-                  current.includes(dayIndex)
-                    ? current.filter((index) => index !== dayIndex)
-                    : [...current, dayIndex]
-                )
-              }
-              aria-expanded={isOpen}
-              aria-controls={panelId}
-              className="flex w-full items-center justify-between gap-3 bg-[#fffaf6] px-4 py-4 text-left transition hover:bg-[#fff1e8]"
-            >
-              <div>
-                <h3 className="text-lg font-bold text-slate-900">{daySchedule.day}</h3>
-                <p className="mt-1 text-xs text-slate-400">일정 {daySchedule.tasks.length}개</p>
-              </div>
-              <span
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#ead7c8] bg-white text-sm font-bold text-[#b85c3d] transition-transform ${isOpen ? "rotate-180" : ""}`}
-                aria-hidden="true"
-              >
-                ▼
-              </span>
-            </button>
-
-            {isOpen && (
-              <div id={panelId} className="border-t border-[#ead7c8]">
-                {daySchedule.tasks.length === 0 ? (
-                  <p className="p-4 text-sm text-slate-400">등록된 일정이 없습니다.</p>
-                ) : (
-                  <div className="divide-y divide-[#f0e2d6]">
-                    {daySchedule.tasks.map((task, taskIndex) => (
-                      <ScheduleTaskCard
-                        key={`${daySchedule.day}-${task.time}-${task.title}-${taskIndex}`}
-                        task={task}
-                        displayContext={displayContext}
-                      />
-                    ))}
+            <div className="divide-y divide-[#f0e2d6]">
+              {day.tasks.map((task, index) => (
+                <article key={`${day.day}-${task.time}-${task.title}-${index}`} className="grid gap-4 px-5 py-4 lg:grid-cols-[120px_1fr_90px]">
+                  <div>
+                    <p className="font-bold text-[#1f3b2d]">{task.time}</p>
+                    <p className="mt-1 text-xs font-semibold text-slate-400">{task.category}</p>
                   </div>
-                )}
-              </div>
-            )}
+
+                  <div>
+                    <h4 className="font-bold text-slate-800">{task.title}</h4>
+                    <p className="mt-2 text-sm leading-6 text-slate-600">{task.detail}</p>
+                    <p className="mt-2 text-xs leading-5 text-slate-400">근거: {task.reason}</p>
+                    <DisplayContextInlineNote task={task} context={displayContext} />
+                  </div>
+
+                  <div className="flex items-start justify-end">
+                    <span className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-600">
+                      {task.priority || "권장"}
+                    </span>
+                  </div>
+                </article>
+              ))}
+            </div>
           </section>
-        );
-      })}
+        ))
+      )}
     </div>
   );
 }
 
-function ScheduleTaskCard({ task, displayContext }: { task: ScheduleTask; displayContext: ScheduleDisplayContext }) {
-  const notes = getTaskDisplayNotes(task, displayContext);
+function SimpleListSection({
+  title,
+  items,
+  ordered = false,
+}: {
+  title: string;
+  items: string[];
+  ordered?: boolean;
+}) {
+  const ListTag = ordered ? "ol" : "ul";
 
   return (
-    <article className="p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="font-bold text-slate-900">{task.time}</p>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <span className="rounded-md border border-orange-200 bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-600">
-              {task.category}
-            </span>
-            <span className="font-semibold text-slate-800">{task.title}</span>
-          </div>
-        </div>
-        <PriorityBadge priority={task.priority} />
+    <section className="overflow-hidden rounded-3xl border border-[#ead7c8] bg-white">
+      <div className="border-b border-[#ead7c8] px-5 py-4">
+        <h3 className="font-bold">{title}</h3>
       </div>
-
-      <p className="mt-3 text-sm leading-6 text-slate-500">{task.detail}</p>
-      <p className="mt-2 text-xs leading-5 text-slate-400">선정 이유: {task.reason}</p>
-      {notes.length > 0 && <TaskDisplayNotes notes={notes} />}
-    </article>
+      {items.length === 0 ? (
+        <EmptySectionMessage />
+      ) : (
+        <ListTag className={`${ordered ? "list-decimal" : "list-disc"} list-inside space-y-2 p-5 text-sm leading-6 text-slate-700`}>
+          {items.map((item, index) => (
+            <li key={`${item}-${index}`}>{item}</li>
+          ))}
+        </ListTag>
+      )}
+    </section>
   );
 }
 
-function TaskDisplayNotes({ notes }: { notes: DisplayNote[] }) {
+function InfoBox({ label, value }: { label: string; value: string }) {
   return (
-    <div className="mt-3 rounded-xl border border-blue-100 bg-blue-50 p-3">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-bold text-blue-800">보호자 입력 참고</p>
-        <span className="rounded-md bg-white px-2 py-1 text-[11px] font-bold text-blue-600">프론트 표시</span>
-      </div>
-      <ul className="mt-2 space-y-1 text-xs leading-5 text-blue-800">
-        {notes.map((note) => (
-          <li key={note.label}>
-            <span className="font-semibold">{note.label}:</span> {note.value}
-          </li>
-        ))}
-      </ul>
+    <div className="rounded-2xl bg-white p-4">
+      <p className="text-xs font-bold text-red-500">{label}</p>
+      <p className="mt-2 text-sm leading-6 text-slate-700">{value}</p>
     </div>
   );
+}
+
+function EmptySectionMessage() {
+  return <p className="p-5 text-sm text-slate-400">등록된 정보가 없습니다.</p>;
 }
 
 function StatusBadge() {
   return (
-    <span className="rounded-md border border-green-300 bg-green-50 px-2 py-1 text-xs font-semibold text-green-600">
+    <span className="rounded-lg border border-green-200 bg-green-50 px-2 py-1 text-xs font-bold text-green-600">
       승인됨
     </span>
   );
 }
 
-function PriorityBadge({ priority }: { priority: string }) {
-  const className =
-    priority === "필수"
-      ? "border-red-300 bg-red-50 text-red-600"
-      : priority === "권장"
-        ? "border-orange-300 bg-orange-50 text-orange-600"
-        : "border-slate-300 bg-slate-50 text-slate-600";
-
-  return <span className={`shrink-0 rounded-md border px-2 py-1 text-xs font-semibold ${className}`}>{priority || "선택"}</span>;
+function SelectedTypeBadges({
+  typeIds,
+  className = "",
+}: {
+  typeIds: CareScheduleTypeId[];
+  className?: string;
+}) {
+  return (
+    <div className={`flex flex-wrap gap-2 ${className}`}>
+      {getScheduleTypeLabels(typeIds).map((label) => (
+        <span key={label} className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
+          {label}
+        </span>
+      ))}
+    </div>
+  );
 }
 
-function EmptySectionMessage() {
-  return <p className="p-5 text-sm text-slate-400">등록된 내용이 없습니다.</p>;
+function DisplayContextInlineNote({
+  task,
+  context,
+}: {
+  task: ScheduleTask;
+  context: ScheduleDisplayContext;
+}) {
+  const note = getTaskDisplayContextNote(task, context);
+  if (!note) return null;
+
+  return (
+    <p className="mt-3 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2 text-xs leading-5 text-blue-700">
+      <span className="font-bold">보호자 참고:</span> {note}
+    </p>
+  );
+}
+
+async function fetchPageData(): Promise<PageData> {
+  const [patientResult, resultRows, surveyResponseRows, aiRequestRows] = await Promise.allSettled([
+    apiClient<PatientApiResponse[]>("/api/patients/"),
+    apiClient<UserResultApiResponse[]>("/api/results/me"),
+    apiClient<SurveyResponseApiResponse[]>("/api/survey-responses/me"),
+    apiClient<AIRequestApiResponse[]>("/api/ai-requests/me"),
+  ]);
+
+  if (patientResult.status === "rejected") {
+    throw new Error("Required guardian patient data failed to load.");
+  }
+
+  return {
+    patients: patientResult.value.map(mapPatient),
+    schedules: resultRows.status === "fulfilled" ? mapResultsToSchedules(resultRows.value) : [],
+    surveyResponses: surveyResponseRows.status === "fulfilled" ? surveyResponseRows.value : [],
+    aiRequests: aiRequestRows.status === "fulfilled" ? aiRequestRows.value : [],
+    isSurveyStateAvailable: surveyResponseRows.status === "fulfilled",
+    isAiRequestStateAvailable: aiRequestRows.status === "fulfilled",
+    hasPartialFailure:
+      resultRows.status === "rejected" ||
+      surveyResponseRows.status === "rejected" ||
+      aiRequestRows.status === "rejected",
+  };
 }
 
 function mapPatient(row: PatientApiResponse): Patient {
+  const profile = row.profile ?? {};
+
   return {
     id: row.id,
     name: row.name,
-    age: getAgeText(row.birth_date),
-    gender: row.gender ?? "-",
-    condition: row.diagnosis || "진단 정보 없음",
-    displayContext: buildDisplayContext(row.profile),
+    age: getAgeLabel(row.birth_date),
+    gender: formatGender(row.gender),
+    condition: row.diagnosis || getProfileString(profile, ["diagnosis", "condition", "mainDisease"]) || "진단 정보 없음",
+    displayContext: {
+      foodPreference: getProfileString(profile, ["foodPreference", "mealPreference", "preferredFood"]),
+      preferredActivities: getProfileString(profile, ["preferredActivities", "activityPreference"]),
+      sleepPatternDetail: getProfileString(profile, ["sleepPatternDetail", "sleepPattern"]),
+      communicationPreference: getProfileString(profile, ["communicationPreference", "communicationStyle"]),
+      dailyRoutine: getProfileString(profile, ["dailyRoutine", "routine"]),
+      guardianRequest: getProfileString(profile, ["guardianRequest", "request"]),
+      specialNote: getProfileString(profile, ["specialNote", "memo", "note"]),
+    },
   };
 }
 
-function buildDisplayContext(profile: Record<string, unknown> | null): ScheduleDisplayContext {
-  return {
-    foodPreference: getProfileText(profile, ["foodPreference", "preferredFood", "preferredFoods", "mealPreference"]),
-    preferredActivities: getProfileText(profile, ["preferredActivities", "preferredActivity", "activityPreference", "favoriteActivities"]),
-    sleepPatternDetail: getProfileText(profile, ["sleepPatternDetail", "sleepPreference", "sleepNote"]),
-    communicationPreference: getProfileText(profile, ["communicationPreference", "communication", "conversationPreference"]),
-    dailyRoutine: getProfileText(profile, ["dailyRoutine", "routinePreference"]),
-    guardianRequest: getProfileText(profile, ["guardianRequest", "request"]),
-    specialNote: getProfileText(profile, ["specialNote", "memo", "note"]),
-  };
+function mapResultsToSchedules(rows: UserResultApiResponse[]): AiScheduleVersion[] {
+  return rows
+    .filter((row) => row.result)
+    .map((row, index) => ({
+      id: row.id,
+      version: `v${rows.length - index}`,
+      patientId: row.patient_id ?? "",
+      patientName: row.patient_name,
+      surveyResponseId: row.survey_response_id,
+      aiReportId: row.ai_report_id,
+      createdAt: row.created_at,
+      approvedAt: row.approved_at,
+      status: "승인됨" as const,
+      scheduleTypeIds: ["comprehensive"],
+      warning: RESULT_WARNING,
+      vipPlan: row.result?.vipPlan ?? EMPTY_VIP_PLAN,
+      weeklySchedule: row.result?.weeklySchedule ?? [],
+    }));
+}
+
+function compareSchedulesNewestFirst(first: AiScheduleVersion, second: AiScheduleVersion) {
+  return getTimestamp(second.createdAt) - getTimestamp(first.createdAt);
+}
+
+function getTimestamp(value: string | null | undefined) {
+  if (!value) return 0;
+  const timestamp = new Date(value).getTime();
+  return Number.isNaN(timestamp) ? 0 : timestamp;
+}
+
+function getAgeLabel(birthDate: string | null) {
+  if (!birthDate) return "나이 미등록";
+  const birthYear = new Date(birthDate).getFullYear();
+  if (Number.isNaN(birthYear)) return "나이 미등록";
+  return `${new Date().getFullYear() - birthYear}세`;
+}
+
+function formatGender(gender: string | null) {
+  if (!gender) return "성별 미등록";
+  if (["M", "MALE", "남", "남성"].includes(gender.toUpperCase())) return "남성";
+  if (["F", "FEMALE", "여", "여성"].includes(gender.toUpperCase())) return "여성";
+  return gender;
+}
+
+function formatApiDateTime(value: string | null | undefined) {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  const hour = String(date.getHours()).padStart(2, "0");
+  const minute = String(date.getMinutes()).padStart(2, "0");
+
+  return `${year}-${month}-${day} ${hour}:${minute}`;
+}
+
+function getProfileString(profile: Record<string, unknown>, keys: string[]) {
+  for (const key of keys) {
+    const value = profile[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+    if (Array.isArray(value) && value.length > 0) return value.map(String).join(", ");
+  }
+
+  return "";
 }
 
 function getDisplayContextSummaryNotes(context: ScheduleDisplayContext): DisplayNote[] {
   return [
-    { label: "선호 음식·식사 참고", value: context.foodPreference },
+    { label: "식사 선호", value: context.foodPreference },
     { label: "선호 활동", value: context.preferredActivities },
-    { label: "수면 참고사항", value: context.sleepPatternDetail },
-    { label: "의사소통 참고", value: context.communicationPreference },
+    { label: "수면 패턴", value: context.sleepPatternDetail },
+    { label: "소통 방식", value: context.communicationPreference },
     { label: "하루 루틴", value: context.dailyRoutine },
-    { label: "보호자 요청사항", value: context.guardianRequest },
+    { label: "보호자 요청", value: context.guardianRequest },
     { label: "특이사항", value: context.specialNote },
-  ].filter((note) => Boolean(note.value.trim()));
+  ].filter((note) => note.value);
 }
 
-function getTaskDisplayNotes(task: ScheduleTask, context: ScheduleDisplayContext): DisplayNote[] {
-  const target = `${task.category} ${task.title} ${task.detail}`;
-  const notes: DisplayNote[] = [];
+function getTaskDisplayContextNote(task: ScheduleTask, context: ScheduleDisplayContext) {
+  const text = `${task.category} ${task.title} ${task.detail}`;
 
-  if (hasAnyKeyword(target, ["식사", "영양", "간식", "아침", "점심", "저녁", "죽", "식이"]) && context.foodPreference) {
-    notes.push({ label: "선호 음식·식사 참고", value: context.foodPreference });
-  }
+  if (/식사|간식|수분|섭취/.test(text) && context.foodPreference) return context.foodPreference;
+  if (/활동|운동|산책|인지|정서|회상|음악/.test(text) && context.preferredActivities) return context.preferredActivities;
+  if (/수면|취침|휴식/.test(text) && context.sleepPatternDetail) return context.sleepPatternDetail;
+  if (/대화|소통|정서|인지/.test(text) && context.communicationPreference) return context.communicationPreference;
+  if (/루틴|일과|일상/.test(text) && context.dailyRoutine) return context.dailyRoutine;
 
-  if (hasAnyKeyword(target, ["활동", "운동", "산책", "인지", "놀이", "여가", "정서"]) && context.preferredActivities) {
-    notes.push({ label: "선호 활동", value: context.preferredActivities });
-  }
-
-  if (hasAnyKeyword(target, ["수면", "취침", "야간", "밤", "기상", "새벽"]) && context.sleepPatternDetail) {
-    notes.push({ label: "수면 참고사항", value: context.sleepPatternDetail });
-  }
-
-  if (hasAnyKeyword(target, ["대화", "소통", "인지", "정서", "불안", "안정"]) && context.communicationPreference) {
-    notes.push({ label: "의사소통 참고", value: context.communicationPreference });
-  }
-
-  if (hasAnyKeyword(target, ["루틴", "일과", "활동", "기상", "취침"]) && context.dailyRoutine) {
-    notes.push({ label: "하루 루틴", value: context.dailyRoutine });
-  }
-
-  if (notes.length === 0 && hasAnyKeyword(target, ["일반", "관찰", "케어", "돌봄"]) && context.guardianRequest) {
-    notes.push({ label: "보호자 요청사항", value: context.guardianRequest });
-  }
-
-  if (notes.length === 0 && context.specialNote) {
-    notes.push({ label: "특이사항", value: context.specialNote });
-  }
-
-  return notes;
-}
-
-function hasAnyKeyword(value: string, keywords: string[]) {
-  return keywords.some((keyword) => value.includes(keyword));
-}
-
-function getProfileText(profile: Record<string, unknown> | null, keys: string[]): string {
-  if (!profile) return "";
-
-  for (const key of keys) {
-    const value = profile[key];
-    const text = stringifyProfileValue(value);
-    if (text) return text;
-  }
-
-  return "";
-}
-
-function stringifyProfileValue(value: unknown): string {
-  if (typeof value === "string" && value.trim()) {
-    return value.trim();
-  }
-
-  if (Array.isArray(value) && value.length > 0) {
-    return value
-      .map((item) => String(item).trim())
-      .filter(Boolean)
-      .join(", ");
-  }
-
-  if (value !== null && typeof value === "object" && !Array.isArray(value)) {
-    return Object.entries(value)
-      .map(([key, item]) => {
-        const text = stringifyProfileValue(item);
-        return text ? `${key}: ${text}` : "";
-      })
-      .filter(Boolean)
-      .join(", ");
-  }
-
-  return "";
-}
-
-function mapResultsToSchedules(rows: UserResultApiResponse[]): AiScheduleVersion[] {
-  const validRows = rows.filter(
-    (row): row is UserResultApiResponse & { patient_id: string } => Boolean(row.patient_id)
-  );
-
-  const versionByPatientId = new Map<string, number>();
-
-  return validRows
-    .sort(compareResultsOldestFirst)
-    .map((row) => {
-      const nextVersion = (versionByPatientId.get(row.patient_id) ?? 0) + 1;
-      versionByPatientId.set(row.patient_id, nextVersion);
-      const normalizedResult = normalizeResult(row.result);
-
-      return {
-        id: row.id,
-        version: `v${nextVersion}`,
-        patientId: row.patient_id,
-        patientName: row.patient_name,
-        surveyResponseId: row.survey_response_id,
-        aiReportId: row.ai_report_id,
-        createdAt: row.created_at,
-        approvedAt: row.approved_at,
-        status: "승인됨" as const,
-        warning: RESULT_WARNING,
-        vipPlan: normalizedResult.vipPlan,
-        weeklySchedule: normalizedResult.weeklySchedule,
-      };
-    })
-    .sort(compareSchedulesNewestFirst);
-}
-
-function normalizeResult(result: CareScheduleResult | null): CareScheduleResult {
-  return {
-    format: typeof result?.format === "string" ? result.format : "structured_care_report_v1",
-    weeklySchedule: Array.isArray(result?.weeklySchedule) ? result.weeklySchedule.map(normalizeDaySchedule) : [],
-    vipPlan: normalizeVipPlan(result?.vipPlan),
-  };
-}
-
-function normalizeVipPlan(value: VipPlan | undefined): VipPlan {
-  if (!value) return EMPTY_VIP_PLAN;
-
-  return {
-    title: typeof value.title === "string" && value.title.trim() ? value.title : EMPTY_VIP_PLAN.title,
-    subtitle: typeof value.subtitle === "string" && value.subtitle.trim() ? value.subtitle : EMPTY_VIP_PLAN.subtitle,
-    clinicalPurpose: asStringArray(value.clinicalPurpose),
-    detailedCareRisks: Array.isArray(value.detailedCareRisks) ? value.detailedCareRisks.map(normalizeRiskItem) : [],
-    behavioralInterventions: asStringArray(value.behavioralInterventions),
-    environmentalSafetyGuides: asStringArray(value.environmentalSafetyGuides),
-    emergencyProtocol: normalizeEmergencyProtocol(value.emergencyProtocol),
-  };
-}
-
-function normalizeRiskItem(value: CareRiskItem): CareRiskItem {
-  return {
-    risk_factor: value.risk_factor || "위험 요소",
-    trigger_condition: value.trigger_condition || "등록된 발생 조건이 없습니다.",
-    prevention_guide: value.prevention_guide || "등록된 예방 방법이 없습니다.",
-  };
-}
-
-function normalizeEmergencyProtocol(value: EmergencyProtocol | undefined): EmergencyProtocol {
-  if (!value) return EMPTY_VIP_PLAN.emergencyProtocol;
-
-  return {
-    designated_hospital: value.designated_hospital || EMPTY_VIP_PLAN.emergencyProtocol.designated_hospital,
-    first_action: value.first_action || EMPTY_VIP_PLAN.emergencyProtocol.first_action,
-    crucial_info: value.crucial_info || EMPTY_VIP_PLAN.emergencyProtocol.crucial_info,
-  };
-}
-
-function normalizeDaySchedule(value: DaySchedule): DaySchedule {
-  return {
-    day: value.day || "요일 미지정",
-    tasks: Array.isArray(value.tasks) ? value.tasks.map(normalizeTask) : [],
-  };
-}
-
-function normalizeTask(value: ScheduleTask): ScheduleTask {
-  return {
-    time: value.time || "시간 미지정",
-    category: value.category || "일반",
-    title: value.title || "돌봄 일정",
-    detail: value.detail || "상세 내용이 없습니다.",
-    reason: value.reason || "선정 이유가 없습니다.",
-    priority: value.priority || "선택",
-  };
-}
-
-function asStringArray(value: unknown): string[] {
-  return Array.isArray(value) ? value.map((item) => String(item).trim()).filter(Boolean) : [];
-}
-
-function compareSchedulesNewestFirst(first: AiScheduleVersion, second: AiScheduleVersion) {
-  return getTimestamp(second.approvedAt ?? second.createdAt) - getTimestamp(first.approvedAt ?? first.createdAt);
-}
-
-function compareResultsOldestFirst(first: UserResultApiResponse, second: UserResultApiResponse) {
-  return getTimestamp(first.approved_at ?? first.created_at) - getTimestamp(second.approved_at ?? second.created_at);
+  return context.guardianRequest || context.specialNote;
 }
 
 function getRequestButtonLabel(
@@ -1274,19 +1381,19 @@ function getRequestButtonLabel(
   aiRequest: AIRequestApiResponse | undefined,
   isRequesting: boolean
 ) {
-  if (isRequesting) return "요청 중...";
-  if (!surveyResponse) return "설문 응답 없음";
+  if (isRequesting) return "요청 중";
+  if (!surveyResponse) return "설문 제출 필요";
   if (!aiRequest) return "AI 스케줄 생성 요청";
 
   switch (aiRequest.status) {
     case "REQUESTED":
-      return "관리자 승인 대기";
+      return "승인 대기 중";
     case "APPROVED":
-      return "AI 생성 · 최종 검토 중";
+      return "생성 · 검토 중";
     case "REJECTED":
-      return "요청 반려됨";
+      return "다시 요청 가능";
     case "COMPLETED":
-      return "새 스케줄 생성 요청";
+      return "새 스케줄 요청";
   }
 }
 
@@ -1294,60 +1401,23 @@ function getRequestStatusDescription(
   surveyResponse: SurveyResponseApiResponse | undefined,
   aiRequest: AIRequestApiResponse | undefined
 ) {
-  if (!surveyResponse) {
-    return "이 환자에게 연결된 설문 응답이 없습니다.";
-  }
-
-  if (!aiRequest) {
-    return "설문 작성이 완료되었습니다. AI 케어 스케줄 생성을 요청할 수 있습니다.";
-  }
+  if (!surveyResponse) return "제출된 설문이 없어 AI 생성을 요청할 수 없습니다.";
+  if (!aiRequest) return "제출된 설문을 기준으로 AI 케어 스케줄 생성을 요청할 수 있습니다.";
 
   switch (aiRequest.status) {
     case "REQUESTED":
-      return "생성 요청이 접수됐으며 관리자 승인을 기다리고 있습니다.";
+      return "AI 생성 요청이 접수되어 관리자 승인을 기다리고 있습니다.";
     case "APPROVED":
-      return "관리자가 요청을 승인했습니다. AI 생성 또는 최종 검토가 진행 중입니다.";
+      return "관리자 승인 후 AI 생성 및 최종 검토가 진행 중입니다.";
     case "REJECTED":
-      return "관리자가 요청을 반려했습니다.";
+      return "기존 요청이 반려되었습니다. 설문 상태를 확인한 뒤 다시 요청할 수 있습니다.";
     case "COMPLETED":
-      return "최종 승인이 완료되었습니다. 기존 결과를 열람하거나 새 버전을 요청할 수 있습니다.";
+      return "최종 승인된 AI 케어 스케줄이 있습니다. 필요하면 새 요청을 접수할 수 있습니다.";
   }
 }
 
-function getAgeText(birthDate: string | null) {
-  if (!birthDate) return "-";
-
-  const birth = new Date(birthDate);
-  if (Number.isNaN(birth.getTime())) return "-";
-
-  const today = new Date();
-  let age = today.getFullYear() - birth.getFullYear();
-  const birthdayPassed =
-    today.getMonth() > birth.getMonth() ||
-    (today.getMonth() === birth.getMonth() && today.getDate() >= birth.getDate());
-
-  if (!birthdayPassed) age -= 1;
-  return `${Math.max(age, 0)}세`;
-}
-
-function formatApiDateTime(value: string | null) {
-  if (!value) return "-";
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "-";
-
-  return new Intl.DateTimeFormat("ko-KR", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
-}
-
-function getTimestamp(value: string | null) {
-  if (!value) return 0;
-
-  const timestamp = new Date(value).getTime();
-  return Number.isNaN(timestamp) ? 0 : timestamp;
+function getScheduleTypeLabels(typeIds: CareScheduleTypeId[]) {
+  return typeIds.map(
+    (typeId) => careScheduleTypeOptions.find((option) => option.id === typeId)?.title ?? typeId
+  );
 }

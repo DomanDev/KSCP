@@ -20,7 +20,7 @@ type AuditLog = {
   ip_address: string | null;
   user_agent: string | null;
   metadata: Record<string, unknown> | null;
-  risk_level: "INFO" | "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  risk_level: "INFO" | "LOW" | "MEDIUM" | "HIGH";
   requires_review: boolean;
   acknowledged_by_user_id: string | null;
   acknowledged_by_name: string | null;
@@ -37,7 +37,7 @@ type AuditLogListResponse = {
 };
 
 type AuditSortOrder = "asc" | "desc";
-type AuditRiskLevel = "INFO" | "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+type AuditRiskLevel = "INFO" | "LOW" | "MEDIUM" | "HIGH";
 type AuditReviewStatus = "" | "unacknowledged" | "acknowledged";
 
 const PAGE_SIZE = 20;
@@ -235,9 +235,6 @@ function actionBadgeClass(action: string) {
 }
 
 function riskBadgeClass(riskLevel: AuditRiskLevel) {
-  if (riskLevel === "CRITICAL") {
-    return "border-red-300 bg-red-100 text-red-800";
-  }
   if (riskLevel === "HIGH") {
     return "border-orange-300 bg-orange-50 text-orange-800";
   }
@@ -432,7 +429,6 @@ export default function AdminAuditPage() {
               className="w-full rounded-lg border border-[#ddcdbd] bg-white px-3 pb-1.5 pt-5 text-sm text-slate-700 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
             >
               <option value="">전체</option>
-              <option value="CRITICAL">CRITICAL</option>
               <option value="HIGH">HIGH</option>
               <option value="MEDIUM">MEDIUM</option>
               <option value="LOW">LOW</option>

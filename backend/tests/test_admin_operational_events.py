@@ -169,7 +169,7 @@ def test_admin_can_list_operational_events_with_filters_and_pagination(
     assert_operational_response_is_safe(data)
 
 
-def test_admin_dashboard_counts_open_high_and_critical_operational_logs(
+def test_admin_dashboard_counts_open_high_operational_logs(
     admin_operational_event_context,
 ) -> None:
     headers = admin_operational_event_context["admin_headers"]
@@ -178,18 +178,10 @@ def test_admin_dashboard_counts_open_high_and_critical_operational_logs(
         headers=headers,
         params={"status": "OPEN", "severity": "HIGH", "limit": 1},
     ).json()["total"]
-    critical_total = client.get(
-        "/api/admin/operational-events",
-        headers=headers,
-        params={"status": "OPEN", "severity": "CRITICAL", "limit": 1},
-    ).json()["total"]
-
     response = client.get("/api/admin/dashboard/summary", headers=headers)
 
     assert response.status_code == 200
-    assert response.json()["open_high_risk_operational_log_count"] == (
-        high_total + critical_total
-    )
+    assert response.json()["open_high_operational_log_count"] == high_total
 
 
 def test_admin_can_get_event_detail_and_paginated_occurrences(

@@ -9,7 +9,7 @@ type OperationalEvent = {
   id: string;
   event_type: string;
   category: string;
-  severity: "INFO" | "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  severity: "INFO" | "LOW" | "MEDIUM" | "HIGH";
   status: "OPEN" | "ACKNOWLEDGED" | "RESOLVED";
   target_type: string;
   target_id: string;
@@ -115,8 +115,7 @@ function isOperationalSeverity(
     value === "INFO" ||
     value === "LOW" ||
     value === "MEDIUM" ||
-    value === "HIGH" ||
-    value === "CRITICAL"
+    value === "HIGH"
   );
 }
 
@@ -149,7 +148,6 @@ function shortId(value: string | null) {
 }
 
 function severityClass(severity: OperationalEvent["severity"]) {
-  if (severity === "CRITICAL") return "border-red-300 bg-red-100 text-red-800";
   if (severity === "HIGH") return "border-orange-300 bg-orange-50 text-orange-800";
   if (severity === "MEDIUM") return "border-amber-200 bg-amber-50 text-amber-800";
   if (severity === "LOW") return "border-sky-200 bg-sky-50 text-sky-700";
@@ -482,7 +480,6 @@ export default function AdminOperationalEventsPage() {
             className="w-full rounded-lg border border-[#ddcdbd] bg-white px-3 pb-1.5 pt-5 text-sm text-slate-700"
           >
             <option value="">전체</option>
-            <option value="CRITICAL">CRITICAL</option>
             <option value="HIGH">HIGH</option>
             <option value="MEDIUM">MEDIUM</option>
             <option value="LOW">LOW</option>

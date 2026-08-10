@@ -6,7 +6,6 @@ import {
   useMemo,
   useState,
 } from "react";
-
 import {
   AppIcon,
   type AppIconName,
@@ -15,7 +14,6 @@ import {
   getAdminDashboardSummary,
   type AdminDashboardSummary,
 } from "./_lib/adminDashboardApi";
-
 
 type SummaryCard = {
   title: string;
@@ -26,51 +24,14 @@ type SummaryCard = {
   icon: AppIconName;
 };
 
-
 type OperationMetric = {
   title: string;
   value: string;
   description: string;
   bg: string;
-  href?: string;
-  isConnected: boolean;
-  icon: AppIconName;
-};
-
-
-type QuickAction = {
-  label: string;
   href: string;
   icon: AppIconName;
 };
-
-
-const quickActions: QuickAction[] = [
-  {
-    label: "AI 스케줄 승인",
-    href:
-      "/dashboard/ai-approvals",
-    icon: "aiApprovals",
-  },
-  {
-    label: "사용자 관리",
-    href: "/dashboard/users",
-    icon: "users",
-  },
-  {
-    label: "배정 관리",
-    href:
-      "/dashboard/assignments",
-    icon: "assignments",
-  },
-  {
-    label: "알림함",
-    href:
-      "/dashboard/notifications",
-    icon: "notifications",
-  },
-];
-
 
 export default function DashboardPage() {
   const [
@@ -204,6 +165,22 @@ export default function DashboardPage() {
             "/dashboard/assignments",
           icon: "assignments",
         },
+        {
+          title: "AI 케어 스케줄",
+          value:
+            summary
+              ? String(
+                  summary
+                    .approved_ai_schedules
+                )
+              : "-",
+          description:
+            "최종 승인 완료 기준",
+          bg: "bg-amber-500",
+          href:
+            "/dashboard/ai-approvals?tab=approved",
+          icon: "aiSchedule",
+        },
       ],
       [summary]
     );
@@ -213,7 +190,7 @@ export default function DashboardPage() {
       () => [
         {
           title:
-            "AI 스케줄 승인 대기",
+            "AI 승인 대기",
           value:
             summary
               ? String(
@@ -225,52 +202,65 @@ export default function DashboardPage() {
             "보호자 요청 1차 승인 기준",
           bg: "bg-violet-50",
           href:
-            "/dashboard/ai-approvals",
-          isConnected: true,
+            "/dashboard/ai-approvals?tab=pending",
           icon: "aiApprovals",
         },
         {
-          title: "완료된 방문",
-          value: "미연동",
-          description:
-            "방문 완료 집계 미구현",
-          bg: "bg-emerald-50",
-          isConnected: false,
-          icon: "records",
-        },
-        {
-          title: "방문 결근",
-          value: "미연동",
-          description:
-            "결근 상태 데이터 미구현",
-          bg: "bg-yellow-50",
-          isConnected: false,
-          icon: "schedule",
-        },
-        {
-          title: "미확인 위험 로그",
+          title:
+            "미확인 위험 로그",
           value:
             summary
               ? String(
-                  summary.open_high_risk_operational_log_count
+                  summary
+                    .open_high_risk_operational_log_count
                 )
               : "-",
           description:
-            "확인이 필요한 HIGH·CRITICAL 운영 로그",
+            summary
+              ? (
+                  `전체 감사 로그 `
+                  + `${summary.audit_log_count}건`
+                  + ` · HIGH·CRITICAL 확인 필요`
+                )
+              : "HIGH·CRITICAL 운영 로그",
           bg: "bg-red-50",
           href:
             "/dashboard/audit/operations",
-          isConnected: true,
           icon: "audit",
         },
         {
-          title: "지원 메시지",
-          value: "미연동",
+          title:
+            "배정 요청 대기",
+          value:
+            summary
+              ? String(
+                  summary
+                    .pending_assignment_requests
+                )
+              : "-",
           description:
-            "고객 지원 기능 미구현",
-          bg: "bg-pink-50",
-          isConnected: false,
-          icon: "messages",
+            "간병인 응답을 기다리는 배정",
+          bg: "bg-orange-50",
+          href:
+            "/dashboard/assignments",
+          icon: "assignments",
+        },
+        {
+          title:
+            "돌봄 완료 확인 대기",
+          value:
+            summary
+              ? String(
+                  summary
+                    .pending_care_completion_confirmations
+                )
+              : "-",
+          description:
+            "보호자 최종 확인을 기다리는 돌봄",
+          bg: "bg-emerald-50",
+          href:
+            "/dashboard/assignments",
+          icon: "records",
         },
       ],
       [summary]
@@ -376,7 +366,7 @@ export default function DashboardPage() {
         )}
       </section>
 
-      <section className="mt-6 grid gap-6 xl:grid-cols-[1.5fr_0.8fr]">
+      <section className="mt-6">
         <div className="rounded-3xl border border-[#ead7c8] bg-white p-6 shadow-sm">
           <div>
             <h2 className="text-xl font-bold">
@@ -384,12 +374,11 @@ export default function DashboardPage() {
             </h2>
 
             <p className="mt-1 text-sm text-slate-500">
-              연동 가능한 지표부터
-              실제 운영 데이터로 표시합니다.
+              주요 서비스 운영 상태를 실시간 데이터로 표시합니다.
             </p>
           </div>
 
-          <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
             {operationMetrics.map(
               (metric) => {
                 const content = (
@@ -402,52 +391,13 @@ export default function DashboardPage() {
                           strokeWidth={2}
                         />
                       </span>
-
-                      <span
-                        className={
-                          "rounded-full px-2 py-1 "
-                          + "text-[11px] font-bold "
-                          + (
-                            metric
-                              .isConnected
-                              ? (
-                                  "bg-emerald-100 "
-                                  + "text-emerald-700"
-                                )
-                              : (
-                                  "bg-slate-200 "
-                                  + "text-slate-500"
-                                )
-                          )
-                        }
-                      >
-                        {metric.isConnected
-                          ? "연동"
-                          : "미연동"}
-                      </span>
                     </div>
 
                     <p className="mt-4 text-sm font-semibold text-slate-500">
                       {metric.title}
                     </p>
 
-                    <p
-                      className={
-                        "mt-3 font-bold "
-                        + (
-                          metric.value
-                            === "미연동"
-                            ? (
-                                "text-lg "
-                                + "text-slate-400"
-                              )
-                            : (
-                                "text-2xl "
-                                + "text-[#b85c3d]"
-                              )
-                        )
-                      }
-                    >
+                    <p className="mt-3 text-2xl font-bold text-[#b85c3d]">
                       {metric.value}
                     </p>
 
@@ -478,34 +428,6 @@ export default function DashboardPage() {
                   </div>
                 );
               }
-            )}
-          </div>
-        </div>
-
-        <div className="rounded-3xl border border-[#ead7c8] bg-white p-6 shadow-sm">
-          <h2 className="text-xl font-bold">
-            빠른 액션
-          </h2>
-
-          <div className="mt-5 space-y-3">
-            {quickActions.map(
-              (action) => (
-                <Link
-                  key={action.label}
-                  href={action.href}
-                  className="flex w-full items-center gap-3 rounded-2xl border border-[#ead7c8] bg-white px-4 py-4 text-left font-semibold text-slate-700 transition hover:bg-[#faf7f0] hover:text-[#b85c3d]"
-                >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#fffaf6] text-[#b85c3d]">
-                    <AppIcon
-                      name={action.icon}
-                      size={18}
-                      strokeWidth={2}
-                    />
-                  </span>
-
-                  <span>{action.label}</span>
-                </Link>
-              )
             )}
           </div>
         </div>

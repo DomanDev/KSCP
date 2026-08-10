@@ -128,6 +128,14 @@ const tabs: { key: TabKey; label: string }[] = [
   { key: "rejected", label: "반려/실패" },
 ];
 
+function isTabKey(
+  value: string | null
+): value is TabKey {
+  return tabs.some(
+    (tab) => tab.key === value
+  );
+}
+
 const generationStatusLabel: Record<GenerationStatus, string> = {
   PENDING: "생성 대기",
   GENERATING: "생성 중",
@@ -318,6 +326,33 @@ export default function AdminAIApprovalsPage() {
     return rows;
   }, [activeTab, rows]);
 
+  function handleTabChange(
+    tab: TabKey
+  ) {
+    setActiveTab(tab);
+
+    const url = new URL(
+      window.location.href
+    );
+
+    if (tab === "all") {
+      url.searchParams.delete(
+        "tab"
+      );
+    } else {
+      url.searchParams.set(
+        "tab",
+        tab
+      );
+    }
+
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${url.pathname}${url.search}${url.hash}`
+    );
+  }
+
   async function loadRows() {
     try {
       setIsLoading(true);
@@ -334,6 +369,15 @@ export default function AdminAIApprovalsPage() {
   }
 
   useEffect(() => {
+    const tabParam =
+      new URLSearchParams(
+        window.location.search
+      ).get("tab");
+
+    if (isTabKey(tabParam)) {
+      setActiveTab(tabParam);
+    }
+
     void loadRows();
   }, []);
 
@@ -618,7 +662,7 @@ export default function AdminAIApprovalsPage() {
               <button
                 key={tab.key}
                 type="button"
-                onClick={() => setActiveTab(tab.key)}
+                onClick={() =>handleTabChange(tab.key)}
                 className={`border-b-2 pb-3 text-sm font-semibold transition ${
                   activeTab === tab.key
                     ? "border-slate-900 text-slate-900"

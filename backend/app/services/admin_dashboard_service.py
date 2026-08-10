@@ -13,6 +13,10 @@ from app.models.caregiver_assignment import (
     CaregiverAssignmentStatus,
 )
 from app.models.patient import Patient
+from app.models.report_revision import (
+    ReportRevision,
+    ReportRevisionStatus,
+)
 from app.models.user import (
     User,
     UserRole,
@@ -98,8 +102,8 @@ class AdminDashboardService:
             or 0
         )
 
-        # 수락 완료 상태와 실제 돌봄 진행 상태를
-        # 현재 운영 중인 배정으로 집계합니다.
+        # 실제 돌봄이 시작된 ACTIVE 상태만
+        # 활성 배정으로 집계합니다.
         active_assignments = int(
             db.query(
                 func.count(
@@ -107,18 +111,55 @@ class AdminDashboardService:
                 )
             )
             .filter(
-                CaregiverAssignment.status.in_(
-                    [
-                        (
-                            CaregiverAssignmentStatus
-                            .ACCEPTED.value
-                        ),
-                        (
-                            CaregiverAssignmentStatus
-                            .ACTIVE.value
-                        ),
-                    ]
+                CaregiverAssignment.status
+                == (
+                    CaregiverAssignmentStatus
+                    .ACTIVE.value
                 )
+            )
+            .scalar()
+            or 0
+        )
+
+        # 보호자가 요청한 뒤 간병인의 응답을
+        # 기다리고 있는 배정입니다.
+        pending_assignment_requests = int(
+            db.query(
+                func.count(
+                    CaregiverAssignment.id
+                )
+            )
+            .filter(
+                CaregiverAssignment.status
+                == (
+                    CaregiverAssignmentStatus
+                    .REQUESTED.value
+                )
+            )
+            .scalar()
+            or 0
+        )
+
+        # 간병인이 돌봄 완료를 요청했지만
+        # 보호자가 아직 최종 확정하지 않은 배정입니다.
+        pending_care_completion_confirmations = int(
+            db.query(
+                func.count(
+                    CaregiverAssignment.id
+                )
+            )
+            .filter(
+                CaregiverAssignment.status
+                == (
+                    CaregiverAssignmentStatus
+                    .ACTIVE.value
+                ),
+                CaregiverAssignment
+                .caregiver_completion_requested_at
+                .isnot(None),
+                CaregiverAssignment
+                .completed_at
+                .is_(None),
             )
             .scalar()
             or 0
@@ -137,6 +178,25 @@ class AdminDashboardService:
                 == (
                     AIRequestStatus
                     .REQUESTED.value
+                )
+            )
+            .scalar()
+            or 0
+        )
+
+        # 관리자의 최종 승인이 완료되어
+        # 실제 사용할 수 있는 AI 케어 스케줄입니다.
+        approved_ai_schedules = int(
+            db.query(
+                func.count(
+                    ReportRevision.id
+                )
+            )
+            .filter(
+                ReportRevision.review_status
+                == (
+                    ReportRevisionStatus
+                    .APPROVED.value
                 )
             )
             .scalar()
@@ -170,8 +230,17 @@ class AdminDashboardService:
             active_assignments=(
                 active_assignments
             ),
+            pending_assignment_requests=(
+                pending_assignment_requests
+            ),
+            pending_care_completion_confirmations=(
+                pending_care_completion_confirmations
+            ),
             pending_ai_requests=(
                 pending_ai_requests
+            ),
+            approved_ai_schedules=(
+                approved_ai_schedules
             ),
             audit_log_count=(
                 audit_log_count

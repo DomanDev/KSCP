@@ -21,4 +21,4 @@ class AdminDashboardSummary(
     approved_ai_schedules: int
 
     audit_log_count: int
-    open_high_risk_operational_log_count: int
+    open_high_operational_log_count: int

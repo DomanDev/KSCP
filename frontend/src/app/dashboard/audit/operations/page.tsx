@@ -108,6 +108,28 @@ const failureCategoryLabels: Record<string, string> = {
   unknown_failure: "분류되지 않은 실패",
 };
 
+function isOperationalSeverity(
+  value: string | null
+): value is OperationalEvent["severity"] {
+  return (
+    value === "INFO" ||
+    value === "LOW" ||
+    value === "MEDIUM" ||
+    value === "HIGH" ||
+    value === "CRITICAL"
+  );
+}
+
+function isOperationalStatus(
+  value: string | null
+): value is OperationalEvent["status"] {
+  return (
+    value === "OPEN" ||
+    value === "ACKNOWLEDGED" ||
+    value === "RESOLVED"
+  );
+}
+
 function formatDateTime(value: string | null) {
   if (!value) return "-";
   const date = new Date(value);
@@ -164,11 +186,53 @@ export default function AdminOperationalEventsPage() {
   const [occurrences, setOccurrences] = useState<OperationalEventOccurrence[]>([]);
   const [isDetailLoading, setIsDetailLoading] = useState(false);
   const [transitioningId, setTransitioningId] = useState<string | null>(null);
+  const [hasAppliedUrlFilters,setHasAppliedUrlFilters] = useState(false);
   const snapshotAtRef = useRef<string | null>(null);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   useEffect(() => {
+    const params =
+      new URLSearchParams(
+        window.location.search
+      );
+
+    const severityParam =
+      params.get("severity");
+
+    const statusParam =
+      params.get("status");
+
+    if (
+      isOperationalSeverity(
+        severityParam
+      )
+    ) {
+      setSeverity(
+        severityParam
+      );
+    }
+
+    if (
+      isOperationalStatus(
+        statusParam
+      )
+    ) {
+      setStatus(
+        statusParam
+      );
+    }
+
+    setHasAppliedUrlFilters(
+      true
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!hasAppliedUrlFilters) {
+      return;
+    }
+
     let isCancelled = false;
     const query = new URLSearchParams({
       skip: String((page - 1) * PAGE_SIZE),
@@ -215,10 +279,37 @@ export default function AdminOperationalEventsPage() {
       isCancelled = true;
       window.clearTimeout(timer);
     };
-  }, [category, severity, status, eventType, periodDays, sortOrder, page]);
+  }, [category, severity, status, eventType, periodDays, sortOrder, page, hasAppliedUrlFilters,]);
+
+  function updateUrlFilter(
+    key: "severity" | "status",
+    value: string
+  ) {
+    const url = new URL(
+      window.location.href
+    );
+
+    if (value) {
+      url.searchParams.set(
+        key,
+        value
+      );
+    } else {
+      url.searchParams.delete(
+        key
+      );
+    }
+
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${url.pathname}${url.search}${url.hash}`
+    );
+  }
 
   function resetFilters() {
     snapshotAtRef.current = null;
+
     setCategory("");
     setSeverity("");
     setStatus("OPEN");
@@ -226,6 +317,24 @@ export default function AdminOperationalEventsPage() {
     setPeriodDays("");
     setSortOrder("desc");
     setPage(1);
+
+    const url = new URL(
+      window.location.href
+    );
+
+    url.searchParams.delete(
+      "severity"
+    );
+
+    url.searchParams.delete(
+      "status"
+    );
+
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${url.pathname}${url.search}${url.hash}`
+    );
   }
 
   async function openDetail(eventId: string) {
@@ -323,7 +432,24 @@ export default function AdminOperationalEventsPage() {
             <span className="pointer-events-none absolute left-3 top-1.5 text-[10px] text-slate-400">분류</span>
             <select
             value={category}
-            onChange={(e) => { snapshotAtRef.current = null; setCategory(e.target.value); setPage(1); }}
+            onChange={(e) => {
+              const nextSeverity =
+                e.target.value;
+
+              snapshotAtRef.current =
+                null;
+
+              setSeverity(
+                nextSeverity
+              );
+
+              updateUrlFilter(
+                "severity",
+                nextSeverity
+              );
+
+              setPage(1);
+            }}
             aria-label="운영 로그 분류"
             className="w-full rounded-lg border border-[#ddcdbd] bg-white px-3 pb-1.5 pt-5 text-sm text-slate-700"
           >
@@ -367,7 +493,24 @@ export default function AdminOperationalEventsPage() {
             <span className="pointer-events-none absolute left-3 top-1.5 text-[10px] text-slate-400">상태</span>
             <select
             value={status}
-            onChange={(e) => { snapshotAtRef.current = null; setStatus(e.target.value); setPage(1); }}
+            onChange={(e) => {
+              const nextStatus =
+                e.target.value;
+
+              snapshotAtRef.current =
+                null;
+
+              setStatus(
+                nextStatus
+              );
+
+              updateUrlFilter(
+                "status",
+                nextStatus
+              );
+
+              setPage(1);
+            }}
             aria-label="처리 상태"
             className="w-full rounded-lg border border-[#ddcdbd] bg-white px-3 pb-1.5 pt-5 text-sm text-slate-700"
           >

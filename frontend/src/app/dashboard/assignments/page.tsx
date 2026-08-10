@@ -143,6 +143,14 @@ const statusOptions: {
   }
 ];
 
+function isAssignmentFilterStatus(
+  value: string | null
+): value is AssignmentFilterStatus {
+  return statusOptions.some(
+    (option) =>
+      option.value === value
+  );
+}
 
 const statusLabel: Record<
   AssignmentStatus,
@@ -414,8 +422,52 @@ export default function AdminAssignmentsPage() {
 
 
   useEffect(() => {
+    const statusParam =
+      new URLSearchParams(
+        window.location.search
+      ).get("status");
+
+    if (
+      isAssignmentFilterStatus(
+        statusParam
+      )
+    ) {
+      setStatusFilter(
+        statusParam
+      );
+    }
+
     void loadAssignments();
   }, []);
+
+  function handleStatusFilterChange(
+    nextStatus:
+      | AssignmentFilterStatus
+      | ""
+  ) {
+    setStatusFilter(nextStatus);
+
+    const url = new URL(
+      window.location.href
+    );
+
+    if (nextStatus) {
+      url.searchParams.set(
+        "status",
+        nextStatus
+      );
+    } else {
+      url.searchParams.delete(
+        "status"
+      );
+    }
+
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${url.pathname}${url.search}${url.hash}`
+    );
+  }
 
   function resetFilters() {
     setStatusFilter("");
@@ -424,6 +476,20 @@ export default function AdminAssignmentsPage() {
     setCaregiverSearch("");
     setPeriodStartFilter("");
     setPeriodEndFilter("");
+
+    const url = new URL(
+      window.location.href
+    );
+
+    url.searchParams.delete(
+      "status"
+    );
+
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${url.pathname}${url.search}${url.hash}`
+    );
   }
 
   function openDetailModal(
@@ -626,7 +692,9 @@ export default function AdminAssignmentsPage() {
                     | AssignmentFilterStatus
                     | "";
 
-                setStatusFilter(nextStatus);
+                handleStatusFilterChange(
+                  nextStatus
+                );
               }}
               className="w-full rounded-lg border border-[#ddcdbd] bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/15"
             >

@@ -161,8 +161,7 @@ export default function DashboardPage() {
                 )
               : "배정 집계",
           bg: "bg-emerald-500",
-          href:
-            "/dashboard/assignments",
+          href: "/dashboard/assignments?status=ACTIVE",
           icon: "assignments",
         },
         {
@@ -198,8 +197,7 @@ export default function DashboardPage() {
                     .pending_ai_requests
                 )
               : "-",
-          description:
-            "보호자 요청 1차 승인 기준",
+          description:  "관리자 확인이 필요한 전체 AI 스케줄",
           bg: "bg-violet-50",
           href:
             "/dashboard/ai-approvals?tab=pending",
@@ -212,7 +210,7 @@ export default function DashboardPage() {
             summary
               ? String(
                   summary
-                    .open_high_risk_operational_log_count
+                    .open_high_operational_log_count
                 )
               : "-",
           description:
@@ -220,12 +218,12 @@ export default function DashboardPage() {
               ? (
                   `전체 감사 로그 `
                   + `${summary.audit_log_count}건`
-                  + ` · HIGH·CRITICAL 확인 필요`
+                  + ` · HIGH 확인 필요`
                 )
-              : "HIGH·CRITICAL 운영 로그",
+              : "미확인 HIGH 운영 로그",
           bg: "bg-red-50",
           href:
-            "/dashboard/audit/operations",
+            "/dashboard/audit/operations?severity=HIGH&status=OPEN",
           icon: "audit",
         },
         {
@@ -241,8 +239,7 @@ export default function DashboardPage() {
           description:
             "간병인 응답을 기다리는 배정",
           bg: "bg-orange-50",
-          href:
-            "/dashboard/assignments",
+          href:"/dashboard/assignments?status=REQUESTED",
           icon: "assignments",
         },
         {
@@ -258,8 +255,7 @@ export default function DashboardPage() {
           description:
             "보호자 최종 확인을 기다리는 돌봄",
           bg: "bg-emerald-50",
-          href:
-            "/dashboard/assignments",
+          href: "/dashboard/assignments?status=COMPLETION_PENDING",
           icon: "records",
         },
       ],

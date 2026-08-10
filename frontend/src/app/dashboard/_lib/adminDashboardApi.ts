@@ -21,7 +21,7 @@ export type AdminDashboardSummary = {
   approved_ai_schedules: number;
 
   audit_log_count: number;
-  open_high_risk_operational_log_count: number;
+  open_high_operational_log_count: number;
 };
 
 

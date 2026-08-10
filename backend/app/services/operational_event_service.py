@@ -154,17 +154,23 @@ class OperationalEventService:
         return query.count()
 
     @staticmethod
-    def count_open_high_risk_events(db: Session) -> int:
+    def count_open_high_events(
+        db: Session,
+    ) -> int:
         return (
-            db.query(OperationalEvent)
+            db.query(
+                OperationalEvent
+            )
             .filter(
                 OperationalEvent.status
-                == OperationalEventStatus.OPEN.value,
-                OperationalEvent.severity.in_(
-                    [
-                        OperationalEventSeverity.HIGH.value,
-                        OperationalEventSeverity.CRITICAL.value,
-                    ]
+                == (
+                    OperationalEventStatus
+                    .OPEN.value
+                ),
+                OperationalEvent.severity
+                == (
+                    OperationalEventSeverity
+                    .HIGH.value
                 ),
             )
             .count()

@@ -1,9 +1,13 @@
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.models.ai_request import (
     AIRequest,
     AIRequestStatus,
+)
+from app.models.ai_report import (
+    AIReport,
+    AIReportGenerationStatus,
 )
 from app.models.audit_log import (
     AuditLog,
@@ -165,20 +169,63 @@ class AdminDashboardService:
             or 0
         )
 
-        # 보호자가 요청한 뒤 관리자의
-        # 1차 승인을 기다리는 AI 요청입니다.
+        # 관리자 AI 승인 화면의 "승인 대기" 탭과
+        # 동일한 범위로 집계합니다.
+        #
+        # 1) 보호자 요청 후 1차 승인 전 REQUESTED
+        # 2) 1차 승인 후 최종 승인 전 APPROVED
+        #
+        # 단, AI 생성 실패 또는 관리자 검토에서
+        # 최종 반려된 항목은 승인 대기에서 제외합니다.
         pending_ai_requests = int(
             db.query(
                 func.count(
-                    AIRequest.id
+                    func.distinct(
+                        AIRequest.id
+                    )
                 )
             )
+            .join(
+                AIReport,
+                AIReport.id
+                == AIRequest.ai_report_id,
+            )
+            .outerjoin(
+                ReportRevision,
+                ReportRevision.ai_report_id
+                == AIReport.id,
+            )
             .filter(
-                AIRequest.status
-                == (
-                    AIRequestStatus
-                    .REQUESTED.value
-                )
+                AIRequest.status.in_(
+                    [
+                        AIRequestStatus
+                        .REQUESTED.value,
+                        AIRequestStatus
+                        .APPROVED.value,
+                    ]
+                ),
+                AIReport.generation_status
+                != (
+                    AIReportGenerationStatus
+                    .FAILED.value
+                ),
+                or_(
+                    ReportRevision.id.is_(
+                        None
+                    ),
+                    ReportRevision
+                    .review_status
+                    .in_(
+                        [
+                            ReportRevisionStatus
+                            .DRAFT.value,
+                            ReportRevisionStatus
+                            .UNDER_REVIEW.value,
+                            ReportRevisionStatus
+                            .REVISED.value,
+                        ]
+                    ),
+                ),
             )
             .scalar()
             or 0
@@ -209,8 +256,9 @@ class AdminDashboardService:
             ).scalar()
             or 0
         )
-        open_high_risk_operational_log_count = (
-            OperationalEventService.count_open_high_risk_events(db)
+        open_high_operational_log_count = (
+            OperationalEventService
+            .count_open_high_events(db)
         )
 
         return AdminDashboardSummary(
@@ -245,7 +293,7 @@ class AdminDashboardService:
             audit_log_count=(
                 audit_log_count
             ),
-            open_high_risk_operational_log_count=(
-                open_high_risk_operational_log_count
+            open_high_operational_log_count=(
+                open_high_operational_log_count
             ),
         )

@@ -16,6 +16,7 @@ import com.domandev.kscp.data.remote.dto.GuardianPatientSurveyDetailDto
 import com.domandev.kscp.data.remote.dto.GuardianSurveyDto
 import com.domandev.kscp.data.remote.dto.GuardianSurveyResponseCreateRequestDto
 import com.domandev.kscp.data.remote.dto.GuardianSurveyResponseDto
+import com.domandev.kscp.data.remote.dto.GuardianSurveyUpdateRequestDto
 
 interface GuardianApi {
 
@@ -88,4 +89,17 @@ interface GuardianApi {
         request:
             GuardianSurveyResponseCreateRequestDto,
     ): GuardianSurveyResponseDto
+
+    @PATCH(
+        "api/survey-responses/{responseId}",
+    )
+    suspend fun updatePatientSurvey(
+        @Path("responseId")
+        responseId: String,
+
+        @Body
+        request:
+            GuardianSurveyUpdateRequestDto,
+    ): GuardianPatientSurveyDetailDto
+
 }

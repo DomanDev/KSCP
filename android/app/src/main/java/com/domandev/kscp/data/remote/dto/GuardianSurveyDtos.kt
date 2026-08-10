@@ -111,3 +111,39 @@ data class GuardianSurveyResponseCreateRequestDto(
 
     val answers: JsonObject,
 )
+
+
+@Serializable
+data class GuardianSurveyPatientUpdateRequestDto(
+    val name: String,
+
+    @SerialName("birth_date")
+    val birthDate: String,
+
+    val gender: String,
+
+    val relation: String,
+
+    val diagnosis: String? = null,
+
+    @SerialName("cognitive_status")
+    val cognitiveStatus: String,
+
+    @SerialName("mobility_status")
+    val mobilityStatus: String,
+
+    val address: String,
+
+    val memo: String? = null,
+
+    val profile: JsonObject,
+)
+
+@Serializable
+data class GuardianSurveyUpdateRequestDto(
+    val patient:
+        GuardianSurveyPatientUpdateRequestDto,
+
+    val answers:
+        JsonObject,
+)

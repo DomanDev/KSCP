@@ -9,6 +9,7 @@ import com.domandev.kscp.data.repository.GuardianSurvey
 import com.domandev.kscp.data.repository.GuardianSurveyQuestion
 import com.domandev.kscp.data.repository.GuardianSurveyQuestionType
 import com.domandev.kscp.data.repository.GuardianSurveyRepository
+import com.domandev.kscp.data.repository.GuardianSurveyUpdateInput
 import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -98,6 +99,8 @@ class GuardianSurveyViewModel(
                                 existing,
                             answers =
                                 existingAnswers,
+                            isEditingExistingSurvey =
+                                false,
                             profileInput =
                                 existing
                                     .patient
@@ -142,6 +145,7 @@ class GuardianSurveyViewModel(
                             patient
                                 .toProfileInput(),
                         existingDetail = null,
+                        isEditingExistingSurvey = false,
                         isLoading = false,
                     )
                 }
@@ -234,7 +238,12 @@ class GuardianSurveyViewModel(
     ) {
         if (
             _uiState.value.isSubmitting ||
-            _uiState.value.hasExistingSurvey
+            (
+                _uiState.value
+                    .hasExistingSurvey &&
+                !_uiState.value
+                    .isEditingExistingSurvey
+            )
         ) {
             return
         }
@@ -298,7 +307,12 @@ class GuardianSurveyViewModel(
     ) {
         if (
             _uiState.value.isSubmitting ||
-            _uiState.value.hasExistingSurvey
+            (
+                _uiState.value
+                    .hasExistingSurvey &&
+                !_uiState.value
+                    .isEditingExistingSurvey
+            )
         ) {
             return
         }
@@ -352,7 +366,12 @@ class GuardianSurveyViewModel(
     ) {
         if (
             _uiState.value.isSubmitting ||
-            _uiState.value.hasExistingSurvey
+            (
+                _uiState.value
+                    .hasExistingSurvey &&
+                !_uiState.value
+                    .isEditingExistingSurvey
+            )
         ) {
             return
         }
@@ -366,6 +385,53 @@ class GuardianSurveyViewModel(
                 errorMessage = null,
             )
         }
+    }
+
+    fun startExistingSurveyEdit() {
+        val detail =
+            _uiState.value
+                .existingDetail
+                ?: return
+
+        if (!detail.canEdit) {
+            _uiState.update {
+                it.copy(
+                    errorMessage =
+                        detail.editBlockReason
+                            ?: "현재 설문은 수정할 수 없습니다.",
+                )
+            }
+
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                isEditingExistingSurvey =
+                    true,
+                errorMessage = null,
+                successMessage = null,
+            )
+        }
+    }
+
+    fun cancelExistingSurveyEdit() {
+        if (
+            _uiState.value.isSubmitting
+        ) {
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                isEditingExistingSurvey =
+                    false,
+                errorMessage = null,
+                successMessage = null,
+            )
+        }
+
+        loadSurvey()
     }
 
     fun submitSurvey() {
@@ -569,6 +635,318 @@ class GuardianSurveyViewModel(
                             } else {
                                 message
                             },
+                    )
+                }
+            }
+        }
+    }
+
+    fun submitExistingSurveyUpdate() {
+        val state =
+            _uiState.value
+
+        if (
+            state.isSubmitting ||
+            !state.isEditingExistingSurvey
+        ) {
+            return
+        }
+
+        val detail =
+            state.existingDetail
+                ?: return
+
+        if (!detail.canEdit) {
+            _uiState.update {
+                it.copy(
+                    isEditingExistingSurvey =
+                        false,
+                    errorMessage =
+                        detail.editBlockReason
+                            ?: "현재 설문은 수정할 수 없습니다.",
+                )
+            }
+
+            return
+        }
+
+        val survey =
+            state.survey
+                ?: return
+
+        val patient =
+            state.patient
+                ?: detail.patient
+
+        val answerValidation =
+            validateAnswers(
+                survey.questions,
+                state.answers,
+            )
+
+        if (
+            answerValidation != null
+        ) {
+            _uiState.update {
+                it.copy(
+                    errorMessage =
+                        answerValidation,
+                )
+            }
+
+            return
+        }
+
+        val profileValidation =
+            validateProfileCompatibility(
+                patient = patient,
+                survey = survey,
+                answers = state.answers,
+                profileInput =
+                    state.profileInput,
+            )
+
+        if (
+            profileValidation != null
+        ) {
+            _uiState.update {
+                it.copy(
+                    errorMessage =
+                        profileValidation,
+                )
+            }
+
+            return
+        }
+
+        val birthDate =
+            patient.birthDate
+                ?: return
+
+        val relation =
+            patient.relation
+                ?.trim()
+                .orEmpty()
+
+        val address =
+            patient.address
+                ?.trim()
+                .orEmpty()
+
+        val profile =
+            buildCompatibleProfile(
+                patient = patient,
+                survey = survey,
+                answers = state.answers,
+                profileInput =
+                    state.profileInput,
+            )
+
+        val answers =
+            buildAnswers(
+                survey.questions,
+                state.answers,
+            )
+
+        val cognitiveStatus =
+            resolveProfileText(
+                key = "cognitiveStatus",
+                patient = patient,
+                survey = survey,
+                answers = state.answers,
+            )
+                .toCognitiveStatusCode()
+                ?: return
+
+        val mobilityStatus =
+            resolveProfileText(
+                key = "mobilityType",
+                patient = patient,
+                survey = survey,
+                answers = state.answers,
+            )
+                .toMobilityStatusCode()
+                ?: return
+
+        val memo =
+            profile
+                .stringValue(
+                    "specialNote",
+                )
+                .ifBlank {
+                    profile.stringValue(
+                        "guardianRequest",
+                    )
+                }
+                .ifBlank {
+                    patient.memo.orEmpty()
+                }
+                .trim()
+                .takeIf {
+                    it.isNotBlank()
+                }
+
+        val input =
+            GuardianSurveyUpdateInput(
+                responseId =
+                    detail.response.id,
+
+                name =
+                    patient.name,
+
+                birthDate =
+                    birthDate,
+
+                gender =
+                    patient.gender
+                        .toWebGender(),
+
+                relation =
+                    relation,
+
+                diagnosis =
+                    patient.diagnosis,
+
+                cognitiveStatus =
+                    cognitiveStatus,
+
+                mobilityStatus =
+                    mobilityStatus,
+
+                address =
+                    address,
+
+                memo =
+                    memo,
+
+                profile =
+                    profile,
+
+                answers =
+                    answers,
+            )
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isSubmitting = true,
+                    errorMessage = null,
+                    successMessage = null,
+                )
+            }
+
+            try {
+                val updated =
+                    surveyRepository
+                        .updateSurvey(
+                            input,
+                        )
+
+                val refreshedSurvey =
+                    surveyRepository
+                        .getSurveyOrNull(
+                            updated
+                                .response
+                                .surveyId,
+                        )
+                        ?: survey
+
+                val refreshedAnswers =
+                    refreshedSurvey
+                        .questions
+                        .associate {
+                            question ->
+
+                            question.key to
+                                question
+                                    .toAnswerInput(
+                                        updated
+                                            .response
+                                            .answers[
+                                                question.key
+                                            ],
+                                    )
+                        }
+
+                _uiState.update {
+                    it.copy(
+                        patient =
+                            updated.patient,
+
+                        existingDetail =
+                            updated,
+
+                        survey =
+                            refreshedSurvey,
+
+                        answers =
+                            refreshedAnswers,
+
+                        profileInput =
+                            updated
+                                .patient
+                                .toProfileInput(),
+
+                        isEditingExistingSurvey =
+                            false,
+
+                        isSubmitting =
+                            false,
+
+                        errorMessage =
+                            null,
+
+                        successMessage =
+                            "환자 정보와 설문 응답을 수정했습니다.",
+                    )
+                }
+            } catch (
+                exception: Exception
+            ) {
+                if (
+                    exception is HttpException &&
+                    exception.code() == 409
+                ) {
+                    val refreshed =
+                        try {
+                            surveyRepository
+                                .getPatientSurveyOrNull(
+                                    patientId,
+                                )
+                        } catch (
+                            _: Exception
+                        ) {
+                            null
+                        }
+
+                    _uiState.update {
+                        it.copy(
+                            existingDetail =
+                                refreshed
+                                    ?: it.existingDetail,
+
+                            isEditingExistingSurvey =
+                                false,
+
+                            isSubmitting =
+                                false,
+
+                            errorMessage =
+                                refreshed
+                                    ?.editBlockReason
+                                    ?: "AI 케어 스케줄 생성이 시작된 설문은 수정할 수 없습니다.",
+                        )
+                    }
+
+                    return@launch
+                }
+
+                _uiState.update {
+                    it.copy(
+                        isSubmitting = false,
+                        errorMessage =
+                            exception
+                                .toUpdateMessage(),
                     )
                 }
             }
@@ -1668,5 +2046,41 @@ private fun Exception.toSubmitMessage():
 
         else ->
             "설문을 저장하는 중 오류가 발생했습니다."
+    }
+}
+
+private fun Exception.toUpdateMessage():
+    String {
+    return when (
+        this
+    ) {
+        is IOException ->
+            "설문을 수정할 수 없습니다. 인터넷 연결을 확인해 주세요."
+
+        is HttpException ->
+            when (
+                code()
+            ) {
+                400 ->
+                    "필수 문항 또는 설문 입력값을 다시 확인해 주세요."
+
+                401, 403 ->
+                    "설문을 수정할 권한이 없거나 로그인 정보가 만료되었습니다."
+
+                404 ->
+                    "수정할 환자 또는 설문 정보를 찾을 수 없습니다."
+
+                409 ->
+                    "AI 케어 스케줄 생성이 시작된 설문은 수정할 수 없습니다."
+
+                422 ->
+                    "환자 필수정보 또는 설문 데이터 형식을 확인해 주세요."
+
+                else ->
+                    "설문 수정에 실패했습니다."
+            }
+
+        else ->
+            "설문을 수정하는 중 오류가 발생했습니다."
     }
 }

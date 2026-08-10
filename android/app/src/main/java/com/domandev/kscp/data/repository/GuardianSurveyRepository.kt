@@ -7,6 +7,8 @@ import com.domandev.kscp.data.remote.dto.GuardianSurveyQuestionDto
 import com.domandev.kscp.data.remote.dto.GuardianSurveyResponseCreateRequestDto
 import com.domandev.kscp.data.remote.dto.GuardianSurveyResponseDto
 import com.domandev.kscp.data.remote.dto.GuardianPatientDto
+import com.domandev.kscp.data.remote.dto.GuardianSurveyPatientUpdateRequestDto
+import com.domandev.kscp.data.remote.dto.GuardianSurveyUpdateRequestDto
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -61,6 +63,32 @@ data class GuardianPatientSurveyDetail(
         GuardianSurveyResponse,
     val canEdit: Boolean,
     val editBlockReason: String?,
+)
+
+data class GuardianSurveyUpdateInput(
+    val responseId: String,
+
+    val name: String,
+
+    val birthDate: String,
+
+    val gender: String,
+
+    val relation: String,
+
+    val diagnosis: String?,
+
+    val cognitiveStatus: String,
+
+    val mobilityStatus: String,
+
+    val address: String,
+
+    val memo: String?,
+
+    val profile: JsonObject,
+
+    val answers: JsonObject,
 )
 
 class GuardianSurveyRepository(
@@ -171,6 +199,66 @@ class GuardianSurveyRepository(
             )
             .toDomain()
     }
+
+    suspend fun updateSurvey(
+        input:
+            GuardianSurveyUpdateInput,
+    ): GuardianPatientSurveyDetail {
+        return guardianApi
+            .updatePatientSurvey(
+                responseId =
+                    input.responseId,
+
+                request =
+                    GuardianSurveyUpdateRequestDto(
+                        patient =
+                            GuardianSurveyPatientUpdateRequestDto(
+                                name =
+                                    input.name.trim(),
+
+                                birthDate =
+                                    input.birthDate,
+
+                                gender =
+                                    input.gender,
+
+                                relation =
+                                    input.relation,
+
+                                diagnosis =
+                                    input.diagnosis
+                                        ?.trim()
+                                        ?.takeIf {
+                                            it.isNotBlank()
+                                        },
+
+                                cognitiveStatus =
+                                    input.cognitiveStatus,
+
+                                mobilityStatus =
+                                    input.mobilityStatus,
+
+                                address =
+                                    input.address.trim(),
+
+                                memo =
+                                    input.memo
+                                        ?.trim()
+                                        ?.takeIf {
+                                            it.isNotBlank()
+                                        },
+
+                                profile =
+                                    input.profile,
+                            ),
+
+                        answers =
+                            input.answers,
+                    ),
+            )
+            .toDomain()
+    }
+
 }
 
 private fun GuardianSurveyDto.toDomain():

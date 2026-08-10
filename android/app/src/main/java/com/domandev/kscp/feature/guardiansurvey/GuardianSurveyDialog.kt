@@ -71,7 +71,15 @@ fun GuardianSurveyDialog(
     AlertDialog(
         onDismissRequest = {
             if (!uiState.isSubmitting) {
-                onDismiss()
+                if (
+                    uiState
+                        .isEditingExistingSurvey
+                ) {
+                    surveyViewModel
+                        .cancelExistingSurveyEdit()
+                } else {
+                    onDismiss()
+                }
             }
         },
         title = {
@@ -124,7 +132,9 @@ fun GuardianSurveyDialog(
                     }
                 }
 
-                uiState.hasExistingSurvey -> {
+                uiState.hasExistingSurvey &&
+                    !uiState.isEditingExistingSurvey -> {
+
                     ExistingSurveyContent(
                         uiState =
                             uiState,
@@ -172,35 +182,97 @@ fun GuardianSurveyDialog(
             }
         },
         confirmButton = {
-            if (
-                !uiState.isLoading &&
-                !uiState.hasExistingSurvey &&
-                uiState.survey != null
-            ) {
-                Button(
-                    onClick =
-                        surveyViewModel::
-                            submitSurvey,
-                    enabled =
-                        !uiState.isSubmitting,
-                ) {
-                    if (
-                        uiState.isSubmitting
+            when {
+                uiState.isLoading -> {
+                    Unit
+                }
+
+                uiState.hasExistingSurvey &&
+                    uiState
+                        .isEditingExistingSurvey -> {
+
+                    Button(
+                        onClick =
+                            surveyViewModel::
+                                submitExistingSurveyUpdate,
+
+                        enabled =
+                            !uiState.isSubmitting,
                     ) {
-                        CircularProgressIndicator()
-                    } else {
-                        Text("설문 저장")
+                        if (
+                            uiState.isSubmitting
+                        ) {
+                            CircularProgressIndicator()
+                        } else {
+                            Text("수정 완료")
+                        }
+                    }
+                }
+
+                uiState.hasExistingSurvey -> {
+                    if (
+                        uiState
+                            .existingDetail
+                            ?.canEdit ==
+                        true
+                    ) {
+                        Button(
+                            onClick =
+                                surveyViewModel::
+                                    startExistingSurveyEdit,
+                        ) {
+                            Text("설문 수정")
+                        }
+                    }
+                }
+
+                uiState.survey != null -> {
+                    Button(
+                        onClick =
+                            surveyViewModel::
+                                submitSurvey,
+
+                        enabled =
+                            !uiState.isSubmitting,
+                    ) {
+                        if (
+                            uiState.isSubmitting
+                        ) {
+                            CircularProgressIndicator()
+                        } else {
+                            Text("설문 저장")
+                        }
                     }
                 }
             }
         },
         dismissButton = {
             TextButton(
-                onClick = onDismiss,
+                onClick = {
+                    if (
+                        uiState
+                            .isEditingExistingSurvey
+                    ) {
+                        surveyViewModel
+                            .cancelExistingSurveyEdit()
+                    } else {
+                        onDismiss()
+                    }
+                },
+
                 enabled =
                     !uiState.isSubmitting,
             ) {
-                Text("닫기")
+                Text(
+                    if (
+                        uiState
+                            .isEditingExistingSurvey
+                    ) {
+                        "수정 취소"
+                    } else {
+                        "닫기"
+                    },
+                )
             }
         },
     )
@@ -354,6 +426,22 @@ private fun NewSurveyContent(
                 item {
                     Text(
                         text = message,
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .error,
+                    )
+                }
+            }
+
+        uiState.errorMessage
+            ?.let {
+                message ->
+
+                item {
+                    Text(
+                        text =
+                            message,
                         color =
                             MaterialTheme
                                 .colorScheme

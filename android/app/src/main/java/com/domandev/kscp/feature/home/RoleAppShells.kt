@@ -57,6 +57,7 @@ import com.domandev.kscp.feature.record.CaregiverRecordHubScreen
 import com.domandev.kscp.feature.guardianpatient.GuardianPatientsScreen
 import com.domandev.kscp.data.repository.GuardianPatientRepository
 import com.domandev.kscp.data.repository.GuardianSurveyRepository
+import com.domandev.kscp.feature.guardianaiplan.GuardianAiScheduleScreen
 
 private data class RoleTab(
     val id: String,
@@ -177,10 +178,13 @@ fun GuardianAppShell(
                 )
 
             "care-plan" ->
-                FeaturePlaceholderScreen(
-                    description =
-                        "환자 설문과 승인된 케어 계획을 확인하는 화면입니다.",
-                    modifier = modifier,
+                GuardianAiScheduleScreen(
+                    patientRepository =
+                        guardianPatientRepository,
+                    surveyRepository =
+                        guardianSurveyRepository,
+                    modifier =
+                        modifier,
                 )
 
             "caregivers" ->

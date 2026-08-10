@@ -9,6 +9,8 @@ import com.domandev.kscp.data.remote.dto.GuardianSurveyResponseDto
 import com.domandev.kscp.data.remote.dto.GuardianPatientDto
 import com.domandev.kscp.data.remote.dto.GuardianSurveyPatientUpdateRequestDto
 import com.domandev.kscp.data.remote.dto.GuardianSurveyUpdateRequestDto
+import com.domandev.kscp.data.remote.dto.GuardianAiRequestDto
+import com.domandev.kscp.data.remote.dto.GuardianSurveyResponseSummaryDto
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -16,6 +18,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import retrofit2.HttpException
+
 
 enum class GuardianSurveyQuestionType {
     TEXT,
@@ -63,6 +66,26 @@ data class GuardianPatientSurveyDetail(
         GuardianSurveyResponse,
     val canEdit: Boolean,
     val editBlockReason: String?,
+)
+
+data class GuardianSurveyResponseSummary(
+    val id: String,
+    val surveyId: String,
+    val patientId: String,
+    val status: String,
+    val submittedAt: String?,
+    val createdAt: String,
+    val updatedAt: String,
+)
+
+data class GuardianAiRequest(
+    val id: String,
+    val surveyResponseId: String,
+    val aiReportId: String,
+    val status: String,
+    val approvedBy: String?,
+    val approvedAt: String?,
+    val createdAt: String,
 )
 
 data class GuardianSurveyUpdateInput(
@@ -259,6 +282,35 @@ class GuardianSurveyRepository(
             .toDomain()
     }
 
+    suspend fun getMySurveyResponseSummaries():
+        List<GuardianSurveyResponseSummary> {
+        return guardianApi
+            .getMySurveyResponseSummaries()
+            .map {
+                it.toDomain()
+            }
+    }
+
+    suspend fun getMyAiRequests():
+        List<GuardianAiRequest> {
+        return guardianApi
+            .getMyAiRequests()
+            .map {
+                it.toDomain()
+            }
+    }
+
+    suspend fun requestAiSchedule(
+        responseId: String,
+    ): GuardianAiRequest {
+        return guardianApi
+            .requestAiSchedule(
+                responseId =
+                    responseId,
+            )
+            .toDomain()
+    }
+
 }
 
 private fun GuardianSurveyDto.toDomain():
@@ -410,4 +462,37 @@ private fun JsonElement?.toChoices():
         else ->
             emptyList()
     }
+}
+
+private fun GuardianSurveyResponseSummaryDto
+    .toDomain():
+    GuardianSurveyResponseSummary {
+    return GuardianSurveyResponseSummary(
+        id = id,
+        surveyId = surveyId,
+        patientId = patientId,
+        status = status,
+        submittedAt = submittedAt,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+    )
+}
+
+private fun GuardianAiRequestDto
+    .toDomain():
+    GuardianAiRequest {
+    return GuardianAiRequest(
+        id = id,
+        surveyResponseId =
+            surveyResponseId,
+        aiReportId =
+            aiReportId,
+        status = status,
+        approvedBy =
+            approvedBy,
+        approvedAt =
+            approvedAt,
+        createdAt =
+            createdAt,
+    )
 }

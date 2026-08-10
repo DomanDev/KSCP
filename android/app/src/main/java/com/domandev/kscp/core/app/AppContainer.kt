@@ -13,7 +13,7 @@ import com.domandev.kscp.data.repository.CaregiverAssignmentRepository
 import com.domandev.kscp.data.repository.CaregiverPatientRepository
 import com.domandev.kscp.data.repository.CaregiverCareRecordRepository
 import com.domandev.kscp.data.repository.GuardianPatientRepository
-
+import com.domandev.kscp.data.repository.GuardianSurveyRepository
 
 class AppContainer(
     context: Context,
@@ -81,6 +81,12 @@ class AppContainer(
 
     val guardianPatientRepository =
         GuardianPatientRepository(
+            guardianApi =
+                guardianApi,
+        )
+    
+    val guardianSurveyRepository =
+        GuardianSurveyRepository(
             guardianApi =
                 guardianApi,
         )

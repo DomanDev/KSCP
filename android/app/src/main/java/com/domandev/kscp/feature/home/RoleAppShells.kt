@@ -56,6 +56,7 @@ import com.domandev.kscp.data.repository.CaregiverPatientRepository
 import com.domandev.kscp.feature.record.CaregiverRecordHubScreen
 import com.domandev.kscp.feature.guardianpatient.GuardianPatientsScreen
 import com.domandev.kscp.data.repository.GuardianPatientRepository
+import com.domandev.kscp.data.repository.GuardianSurveyRepository
 
 private data class RoleTab(
     val id: String,
@@ -137,6 +138,7 @@ fun GuardianAppShell(
     user: UserDto,
     authRepository: AuthRepository,
     guardianPatientRepository:  GuardianPatientRepository,
+    guardianSurveyRepository:    GuardianSurveyRepository,
     onUserUpdated: (UserDto) -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -167,7 +169,10 @@ fun GuardianAppShell(
                 
             "patients" ->
                 GuardianPatientsScreen(
-                    patientRepository = guardianPatientRepository,
+                    patientRepository =
+                        guardianPatientRepository,
+                    surveyRepository =
+                        guardianSurveyRepository,
                     modifier = modifier,
                 )
 

@@ -94,6 +94,9 @@ data class GuardianPatientsUiState(
     val draftStatusMessage:
         String? = null,
         
+    val surveyTarget:
+        GuardianPatient? = null,
+
     val successMessage:
         String? = null,
 )

@@ -1,0 +1,282 @@
+package com.domandev.kscp.data.repository
+
+import com.domandev.kscp.data.remote.api.GuardianApi
+import com.domandev.kscp.data.remote.dto.GuardianPatientSurveyDetailDto
+import com.domandev.kscp.data.remote.dto.GuardianSurveyDto
+import com.domandev.kscp.data.remote.dto.GuardianSurveyQuestionDto
+import com.domandev.kscp.data.remote.dto.GuardianSurveyResponseCreateRequestDto
+import com.domandev.kscp.data.remote.dto.GuardianSurveyResponseDto
+import com.domandev.kscp.data.remote.dto.GuardianPatientDto
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import retrofit2.HttpException
+
+enum class GuardianSurveyQuestionType {
+    TEXT,
+    TEXTAREA,
+    NUMBER,
+    SINGLE_CHOICE,
+    MULTIPLE_CHOICE,
+    BOOLEAN,
+    DATE,
+    UNSUPPORTED,
+}
+
+data class GuardianSurveyQuestion(
+    val id: String,
+    val key: String,
+    val text: String,
+    val type:
+        GuardianSurveyQuestionType,
+    val choices: List<String>,
+    val isRequired: Boolean,
+    val displayOrder: Int,
+)
+
+data class GuardianSurvey(
+    val id: String,
+    val title: String,
+    val description: String?,
+    val version: Int,
+    val questions:
+        List<GuardianSurveyQuestion>,
+)
+
+data class GuardianSurveyResponse(
+    val id: String,
+    val surveyId: String,
+    val patientId: String,
+    val status: String,
+    val submittedAt: String?,
+    val answers: JsonObject,
+)
+
+data class GuardianPatientSurveyDetail(
+    val patient: GuardianPatient,
+    val response:
+        GuardianSurveyResponse,
+    val canEdit: Boolean,
+    val editBlockReason: String?,
+)
+
+class GuardianSurveyRepository(
+    private val guardianApi:
+        GuardianApi,
+) {
+
+    suspend fun getActiveSurvey():
+        GuardianSurvey {
+        return guardianApi
+            .getActiveSurvey()
+            .toDomain()
+    }
+
+    suspend fun getSurveyOrNull(
+        surveyId: String,
+    ): GuardianSurvey? {
+        return try {
+            guardianApi
+                .getSurvey(
+                    surveyId = surveyId,
+                )
+                .toDomain()
+        } catch (
+            exception: HttpException
+        ) {
+            if (exception.code() == 404) {
+                null
+            } else {
+                throw exception
+            }
+        }
+    }
+
+    suspend fun getPatientSurveyOrNull(
+        patientId: String,
+    ): GuardianPatientSurveyDetail? {
+        return try {
+            guardianApi
+                .getPatientSurvey(
+                    patientId = patientId,
+                )
+                .toDomain()
+        } catch (
+            exception: HttpException
+        ) {
+            if (exception.code() == 404) {
+                null
+            } else {
+                throw exception
+            }
+        }
+    }
+
+    suspend fun submitSurvey(
+        surveyId: String,
+        patientId: String,
+        answers: JsonObject,
+    ): GuardianSurveyResponse {
+        return guardianApi
+            .submitSurveyResponse(
+                GuardianSurveyResponseCreateRequestDto(
+                    surveyId = surveyId,
+                    patientId = patientId,
+                    answers = answers,
+                ),
+            )
+            .toDomain()
+    }
+}
+
+private fun GuardianSurveyDto.toDomain():
+    GuardianSurvey {
+    return GuardianSurvey(
+        id = id,
+        title = title,
+        description = description,
+        version = version,
+        questions =
+            questions
+                .sortedBy {
+                    it.displayOrder
+                }
+                .map {
+                    it.toDomain()
+                },
+    )
+}
+
+private fun GuardianSurveyQuestionDto.toDomain():
+    GuardianSurveyQuestion {
+    return GuardianSurveyQuestion(
+        id = id,
+        key = questionKey,
+        text = questionText,
+        type =
+            questionType
+                .toQuestionType(),
+        choices =
+            options.toChoices(),
+        isRequired =
+            isRequired,
+        displayOrder =
+            displayOrder,
+    )
+}
+
+private fun GuardianSurveyResponseDto.toDomain():
+    GuardianSurveyResponse {
+    return GuardianSurveyResponse(
+        id = id,
+        surveyId = surveyId,
+        patientId = patientId,
+        status = status,
+        submittedAt = submittedAt,
+        answers = answers,
+    )
+}
+
+private fun GuardianPatientSurveyDetailDto.toDomain():
+    GuardianPatientSurveyDetail {
+    return GuardianPatientSurveyDetail(
+        patient =
+            patient.toGuardianPatient(),
+        response =
+            surveyResponse.toDomain(),
+        canEdit =
+            canEdit,
+        editBlockReason =
+            editBlockReason,
+    )
+}
+
+private fun GuardianPatientDto.toGuardianPatient():
+    GuardianPatient {
+    return GuardianPatient(
+        id = id,
+        guardianId = guardianId,
+        name = name,
+        birthDate = birthDate,
+        gender = gender,
+        relation = relation,
+        phone = phone,
+        diagnosis = diagnosis,
+        cognitiveStatus =
+            cognitiveStatus,
+        mobilityStatus =
+            mobilityStatus,
+        address = address,
+        memo = memo,
+        careStatus = careStatus,
+        profile = profile,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+    )
+}
+
+private fun String.toQuestionType():
+    GuardianSurveyQuestionType {
+    return when (this) {
+        "TEXT" ->
+            GuardianSurveyQuestionType.TEXT
+
+        "TEXTAREA" ->
+            GuardianSurveyQuestionType.TEXTAREA
+
+        "NUMBER" ->
+            GuardianSurveyQuestionType.NUMBER
+
+        "SINGLE_CHOICE" ->
+            GuardianSurveyQuestionType
+                .SINGLE_CHOICE
+
+        "MULTIPLE_CHOICE" ->
+            GuardianSurveyQuestionType
+                .MULTIPLE_CHOICE
+
+        "BOOLEAN" ->
+            GuardianSurveyQuestionType.BOOLEAN
+
+        "DATE" ->
+            GuardianSurveyQuestionType.DATE
+
+        else ->
+            GuardianSurveyQuestionType
+                .UNSUPPORTED
+    }
+}
+
+private fun JsonElement?.toChoices():
+    List<String> {
+    return when (this) {
+        is JsonObject ->
+            (
+                this["choices"]
+                    as? JsonArray
+            )
+                ?.mapNotNull {
+                    element ->
+                    (
+                        element
+                            as? JsonPrimitive
+                    )
+                        ?.content
+                }
+                .orEmpty()
+
+        is JsonArray ->
+            mapNotNull {
+                element ->
+                (
+                    element
+                        as? JsonPrimitive
+                )
+                    ?.content
+            }
+
+        else ->
+            emptyList()
+    }
+}

@@ -12,6 +12,10 @@ import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
 import kotlinx.serialization.json.JsonObject
+import com.domandev.kscp.data.remote.dto.GuardianPatientSurveyDetailDto
+import com.domandev.kscp.data.remote.dto.GuardianSurveyDto
+import com.domandev.kscp.data.remote.dto.GuardianSurveyResponseCreateRequestDto
+import com.domandev.kscp.data.remote.dto.GuardianSurveyResponseDto
 
 interface GuardianApi {
 
@@ -59,4 +63,29 @@ interface GuardianApi {
 
     @DELETE("api/patient-registration-drafts/me")
     suspend fun deletePatientRegistrationDraft()
+
+    @GET("api/surveys/active")
+    suspend fun getActiveSurvey():
+        GuardianSurveyDto
+
+    @GET("api/surveys/{surveyId}")
+    suspend fun getSurvey(
+        @Path("surveyId")
+        surveyId: String,
+    ): GuardianSurveyDto
+
+    @GET(
+        "api/survey-responses/patients/{patientId}",
+    )
+    suspend fun getPatientSurvey(
+        @Path("patientId")
+        patientId: String,
+    ): GuardianPatientSurveyDetailDto
+
+    @POST("api/survey-responses")
+    suspend fun submitSurveyResponse(
+        @Body
+        request:
+            GuardianSurveyResponseCreateRequestDto,
+    ): GuardianSurveyResponseDto
 }

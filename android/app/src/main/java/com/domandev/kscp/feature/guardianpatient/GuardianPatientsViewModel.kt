@@ -77,6 +77,25 @@ class GuardianPatientsViewModel(
         }
     }
 
+    fun openSurvey(
+        patient: GuardianPatient,
+    ) {
+        _uiState.update {
+            it.copy(
+                selectedPatient = null,
+                surveyTarget = patient,
+            )
+        }
+    }
+
+    fun closeSurvey() {
+        _uiState.update {
+            it.copy(
+                surveyTarget = null,
+            )
+        }
+    }
+
     fun openPatientDetail(
         patientId: String,
     ) {

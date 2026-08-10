@@ -28,11 +28,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.domandev.kscp.data.repository.GuardianPatient
 import com.domandev.kscp.data.repository.GuardianPatientRepository
+import com.domandev.kscp.data.repository.GuardianSurveyRepository
+import com.domandev.kscp.feature.guardiansurvey.GuardianSurveyDialog
 
 @Composable
 fun GuardianPatientsScreen(
     patientRepository:
         GuardianPatientRepository,
+    surveyRepository:
+        GuardianSurveyRepository,
     modifier: Modifier = Modifier,
 ) {
     val viewModel:
@@ -156,6 +160,11 @@ fun GuardianPatientsScreen(
 
             GuardianPatientDetailDialog(
                 patient = patient,
+                onSurvey = {
+                    viewModel.openSurvey(
+                        patient,
+                    )
+                },
                 onEdit = {
                     viewModel
                         .openEditDialog(
@@ -171,6 +180,23 @@ fun GuardianPatientsScreen(
                 onDismiss =
                     viewModel::
                         closePatientDetail,
+            )
+        }
+
+    uiState.surveyTarget
+        ?.let {
+            patient ->
+
+            GuardianSurveyDialog(
+                patientId =
+                    patient.id,
+                patientName =
+                    patient.name,
+                surveyRepository =
+                    surveyRepository,
+                onDismiss =
+                    viewModel::
+                        closeSurvey,
             )
         }
 
@@ -651,6 +677,7 @@ private fun GuardianPatientCard(
 @Composable
 private fun GuardianPatientDetailDialog(
     patient: GuardianPatient,
+    onSurvey: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
@@ -755,11 +782,20 @@ private fun GuardianPatientDetailDialog(
             }
         },
         confirmButton = {
-            TextButton(
-                onClick =
-                    onEdit,
-            ) {
-                Text("수정")
+            Row {
+                TextButton(
+                    onClick =
+                        onSurvey,
+                ) {
+                    Text("설문 정보")
+                }
+
+                TextButton(
+                    onClick =
+                        onEdit,
+                ) {
+                    Text("수정")
+                }
             }
         },
         dismissButton = {

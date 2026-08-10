@@ -46,6 +46,11 @@ class MainActivity : ComponentActivity() {
             application
                 .container
                 .caregiverPatientRepository
+        
+        val guardianSurveyRepository =
+            application
+                .container
+                .guardianSurveyRepository
 
         val guardianPatientRepository =
             application
@@ -78,6 +83,8 @@ class MainActivity : ComponentActivity() {
                         patientRepository,
                     guardianPatientRepository =
                         guardianPatientRepository,
+                    guardianSurveyRepository =
+                        guardianSurveyRepository,
                 )
             }
         }

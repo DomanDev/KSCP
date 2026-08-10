@@ -26,6 +26,16 @@ export type ScheduleChecklistProgress = {
   rate: number;
 };
 
+export type TodayChecklistState =
+  | "PENDING"
+  | "COMPLETED"
+  | "NO_TASKS";
+
+export type TodayChecklistSummary =
+  ScheduleChecklistProgress & {
+    state: TodayChecklistState;
+  };
+
 export function isScheduleChecklistTask(
   task: ScheduleTask
 ) {
@@ -191,6 +201,39 @@ export function getScheduleChecklistProgress(
             ) * 100
           )
         : 0,
+  };
+}
+
+export function getTodayChecklistSummary(
+  row: AssignedPatientWithSchedule,
+  record: CareRecordResponse | null
+): TodayChecklistSummary {
+  const progress =
+    getScheduleChecklistProgress(
+      row,
+      record
+    );
+
+  if (progress.total === 0) {
+    return {
+      ...progress,
+      state: "NO_TASKS",
+    };
+  }
+
+  if (
+    progress.completed ===
+    progress.total
+  ) {
+    return {
+      ...progress,
+      state: "COMPLETED",
+    };
+  }
+
+  return {
+    ...progress,
+    state: "PENDING",
   };
 }
 

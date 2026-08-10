@@ -13,13 +13,16 @@ import {
 
 import {
   buildScheduleChecklistItemId,
+  getTodayChecklistSummary,
   getScheduleTaskTitle,
   isScheduleChecklistTask,
   parseStoredScheduleChecklist,
+  type TodayChecklistState,
 } from "../_lib/checklist";
 
 import {
   getAgeText,
+  getCareRecordsForDate,
   getDailyCareRecord,
   getGenderText,
   getKoreaDateKey,
@@ -27,6 +30,7 @@ import {
   loadAssignedPatientsWithSchedules,
   upsertDailyScheduleChecklist,
   type AssignedPatientWithSchedule,
+  type CareRecordResponse,
 } from "../_lib/caregiverApi";
 
 type ChecklistItem = {
@@ -38,6 +42,28 @@ type ChecklistItem = {
   category: string | null;
   priority: string | null;
   required: boolean;
+};
+
+type ChecklistPatientOption = {
+  row: AssignedPatientWithSchedule;
+  state: TodayChecklistState;
+  completed: number;
+  total: number;
+};
+
+const checklistStateOrder: TodayChecklistState[] = [
+  "PENDING",
+  "COMPLETED",
+  "NO_TASKS",
+];
+
+const checklistStateLabels: Record<
+  TodayChecklistState,
+  string
+> = {
+  PENDING: "진행 필요",
+  COMPLETED: "오늘 완료",
+  NO_TASKS: "오늘 일정 없음",
 };
 
 export default function CaregiverChecklistPage() {
@@ -57,6 +83,16 @@ export default function CaregiverChecklistPage() {
     checkedIds,
     setCheckedIds,
   ] = useState<string[]>([]);
+
+  const [
+    dailyRecords,
+    setDailyRecords,
+  ] = useState<CareRecordResponse[]>([]);
+
+  const [
+    isProgressUnavailable,
+    setIsProgressUnavailable,
+  ] = useState(false);
 
   const [
     isChecklistLoading,
@@ -112,14 +148,51 @@ export default function CaregiverChecklistPage() {
         setIsLoading(true);
         setErrorMessage("");
 
-        const result =
-          await loadAssignedPatientsWithSchedules();
+        const todayKey =
+          getKoreaDateKey();
+
+        const [
+          result,
+          recordsResult,
+        ] = await Promise.all([
+          loadAssignedPatientsWithSchedules(),
+          getCareRecordsForDate(
+            todayKey
+          )
+            .then((records) => ({
+              records,
+              unavailable: false,
+            }))
+            .catch((error) => {
+              console.error(
+                "[CHECKLIST_PROGRESS_LOAD_FAILED]",
+                {
+                  status:
+                    error instanceof
+                      ApiError
+                      ? error.status
+                      : "UNKNOWN",
+                }
+              );
+
+              return {
+                records: [],
+                unavailable: true,
+              };
+            }),
+        ]);
 
         if (!isMounted) {
           return;
         }
 
         setRows(result);
+        setDailyRecords(
+          recordsResult.records
+        );
+        setIsProgressUnavailable(
+          recordsResult.unavailable
+        );
 
         const requestedPatientId =
           new URLSearchParams(
@@ -208,6 +281,39 @@ export default function CaregiverChecklistPage() {
         selectedPatientId,
       ]
     );
+
+  const checklistPatientOptions =
+    useMemo(() => {
+      const recordsByAssignment =
+        new Map(
+          dailyRecords.map(
+            (record) => [
+              record.assignment_id,
+              record,
+            ]
+          )
+        );
+
+      return rows.map(
+        (row): ChecklistPatientOption => {
+          const summary =
+            getTodayChecklistSummary(
+              row,
+              recordsByAssignment.get(
+                row.patient.assignment_id
+              ) ?? null
+            );
+
+          return {
+            row,
+            state: summary.state,
+            completed:
+              summary.completed,
+            total: summary.total,
+          };
+        }
+      );
+    }, [rows, dailyRecords]);
 
   const checklistItems =
     useMemo(
@@ -515,6 +621,17 @@ export default function CaregiverChecklistPage() {
       setSaveMessage(
         "오늘의 체크리스트를 저장했습니다."
       );
+
+      setDailyRecords(
+        (current) => [
+          ...current.filter(
+            (record) =>
+              record.assignment_id !==
+              result.assignment_id
+          ),
+          result,
+        ]
+      );
     } catch (error) {
       console.error(
         "[CHECKLIST_SAVE_FAILED]",
@@ -594,9 +711,11 @@ export default function CaregiverChecklistPage() {
         />
       ) : (
         <>
-          <section className="mb-5 grid gap-4 lg:grid-cols-[320px_1fr]">
+          <section className="mb-5 grid gap-4 lg:grid-cols-[minmax(380px,0.9fr)_minmax(0,1.6fr)] xl:grid-cols-[440px_minmax(0,1fr)]">
             <PatientSelectionCard
-              rows={rows}
+              options={
+                checklistPatientOptions
+              }
               selectedPatientId={
                 selectedPatientId
               }
@@ -605,6 +724,9 @@ export default function CaregiverChecklistPage() {
               }
               onPatientChange={
                 handlePatientChange
+              }
+              isProgressUnavailable={
+                isProgressUnavailable
               }
             />
 
@@ -662,13 +784,13 @@ export default function CaregiverChecklistPage() {
 }
 
 function PatientSelectionCard({
-  rows,
+  options,
   selectedPatientId,
   selectedRow,
   onPatientChange,
+  isProgressUnavailable,
 }: {
-  rows:
-    AssignedPatientWithSchedule[];
+  options: ChecklistPatientOption[];
 
   selectedPatientId: string;
 
@@ -679,6 +801,8 @@ function PatientSelectionCard({
   onPatientChange: (
     patientId: string
   ) => void;
+
+  isProgressUnavailable: boolean;
 }) {
   return (
     <article className="rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm">
@@ -698,32 +822,67 @@ function PatientSelectionCard({
           }
           className="mt-3 w-full rounded-xl border border-[#ddcdbd] bg-white px-4 py-3 text-sm outline-none transition focus:border-[#b85c3d] focus:ring-2 focus:ring-[#b85c3d]/20"
         >
-          {rows.map(
-            (row) => (
-              <option
-                key={
-                  row.patient
-                    .patient_id
-                }
-                value={
-                  row.patient
-                    .patient_id
-                }
-              >
-                {
-                  row.patient
-                    .patient_name
-                }
+          {checklistStateOrder.map(
+            (state) => {
+              const groupedOptions =
+                options.filter(
+                  (option) =>
+                    option.state ===
+                    state
+                );
 
-                {row.patient
-                  .guardian_phone
-                  ? ` (${row.patient.guardian_phone})`
-                  : ""}
-              </option>
-            )
+              if (
+                groupedOptions.length ===
+                0
+              ) {
+                return null;
+              }
+
+              return (
+                <optgroup
+                  key={state}
+                  label={`${checklistStateLabels[state]} (${groupedOptions.length})`}
+                >
+                  {groupedOptions.map(
+                    (option) => (
+                      <option
+                        key={
+                          option.row
+                            .patient
+                            .patient_id
+                        }
+                        value={
+                          option.row
+                            .patient
+                            .patient_id
+                        }
+                      >
+                        {`[${checklistStateLabels[state]}] ${option.row.patient.patient_name}`}
+                        {state !==
+                        "NO_TASKS"
+                          ? ` · ${option.completed}/${option.total} 완료`
+                          : " · 예정된 돌봄 없음"}
+                        {option.row.patient
+                          .guardian_phone
+                          ? ` · ${option.row.patient.guardian_phone}`
+                          : ""}
+                      </option>
+                    )
+                  )}
+                </optgroup>
+              );
+            }
           )}
         </select>
       </label>
+
+      {isProgressUnavailable && (
+        <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
+          오늘의 저장 상태를 불러오지
+          못해 일정이 있는 환자는 진행
+          필요로 표시했습니다.
+        </p>
+      )}
 
       {selectedRow && (
         <div className="mt-5 rounded-2xl bg-[#fffaf6] p-4">

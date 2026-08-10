@@ -17,6 +17,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -59,6 +60,13 @@ fun GuardianSurveyDialog(
             .uiState
             .collectAsStateWithLifecycle()
             .value
+
+    LaunchedEffect(
+        patientId,
+    ) {
+        surveyViewModel
+            .loadSurvey()
+    }
 
     AlertDialog(
         onDismissRequest = {
@@ -127,18 +135,38 @@ fun GuardianSurveyDialog(
                     NewSurveyContent(
                         uiState =
                             uiState,
+
                         onTextChange =
                             surveyViewModel::
                                 updateTextAnswer,
+
                         onSingleChoice =
                             surveyViewModel::
                                 selectSingleChoice,
+
                         onMultipleChoice =
                             surveyViewModel::
                                 toggleMultipleChoice,
+
                         onBooleanChange =
                             surveyViewModel::
                                 updateBooleanAnswer,
+
+                        onPrimaryGuardianNameChange =
+                            surveyViewModel::
+                                updatePrimaryGuardianName,
+
+                        onPrimaryGuardianPhoneChange =
+                            surveyViewModel::
+                                updatePrimaryGuardianPhone,
+
+                        onSafetyDeviceToggle =
+                            surveyViewModel::
+                                toggleSafetyDevice,
+
+                        onEmergencyDecisionChange =
+                            surveyViewModel::
+                                updateEmergencyDecision,
                     )
                 }
             }
@@ -182,14 +210,30 @@ fun GuardianSurveyDialog(
 private fun NewSurveyContent(
     uiState:
         GuardianSurveyUiState,
+
     onTextChange:
         (String, String) -> Unit,
+
     onSingleChoice:
         (String, String) -> Unit,
+
     onMultipleChoice:
         (String, String) -> Unit,
+
     onBooleanChange:
         (String, Boolean) -> Unit,
+
+    onPrimaryGuardianNameChange:
+        (String) -> Unit,
+
+    onPrimaryGuardianPhoneChange:
+        (String) -> Unit,
+
+    onSafetyDeviceToggle:
+        (String) -> Unit,
+
+    onEmergencyDecisionChange:
+        (String) -> Unit,
 ) {
     val survey =
         uiState.survey
@@ -230,6 +274,28 @@ private fun NewSurveyContent(
                                 .onSurfaceVariant,
                     )
                 }
+        }
+
+        item {
+            SurveyRequiredProfileSection(
+                profileInput =
+                    uiState.profileInput,
+
+                onPrimaryGuardianNameChange =
+                    onPrimaryGuardianNameChange,
+
+                onPrimaryGuardianPhoneChange =
+                    onPrimaryGuardianPhoneChange,
+
+                onSafetyDeviceToggle =
+                    onSafetyDeviceToggle,
+
+                onEmergencyDecisionChange =
+                    onEmergencyDecisionChange,
+
+                enabled =
+                    !uiState.isSubmitting,
+            )
         }
 
         items(
@@ -310,6 +376,217 @@ private fun NewSurveyContent(
                     )
                 }
             }
+    }
+}
+
+private val surveySafetyDeviceOptions =
+    listOf(
+        "없음",
+        "화장실 안전바",
+        "미끄럼 방지 매트",
+        "야간 조명",
+        "복도 손잡이",
+    )
+
+private val emergencyDecisionOptions =
+    listOf(
+        "간병인 판단",
+        "가족 승인",
+    )
+
+@Composable
+private fun SurveyRequiredProfileSection(
+    profileInput:
+        GuardianSurveyProfileInput,
+
+    onPrimaryGuardianNameChange:
+        (String) -> Unit,
+
+    onPrimaryGuardianPhoneChange:
+        (String) -> Unit,
+
+    onSafetyDeviceToggle:
+        (String) -> Unit,
+
+    onEmergencyDecisionChange:
+        (String) -> Unit,
+
+    enabled: Boolean,
+) {
+    Column(
+        modifier =
+            Modifier.fillMaxWidth(),
+        verticalArrangement =
+            Arrangement.spacedBy(
+                12.dp,
+            ),
+    ) {
+        Text(
+            text =
+                "보호자 · 안전 필수정보",
+            style =
+                MaterialTheme
+                    .typography
+                    .titleMedium,
+            fontWeight =
+                FontWeight.Bold,
+        )
+
+        Text(
+            text =
+                "웹과 동일한 케어 정보 구조를 유지하기 위해 설문 제출 전 필요한 정보입니다.",
+            color =
+                MaterialTheme
+                    .colorScheme
+                    .onSurfaceVariant,
+        )
+
+        OutlinedTextField(
+            value =
+                profileInput
+                    .primaryGuardianName,
+            onValueChange =
+                onPrimaryGuardianNameChange,
+            modifier =
+                Modifier.fillMaxWidth(),
+            label = {
+                Text(
+                    "주 보호자 성함 *",
+                )
+            },
+            enabled =
+                enabled,
+            singleLine =
+                true,
+        )
+
+        OutlinedTextField(
+            value =
+                profileInput
+                    .primaryGuardianPhone,
+            onValueChange =
+                onPrimaryGuardianPhoneChange,
+            modifier =
+                Modifier.fillMaxWidth(),
+            label = {
+                Text(
+                    "주 보호자 연락처 *",
+                )
+            },
+            placeholder = {
+                Text(
+                    "010-0000-0000",
+                )
+            },
+            keyboardOptions =
+                KeyboardOptions(
+                    keyboardType =
+                        KeyboardType.Phone,
+                ),
+            enabled =
+                enabled,
+            singleLine =
+                true,
+        )
+
+        Text(
+            text =
+                "안전장치 *",
+            fontWeight =
+                FontWeight.SemiBold,
+        )
+
+        Column(
+            verticalArrangement =
+                Arrangement.spacedBy(
+                    6.dp,
+                ),
+        ) {
+            surveySafetyDeviceOptions
+                .forEach {
+                    option ->
+
+                    val noneSelected =
+                        "없음" in
+                            profileInput
+                                .safetyDevices
+
+                    FilterChip(
+                        selected =
+                            option in
+                                profileInput
+                                    .safetyDevices,
+                        onClick = {
+                            onSafetyDeviceToggle(
+                                option,
+                            )
+                        },
+                        label = {
+                            Text(
+                                option,
+                            )
+                        },
+                        enabled =
+                            enabled &&
+                                (
+                                    option ==
+                                        "없음" ||
+                                    !noneSelected
+                                ),
+                    )
+                }
+        }
+
+        Text(
+            text =
+                "119 호출 권한 *",
+            fontWeight =
+                FontWeight.SemiBold,
+        )
+
+        Row(
+            horizontalArrangement =
+                Arrangement.spacedBy(
+                    8.dp,
+                ),
+        ) {
+            emergencyDecisionOptions
+                .forEach {
+                    option ->
+
+                    FilterChip(
+                        selected =
+                            profileInput
+                                .emergencyDecision ==
+                                option,
+                        onClick = {
+                            onEmergencyDecisionChange(
+                                option,
+                            )
+                        },
+                        label = {
+                            Text(
+                                option,
+                            )
+                        },
+                        enabled =
+                            enabled,
+                    )
+                }
+        }
+
+        Text(
+            text =
+                "환자 생년월일·성별·관계·주소는 환자 기본정보에 저장된 값을 사용합니다.",
+            style =
+                MaterialTheme
+                    .typography
+                    .bodySmall,
+            color =
+                MaterialTheme
+                    .colorScheme
+                    .onSurfaceVariant,
+        )
     }
 }
 

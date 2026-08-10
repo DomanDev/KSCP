@@ -11,6 +11,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import retrofit2.HttpException
 
 enum class GuardianSurveyQuestionType {
@@ -65,6 +67,47 @@ class GuardianSurveyRepository(
     private val guardianApi:
         GuardianApi,
 ) {
+        suspend fun getPatient(
+            patientId: String,
+        ): GuardianPatient {
+            return guardianApi
+                .getMyPatient(
+                    patientId = patientId,
+                )
+                .toGuardianPatient()
+        }
+
+        suspend fun updatePatientSurveyProfile(
+            patientId: String,
+            cognitiveStatus: String,
+            mobilityStatus: String,
+            profile: JsonObject,
+        ): GuardianPatient {
+            val request =
+                buildJsonObject {
+                    put(
+                        "cognitive_status",
+                        cognitiveStatus,
+                    )
+
+                    put(
+                        "mobility_status",
+                        mobilityStatus,
+                    )
+
+                    put(
+                        "profile",
+                        profile,
+                    )
+                }
+
+            return guardianApi
+                .updatePatient(
+                    patientId = patientId,
+                    request = request,
+                )
+                .toGuardianPatient()
+        }
 
     suspend fun getActiveSurvey():
         GuardianSurvey {

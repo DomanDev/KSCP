@@ -1,5 +1,6 @@
 package com.domandev.kscp.feature.guardiansurvey
 
+import com.domandev.kscp.data.repository.GuardianPatient
 import com.domandev.kscp.data.repository.GuardianPatientSurveyDetail
 import com.domandev.kscp.data.repository.GuardianSurvey
 
@@ -12,7 +13,25 @@ data class GuardianSurveyAnswerInput(
         Boolean? = null,
 )
 
+data class GuardianSurveyProfileInput(
+    val primaryGuardianName:
+        String = "",
+
+    val primaryGuardianPhone:
+        String = "",
+
+    val safetyDevices:
+        Set<String> =
+        emptySet(),
+
+    val emergencyDecision:
+        String = "",
+)
+
 data class GuardianSurveyUiState(
+    val patient:
+        GuardianPatient? = null,
+
     val survey:
         GuardianSurvey? = null,
 
@@ -21,8 +40,15 @@ data class GuardianSurveyUiState(
         null,
 
     val answers:
-        Map<String, GuardianSurveyAnswerInput> =
+        Map<
+            String,
+            GuardianSurveyAnswerInput
+        > =
         emptyMap(),
+
+    val profileInput:
+        GuardianSurveyProfileInput =
+        GuardianSurveyProfileInput(),
 
     val isLoading:
         Boolean = true,

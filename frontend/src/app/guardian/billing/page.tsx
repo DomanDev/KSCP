@@ -28,7 +28,6 @@ type BillingCostPreviewRow = {
   memo: string | null;
   care_record_count: number;
   recorded_minutes: number | null;
-  needs_manual_hours: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -126,15 +125,15 @@ export default function GuardianBillingPage() {
       (row) => getHourlyRate(row) > 0
     ).length;
 
-    const manualHourCount = rows.filter(
-      (row) => row.needs_manual_hours
+    const completedAssignmentCount = rows.filter(
+      (row) => row.status === "COMPLETED"
     ).length;
 
     return {
       assignmentCount: rows.length,
       recordCount,
       configuredRateCount,
-      manualHourCount,
+      completedAssignmentCount,
     };
   }, [rows]);
 
@@ -229,9 +228,9 @@ export default function GuardianBillingPage() {
           valueClassName="text-emerald-500"
         />
         <SummaryCard
-          label="시간 입력 필요"
-          value={`${summary.manualHourCount}건`}
-          valueClassName="text-orange-500"
+          label="완료 배정"
+          value={`${summary.completedAssignmentCount}건`}
+          valueClassName="text-slate-500"
         />
       </section>
 
@@ -271,14 +270,13 @@ export default function GuardianBillingPage() {
         )}
 
         <div className="overflow-x-auto p-4">
-          <table className="w-full min-w-[1080px] text-left text-sm">
+          <table className="w-full min-w-[960px] text-left text-sm">
             <thead className="bg-slate-50 text-slate-600">
               <tr>
                 <th className="px-4 py-3 font-semibold">환자 / 간병인</th>
                 <th className="px-4 py-3 font-semibold">배정 기간</th>
                 <th className="px-4 py-3 font-semibold">기록</th>
                 <th className="px-4 py-3 font-semibold">시급</th>
-                <th className="px-4 py-3 font-semibold">계산 상태</th>
                 <th className="px-4 py-3 font-semibold">상태</th>
                 <th className="px-4 py-3 font-semibold">액션</th>
               </tr>
@@ -288,7 +286,7 @@ export default function GuardianBillingPage() {
               {isLoading ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={6}
                     className="px-4 py-14 text-center text-sm text-slate-400"
                   >
                     비용 계산 데이터를 불러오는 중입니다.
@@ -329,18 +327,6 @@ export default function GuardianBillingPage() {
                       {getHourlyRate(row) > 0
                         ? `${formatWon(getHourlyRate(row))}원`
                         : "미설정"}
-                    </td>
-
-                    <td className="px-4 py-4">
-                      {row.recorded_minutes === null ? (
-                        <span className="rounded-md border border-orange-200 bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-600">
-                          시간 입력 필요
-                        </span>
-                      ) : (
-                        <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-600">
-                          자동 계산 가능
-                        </span>
-                      )}
                     </td>
 
                     <td className="px-4 py-4">
@@ -547,8 +533,8 @@ function AssignmentDetailDrawer({
             <h3 className="font-bold text-blue-900">연동 상태</h3>
             <p className="mt-2 text-sm leading-6 text-blue-700">
               환자명, 간병인명, 배정 기간, 시급, 돌봄 기록 수는 백엔드에서
-              조회합니다. 현재 돌봄 기록 테이블에는 근무 시작/종료 시간이 없어
-              계산 시간은 비용 계산 화면에서 입력합니다.
+              조회합니다. 근무 시간이 연동되기 전까지 비용 계산 화면에서 시간을
+              직접 입력할 수 있습니다.
             </p>
           </section>
         </div>
@@ -668,8 +654,7 @@ function AssignmentCostDrawer({
                   환자-배정인 비용 계산 결과
                 </h3>
                 <p className="mt-2 text-sm text-slate-500">
-                  배정 시급과 입력한 돌봄 시간을 기준으로 산정한 예상
-                  비용입니다.
+                  배정 시급과 돌봄 시간을 기준으로 산정한 예상 비용입니다.
                 </p>
               </div>
 
@@ -699,9 +684,9 @@ function AssignmentCostDrawer({
           <section className="cost-print-card mt-5 rounded-2xl border border-[#ead7c8] bg-[#fffaf6] p-5">
             <h3 className="font-bold text-slate-800">계산 기준</h3>
             <p className="mt-2 text-sm leading-6 text-slate-500">
-              시급은 백엔드의 배정 정보에서 가져옵니다. 현재 돌봄 기록에는
-              근무 시작/종료 시간 필드가 없어, 완료된 기록 수를 참고하고
-              계산 시간은 직접 입력합니다.
+              시급은 백엔드의 배정 정보에서 가져옵니다. 기록된 근무 시간이
+              있으면 해당 시간을 우선 사용하고, 없으면 돌봄 일수와 1일 기본
+              돌봄 시간을 직접 입력해 계산합니다.
             </p>
           </section>
 
@@ -798,8 +783,8 @@ function AssignmentCostDrawer({
             <h3 className="font-bold text-blue-900">연동 기준</h3>
             <p className="mt-2 text-sm leading-6 text-blue-700">
               환자, 간병인, 배정 기간, 시급, 돌봄 기록 수는 백엔드에서
-              조회합니다. 정확한 자동 시간 계산은 돌봄 기록에 근무 시작/종료
-              시간 또는 근무 분 단위 필드가 추가된 뒤 연동할 수 있습니다.
+              조회합니다. 근무 시간 자동 계산은 돌봄 기록의 근무 시간 필드가
+              비용 계산 API에 반영된 뒤 정확하게 적용됩니다.
             </p>
           </section>
 
@@ -1020,6 +1005,7 @@ function formatNumber(value: number) {
 }
 
 function formatShortDate(value: string) {
-  const [, month, day] = value.split("-");
+  const [year, month, day] = value.split("-");
+  if (!year || !month || !day) return value;
   return `${month}.${day}`;
 }

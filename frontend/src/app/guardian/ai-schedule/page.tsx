@@ -97,7 +97,6 @@ type UserResultApiResponse = {
 
 type CareScheduleTypeId =
   | "comprehensive"
-  | "practical"
   | "cognitive"
   | "functional";
 
@@ -192,23 +191,13 @@ const RESULT_WARNING =
 const careScheduleTypeOptions: CareScheduleTypeOption[] = [
   {
     id: "comprehensive",
-    title: "종합 케어형",
+    title: "기본 돌봄형",
     subtitle: "기본 돌봄 전체 반영",
     description:
       "식사, 위생, 수면, 이동, 복약 알림 등 기본 돌봄 요소와 환자별 주의사항을 전체적으로 반영합니다.",
     emphasis: ["식사", "위생", "수면", "이동", "복약 알림", "주의사항"],
     promptGuide:
       "기본 돌봄 요소와 환자별 주의사항을 균형 있게 반영한 케어 스케줄을 생성합니다.",
-  },
-  {
-    id: "practical",
-    title: "간단 실무형",
-    subtitle: "현장 수행 중심",
-    description:
-      "간병인이 현장에서 바로 확인할 수 있도록 핵심 업무와 체크리스트 중심으로 단순화합니다.",
-    emphasis: ["핵심 업무", "체크리스트", "수행 순서", "짧은 문장"],
-    promptGuide:
-      "현장에서 바로 수행 가능한 핵심 업무와 체크리스트 중심의 케어 스케줄을 생성합니다.",
   },
   {
     id: "cognitive",
@@ -361,7 +350,10 @@ export default function GuardianAiSchedulePage() {
 
       const createdRequest = await apiClient<AIRequestApiResponse>(
         `/api/ai-requests/from-response/${selectedSurveyResponse.id}`,
-        { method: "POST" }
+        {
+          method: "POST",
+          body: JSON.stringify({ schedule_type_ids: selectedTypeIds }), // 유형 배열 전달
+        }
       );
 
       setAiRequests((current) => [
@@ -596,7 +588,7 @@ function AiScheduleTypeRequestModal({
   onClose: () => void;
   onSubmit: (selectedTypeIds: CareScheduleTypeId[]) => void;
 }) {
-  const [selectedTypeIds, setSelectedTypeIds] = useState<CareScheduleTypeId[]>(["comprehensive"]);
+  const [selectedTypeIds, setSelectedTypeIds] = useState<CareScheduleTypeId[]>([]);
 
   const selectedOptions = careScheduleTypeOptions.filter((option) =>
     selectedTypeIds.includes(option.id)

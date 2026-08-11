@@ -108,6 +108,9 @@ class AIReportService:
             result = provider_response.result_dict()
             token_usage = provider_response.token_usage_dict()
         except Exception as exc:
+            # 원본 에러 메시지를 터미널에 강제로 출력해서 확인합니다.
+            print(f"=== [AI GENERATION ERROR DETAILS] ===: {repr(exc)}")
+            
             AIReportService.store_failed_result(report, str(exc))
             return report
 
@@ -123,6 +126,7 @@ class AIReportService:
         db: Session,
         survey_response_id: UUID,
         *,
+        schedule_type_ids: list[str] | None = None, # 인자 추가
         provider: str = DEFAULT_PROVIDER,
         model_name: str | None = DEFAULT_MODEL_NAME,
         prompt_version: str = DEFAULT_PROMPT_VERSION,
@@ -137,6 +141,15 @@ class AIReportService:
         if survey_response.patient and hasattr(survey_response.patient, "name"):
             patient_name = survey_response.patient.name
 
+        # 입력 데이터 요약 생성
+        input_summary = prompt_builder.build_input_summary(
+            survey_response, 
+            patient_name=patient_name
+        )
+        #선택한 스케줄 유형이 있으면 데이터에 포함
+        if schedule_type_ids:
+            input_summary["schedule_type_ids"] = schedule_type_ids
+
         report = AIReport(
             survey_response_id=survey_response.id,
             user_id=survey_response.user_id,
@@ -144,10 +157,7 @@ class AIReportService:
             model_name=model_name,
             prompt_version=prompt_version,
             # [변경점 3] 추출된 환자 이름을 빌더에 주입하여 프롬프트 상의 실명을 원천 마스킹합니다.
-            prompt_input_summary=prompt_builder.build_input_summary(
-                survey_response, 
-                patient_name=patient_name
-            ),
+            prompt_input_summary=input_summary,
             generation_status=AIReportGenerationStatus.PENDING.value,
         )
         db.add(report)

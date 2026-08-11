@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from app.schemas.ai_report import AI_REPORT_OUTPUT_FORMAT, AIReportOutput
 from app.services.ai_provider import AIProviderResponse
 from app.services.ai_request_builder import AIReportRequestBuilder
-
+from app.utils.prompt_loader import load_prompt_by_types
 logger = logging.getLogger(__name__)
 
 
@@ -109,24 +109,18 @@ class OpenAIProvider:
     def _build_openai_payload(self, request: dict[str, Any]) -> dict[str, Any]:
         prompt_input = request.get("input", request)
         
+        # 1. 입력 데이터에서 schedule_type_ids 추출
+        schedule_type_ids = prompt_input.get("schedule_type_ids", [])
+        
+        # 2. 유형에 맞는 프롬프트 파일 내용 로드
+        system_prompt_content = load_prompt_by_types(schedule_type_ids)
+
         payload = {
             "model": self.model_name,
             "messages": [
                 {
                     "role": "system",
-"content": (
-            "당신은 전문 홈케어 코디네이터입니다. 제공된 데이터를 분석하여 요건에 맞는 돌봄 리포트 JSON을 생성하십시오.\n\n"
-            "필수 준수 규칙:\n"
-            "1. 모든 내용은 비의료적 생활 보조 및 안전 케어로 작성하고, 호칭은 '어르신'으로 통일합니다.\n"
-            "2. weeklySchedule은 월요일부터 일요일까지 **정확히 7일간의 요일별 스케줄 배열**로 구성되어야 합니다.\n"
-            "3. **각 요일별 스케줄은 아침 기상부터 밤 취침까지 하루 일과가 공백 없이 촘촘하게 이어지도록 최소 8~9개 이상의 상세 타스크로 풍성하게 구성하십시오.**(취침까지 1시간 이상의 공백이 없도록 구성하십시오.)\n"
-            "4. **각 요일별 tasks 배열 내의 항목들은 반드시 시간순(오름차순)으로 완벽하게 정렬되어야 합니다.** (시간이 뒤죽박죽 섞이지 않도록 구성하십시오.)\n"
-            "5. 스케줄 내 모든 TaskItem의 priority 값은 반드시 '필수', '권장', '선택' 중 하나여야 합니다.\n"
-            "6. vipPlan 내의 detailedCareRisks는 risk_factor, trigger_condition, prevention_guide 필드를 가진 객체 리스트로 작성하십시오.\n"
-            "7. emergencyProtocol은 designated_hospital, first_action, crucial_info 필드를 빠짐없이 채워 넣으십시오.\n"
-
-
-                    )
+                    "content": system_prompt_content
                 },
                 {
                     "role": "user",

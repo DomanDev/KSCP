@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import get_db, require_guardian
-from app.schemas.ai_request import AIRequestRead
+from app.schemas.ai_request import AIRequestRead,AIRequestCreate
 from app.models.audit_log import AuditActorRole, AuditLogAction, AuditTargetType
 from app.models.user import User
 from app.models.survey import SurveyResponse
@@ -35,6 +35,7 @@ logger = logging.getLogger(__name__)
 )
 def create_ai_request(
     response_id: UUID,
+    payload: AIRequestCreate,
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_guardian),
@@ -101,6 +102,7 @@ def create_ai_request(
             AIReportService.create_pending_report_from_response(
                 db,
                 response_id,
+                schedule_type_ids=payload.schedule_type_ids,
             )
         )
 
@@ -112,6 +114,7 @@ def create_ai_request(
             survey_response_id=survey_response.id,
             ai_report_id=report.id,
             status=AIRequestStatus.REQUESTED.value,
+            schedule_type_ids=payload.schedule_type_ids,  # 사용자가 선택한 스케줄 유형 배열 저장[cite: 7
         )
 
         db.add(ai_request)
@@ -273,6 +276,7 @@ def create_ai_request(
             "ai_request_id": ai_request.id,
             "ai_report_id": report.id,
             "survey_response_id": survey_response.id,
+            "schedule_type_ids": ai_request.schedule_type_ids,  # 감사 로그에도 유형 기록 추가
         },
         request=request,
     )

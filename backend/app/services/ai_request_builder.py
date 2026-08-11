@@ -81,6 +81,7 @@ class AIReportRequestBuilder:
             "unexpectedManual",
             "foodPreference",
             "sleepPatternDetail",
+            "schedule_type_ids",
         }
         return {
             key: sanitized_input[key]

@@ -27,12 +27,16 @@ from app.services.in_app_notification_service import (
 )
 from app.services.operational_event_service import OperationalEventService
 
+
 def has_substantive_care_detail(
     record: CareRecord,
 ) -> bool:
     return any(
         bool(value)
         for value in (
+            record.work_minutes,
+            record.night_minutes,
+            record.holiday_minutes,
             record.checklist,
             record.observation,
             record.meals,
@@ -40,6 +44,7 @@ def has_substantive_care_detail(
             record.handover,
         )
     )
+
 
 class CareRecordService:
     @staticmethod
@@ -132,6 +137,9 @@ class CareRecordService:
 
             db.add(record)
 
+        record.work_minutes = payload.work_minutes
+        record.night_minutes = payload.night_minutes
+        record.holiday_minutes = payload.holiday_minutes
         record.checklist = (
             payload.checklist
         )
@@ -326,7 +334,7 @@ class CareRecordService:
         db.refresh(record)
 
         return record
-    
+
     @staticmethod
     def list_records(
         db: Session,

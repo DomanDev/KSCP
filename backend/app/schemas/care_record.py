@@ -24,9 +24,23 @@ class ScheduleChecklistUpsert(
         max_length=200,
     )
 
+
 class CareRecordUpsert(BaseModel):
     assignment_id: UUID
     care_date: date
+
+    work_minutes: int = Field(
+        default=0,
+        ge=0,
+    )
+    night_minutes: int = Field(
+        default=0,
+        ge=0,
+    )
+    holiday_minutes: int = Field(
+        default=0,
+        ge=0,
+    )
 
     checklist: dict[str, Any] = Field(
         default_factory=dict
@@ -68,6 +82,10 @@ class CareRecordRead(BaseModel):
     patient_id: UUID
     caregiver_id: UUID
     care_date: date
+
+    work_minutes: int
+    night_minutes: int
+    holiday_minutes: int
 
     checklist: dict[str, Any]
     schedule_checklist: dict[

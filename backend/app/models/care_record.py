@@ -3,10 +3,11 @@ from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
+    CheckConstraint,
     Date,
     DateTime,
-    CheckConstraint,
     ForeignKey,
+    Integer,
     String,
     UniqueConstraint,
     func,
@@ -35,6 +36,18 @@ class CareRecord(Base):
             "'FALL', 'MEDICATION', 'VITAL_CHANGE', 'BEHAVIOR', 'OTHER'"
             ")",
             name="ck_care_records_risk_category_valid",
+        ),
+        CheckConstraint(
+            "work_minutes >= 0",
+            name="ck_care_records_work_minutes_nonnegative",
+        ),
+        CheckConstraint(
+            "night_minutes >= 0",
+            name="ck_care_records_night_minutes_nonnegative",
+        ),
+        CheckConstraint(
+            "holiday_minutes >= 0",
+            name="ck_care_records_holiday_minutes_nonnegative",
         ),
     )
 
@@ -78,6 +91,27 @@ class CareRecord(Base):
         Date,
         nullable=False,
         index=True,
+    )
+
+    work_minutes: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
+
+    night_minutes: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
+
+    holiday_minutes: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
     )
 
     checklist: Mapped[dict[str, Any]] = mapped_column(

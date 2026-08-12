@@ -30,6 +30,13 @@ data class GuardianSurveyResponseSummaryDto(
 )
 
 @Serializable
+data class GuardianAiRequestCreateDto(
+    @SerialName("schedule_type_ids")
+    val scheduleTypeIds:
+        List<String>,
+)
+
+@Serializable
 data class GuardianAiRequestDto(
     val id: String,
 
@@ -43,6 +50,11 @@ data class GuardianAiRequestDto(
     val aiReportId: String,
 
     val status: String,
+
+    @SerialName("schedule_type_ids")
+    val scheduleTypeIds:
+        List<String> =
+        emptyList(),
 
     @SerialName("approved_by")
     val approvedBy: String? = null,

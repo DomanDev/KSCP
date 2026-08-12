@@ -5,6 +5,65 @@ import com.domandev.kscp.data.repository.GuardianApprovedAiSchedule
 import com.domandev.kscp.data.repository.GuardianPatient
 import com.domandev.kscp.data.repository.GuardianSurveyResponseSummary
 
+data class GuardianAiScheduleTypeOption(
+    val id:
+        String,
+
+    val title:
+        String,
+
+    val subtitle:
+        String,
+
+    val description:
+        String,
+)
+
+val guardianAiScheduleTypeOptions =
+    listOf(
+        GuardianAiScheduleTypeOption(
+            id =
+                "comprehensive",
+
+            title =
+                "기본 돌봄형",
+
+            subtitle =
+                "기본 돌봄 전체 반영",
+
+            description =
+                "식사, 위생, 수면, 이동, 복약 알림 등 기본 돌봄 요소와 환자별 주의사항을 전체적으로 반영합니다.",
+        ),
+
+        GuardianAiScheduleTypeOption(
+            id =
+                "cognitive",
+
+            title =
+                "인지·정서 안정형",
+
+            subtitle =
+                "대화와 정서 안정 중심",
+
+            description =
+                "대화, 회상 활동, 음악 감상, TV·드라마·영화 시청 등 정서 안정과 인지 자극 활동을 강화합니다.",
+        ),
+
+        GuardianAiScheduleTypeOption(
+            id =
+                "functional",
+
+            title =
+                "기능 회복·활동 유지형",
+
+            subtitle =
+                "신체 기능 유지 중심",
+
+            description =
+                "보행, 관절 움직임, 근력 유지, 스트레칭, 실내 활동 등 신체 기능 유지와 회복을 돕는 활동을 포함합니다.",
+        ),
+    )
+
 enum class GuardianAiPlanView {
     VIP,
     WEEKLY,
@@ -151,8 +210,12 @@ data class GuardianAiScheduleUiState(
 
             return (
                 request == null ||
-                    request.status ==
-                    "COMPLETED"
+                    request.status
+                        .uppercase() in
+                    setOf(
+                        "REJECTED",
+                        "COMPLETED",
+                    )
             )
         }
 }

@@ -284,13 +284,40 @@ class GuardianAiScheduleViewModel(
         }
     }
 
-    fun requestSchedule() {
+    fun requestSchedule(
+        scheduleTypeIds:
+            List<String>,
+    ) {
         val state =
             _uiState.value
 
         if (
             !state.canRequestSchedule
         ) {
+            return
+        }
+
+        val normalizedScheduleTypeIds =
+            guardianAiScheduleTypeOptions
+                .map {
+                    it.id
+                }
+                .filter {
+                    it in
+                        scheduleTypeIds
+                }
+
+        if (
+            normalizedScheduleTypeIds
+                .isEmpty()
+        ) {
+            _uiState.update {
+                it.copy(
+                    feedbackMessage =
+                        "AI 케어 스케줄 유형을 1개 이상 선택해 주세요.",
+                )
+            }
+
             return
         }
 
@@ -302,11 +329,27 @@ class GuardianAiScheduleViewModel(
             state.selectedSurveyResponse
                 ?: return
 
+        val selectedTypeLabels =
+            guardianAiScheduleTypeOptions
+                .filter {
+                    it.id in
+                        normalizedScheduleTypeIds
+                }
+                .joinToString(
+                    separator =
+                        ", ",
+                ) {
+                    it.title
+                }
+
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
-                    isRequesting = true,
-                    feedbackMessage = null,
+                    isRequesting =
+                        true,
+
+                    feedbackMessage =
+                        null,
                 )
             }
 
@@ -316,6 +359,9 @@ class GuardianAiScheduleViewModel(
                         .requestAiSchedule(
                             responseId =
                                 response.id,
+
+                            scheduleTypeIds =
+                                normalizedScheduleTypeIds,
                         )
 
                 _uiState.update {
@@ -336,7 +382,7 @@ class GuardianAiScheduleViewModel(
                             false,
 
                         feedbackMessage =
-                            "${patient.name} 환자의 AI 케어 스케줄 생성 요청이 접수되었습니다.",
+                            "${patient.name} 환자의 AI 케어 스케줄 생성 요청이 접수되었습니다. 선택 유형: ${selectedTypeLabels}",
                     )
                 }
             } catch (
@@ -344,7 +390,9 @@ class GuardianAiScheduleViewModel(
             ) {
                 _uiState.update {
                     it.copy(
-                        isRequesting = false,
+                        isRequesting =
+                            false,
+
                         feedbackMessage =
                             exception
                                 .toAiRequestMessage(),
@@ -599,6 +647,9 @@ private fun Exception.toAiRequestMessage():
 
                 404 ->
                     "요청에 사용할 환자 설문을 찾을 수 없습니다."
+
+                422 ->
+                    "선택한 AI 케어 스케줄 유형 정보가 올바르지 않습니다. 유형을 다시 선택해 주세요."
 
                 409 ->
                     "이미 처리 중인 AI 케어 스케줄 요청이 있습니다. 최신 상태를 확인해 주세요."

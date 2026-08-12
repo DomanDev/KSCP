@@ -16,6 +16,7 @@ import com.domandev.kscp.data.remote.dto.GuardianAiResultDto
 import com.domandev.kscp.data.remote.dto.GuardianCaregiverReviewListDto
 import com.domandev.kscp.data.remote.dto.CaregiverAssignmentDto
 import com.domandev.kscp.data.remote.dto.GuardianCaregiverAssignmentCreateDto
+import com.domandev.kscp.data.remote.dto.GuardianAiRequestCreateDto
 import retrofit2.http.PUT
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -125,6 +126,10 @@ interface GuardianApi {
     suspend fun requestAiSchedule(
         @Path("responseId")
         responseId: String,
+
+        @Body
+        request:
+            GuardianAiRequestCreateDto,
     ): GuardianAiRequestDto
 
     @GET("api/results/me")

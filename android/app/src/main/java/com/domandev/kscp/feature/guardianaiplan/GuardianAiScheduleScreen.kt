@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -18,11 +19,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -70,6 +73,13 @@ fun GuardianAiScheduleScreen(
             .uiState
             .collectAsStateWithLifecycle()
             .value
+
+    var isScheduleTypeDialogOpen
+        by rememberSaveable {
+            mutableStateOf(
+                false,
+            )
+        }
 
     when {
         uiState.isLoading -> {
@@ -149,8 +159,10 @@ fun GuardianAiScheduleScreen(
                 onViewSelect =
                     viewModel::selectView,
 
-                onRequest =
-                    viewModel::requestSchedule,
+                onRequest = {
+                    isScheduleTypeDialogOpen =
+                        true
+                },
 
                 onRefresh =
                     viewModel::refreshStatus,
@@ -160,6 +172,43 @@ fun GuardianAiScheduleScreen(
             )
         }
     }
+
+    if (
+        isScheduleTypeDialogOpen
+    ) {
+        uiState.selectedPatient
+            ?.let {
+                patient ->
+
+                AiScheduleTypeRequestDialog(
+                    patientName =
+                        patient.name,
+
+                    isSubmitting =
+                        uiState
+                            .isRequesting,
+
+                    onDismiss = {
+                        isScheduleTypeDialogOpen =
+                            false
+                    },
+
+                    onSubmit = {
+                        scheduleTypeIds ->
+
+                        isScheduleTypeDialogOpen =
+                            false
+
+                        viewModel
+                            .requestSchedule(
+                                scheduleTypeIds =
+                                    scheduleTypeIds,
+                            )
+                    },
+                )
+            }
+    }
+
 }
 
 @Composable
@@ -420,7 +469,22 @@ private fun GuardianAiScheduleContent(
                         CircularProgressIndicator()
                     } else {
                         Text(
-                            "AI 케어 스케줄 생성 요청",
+                            text =
+                                when (
+                                    uiState
+                                        .selectedAiRequest
+                                        ?.status
+                                        ?.uppercase()
+                                ) {
+                                    "REJECTED" ->
+                                        "AI 케어 스케줄 다시 요청"
+
+                                    "COMPLETED" ->
+                                        "새 AI 케어 스케줄 요청"
+
+                                    else ->
+                                        "AI 케어 스케줄 생성 요청"
+                                },
                         )
                     }
                 }
@@ -669,6 +733,260 @@ private fun GuardianAiScheduleContent(
 }
 
 @Composable
+private fun AiScheduleTypeRequestDialog(
+    patientName:
+        String,
+
+    isSubmitting:
+        Boolean,
+
+    onDismiss:
+        () -> Unit,
+
+    onSubmit:
+        (List<String>) -> Unit,
+) {
+    var selectedTypeIds
+        by remember(
+            patientName,
+        ) {
+            mutableStateOf(
+                emptyList<String>(),
+            )
+        }
+
+    AlertDialog(
+        onDismissRequest = {
+            if (
+                !isSubmitting
+            ) {
+                onDismiss()
+            }
+        },
+
+        title = {
+            Text(
+                text =
+                    "AI 케어 스케줄 유형 선택",
+
+                fontWeight =
+                    FontWeight.Bold,
+            )
+        },
+
+        text = {
+            LazyColumn(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(
+                            max =
+                                520.dp,
+                        ),
+
+                verticalArrangement =
+                    Arrangement.spacedBy(
+                        12.dp,
+                    ),
+            ) {
+                item {
+                    Text(
+                        text =
+                            "${patientName} 환자에게 적용할 AI 스케줄 유형을 하나 이상 선택합니다. 기본 돌봄 요소는 공통으로 포함되고, 선택한 유형의 강조점이 함께 반영됩니다.",
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .onSurfaceVariant,
+                    )
+                }
+
+                items(
+                    items =
+                        guardianAiScheduleTypeOptions,
+
+                    key = {
+                        it.id
+                    },
+                ) {
+                    option ->
+
+                    val isSelected =
+                        option.id in
+                            selectedTypeIds
+
+                    Column(
+                        verticalArrangement =
+                            Arrangement.spacedBy(
+                                6.dp,
+                            ),
+                    ) {
+                        FilterChip(
+                            selected =
+                                isSelected,
+
+                            onClick = {
+                                selectedTypeIds =
+                                    if (
+                                        isSelected
+                                    ) {
+                                        selectedTypeIds -
+                                            option.id
+                                    } else {
+                                        selectedTypeIds +
+                                            option.id
+                                    }
+                            },
+
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth(),
+
+                            enabled =
+                                !isSubmitting,
+
+                            label = {
+                                Column {
+                                    Text(
+                                        text =
+                                            option.title,
+
+                                        fontWeight =
+                                            FontWeight.Bold,
+                                    )
+
+                                    Text(
+                                        text =
+                                            option.subtitle,
+
+                                        style =
+                                            MaterialTheme
+                                                .typography
+                                                .bodySmall,
+                                    )
+                                }
+                            },
+                        )
+
+                        Text(
+                            text =
+                                option.description,
+
+                            modifier =
+                                Modifier.padding(
+                                    horizontal =
+                                        8.dp,
+                                ),
+
+                            style =
+                                MaterialTheme
+                                    .typography
+                                    .bodySmall,
+
+                            color =
+                                MaterialTheme
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                        )
+                    }
+                }
+
+                item {
+                    if (
+                        selectedTypeIds
+                            .isEmpty()
+                    ) {
+                        Text(
+                            text =
+                                "최소 1개 이상의 AI 유형을 선택해야 합니다.",
+
+                            color =
+                                MaterialTheme
+                                    .colorScheme
+                                    .error,
+
+                            fontWeight =
+                                FontWeight.SemiBold,
+                        )
+                    } else {
+                        Text(
+                            text =
+                                "선택된 유형: ${selectedTypeIds.size}개",
+
+                            color =
+                                MaterialTheme
+                                    .colorScheme
+                                    .primary,
+
+                            fontWeight =
+                                FontWeight.SemiBold,
+                        )
+                    }
+                }
+
+                item {
+                    Text(
+                        text =
+                            "요청 후에는 관리자가 검토하고 최종 승인한 결과만 보호자에게 표시됩니다.",
+
+                        style =
+                            MaterialTheme
+                                .typography
+                                .bodySmall,
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .onSurfaceVariant,
+                    )
+                }
+            }
+        },
+
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onSubmit(
+                        selectedTypeIds,
+                    )
+                },
+
+                enabled =
+                    selectedTypeIds
+                        .isNotEmpty() &&
+                        !isSubmitting,
+            ) {
+                if (
+                    isSubmitting
+                ) {
+                    Text(
+                        "요청 중",
+                    )
+                } else {
+                    Text(
+                        "선택 유형으로 요청",
+                    )
+                }
+            }
+        },
+
+        dismissButton = {
+            TextButton(
+                onClick =
+                    onDismiss,
+
+                enabled =
+                    !isSubmitting,
+            ) {
+                Text(
+                    "취소",
+                )
+            }
+        },
+    )
+}
+
+@Composable
 private fun AiRequestStatusCard(
     uiState:
         GuardianAiScheduleUiState,
@@ -727,7 +1045,7 @@ private fun AiRequestStatusCard(
 
             request.status ==
                 "REJECTED" ->
-                "AI 케어 스케줄 요청이 반려되었습니다."
+                "기존 요청이 반려되었습니다. 설문 상태를 확인한 뒤 다시 요청할 수 있습니다."
 
             request.status ==
                 "COMPLETED" ->

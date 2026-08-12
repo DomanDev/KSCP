@@ -10,6 +10,7 @@ import com.domandev.kscp.data.remote.dto.GuardianPatientDto
 import com.domandev.kscp.data.remote.dto.GuardianSurveyPatientUpdateRequestDto
 import com.domandev.kscp.data.remote.dto.GuardianSurveyUpdateRequestDto
 import com.domandev.kscp.data.remote.dto.GuardianAiRequestDto
+import com.domandev.kscp.data.remote.dto.GuardianAiRequestCreateDto
 import com.domandev.kscp.data.remote.dto.GuardianAiResultDto
 import com.domandev.kscp.data.remote.dto.GuardianSurveyResponseSummaryDto
 
@@ -83,12 +84,28 @@ data class GuardianSurveyResponseSummary(
 
 data class GuardianAiRequest(
     val id: String,
-    val surveyResponseId: String,
-    val aiReportId: String,
-    val status: String,
-    val approvedBy: String?,
-    val approvedAt: String?,
-    val createdAt: String,
+
+    val surveyResponseId:
+        String,
+
+    val aiReportId:
+        String,
+
+    val status:
+        String,
+
+    val scheduleTypeIds:
+        List<String> =
+        emptyList(),
+
+    val approvedBy:
+        String?,
+
+    val approvedAt:
+        String?,
+
+    val createdAt:
+        String,
 )
 
 data class GuardianSurveyUpdateInput(
@@ -304,12 +321,24 @@ class GuardianSurveyRepository(
     }
 
     suspend fun requestAiSchedule(
-        responseId: String,
+        responseId:
+            String,
+
+        scheduleTypeIds:
+            List<String>,
     ): GuardianAiRequest {
+
         return guardianApi
             .requestAiSchedule(
                 responseId =
                     responseId,
+
+                request =
+                    GuardianAiRequestCreateDto(
+                        scheduleTypeIds =
+                            scheduleTypeIds
+                                .distinct(),
+                    ),
             )
             .toDomain()
     }
@@ -497,7 +526,12 @@ private fun GuardianAiRequestDto
             surveyResponseId,
         aiReportId =
             aiReportId,
-        status = status,
+        status =
+            status,
+
+        scheduleTypeIds =
+            scheduleTypeIds,
+
         approvedBy =
             approvedBy,
         approvedAt =

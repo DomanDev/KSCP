@@ -674,6 +674,39 @@ private fun AssignmentDetailDialog(
                 )
 
                 AssignmentDetailRow(
+                    label =
+                        "예정 근무 요일",
+
+                    value =
+                        if (
+                            assignment.workDays
+                                .isEmpty()
+                        ) {
+                            "미지정"
+                        } else {
+                            assignment.workDays
+                                .toAssignmentWorkDayLabel()
+                        },
+                )
+
+                AssignmentDetailRow(
+                    label =
+                        "예정 근무 시간",
+
+                    value =
+                        if (
+                            assignment.dailyStartTime !=
+                                null &&
+                            assignment.dailyEndTime !=
+                                null
+                        ) {
+                            "${assignment.dailyStartTime.toAssignmentShortTime()} ~ ${assignment.dailyEndTime.toAssignmentShortTime()}"
+                        } else {
+                            "미지정"
+                        },
+                )
+
+                AssignmentDetailRow(
                     label = "시급",
                     value =
                         formatHourlyRate(
@@ -1563,5 +1596,45 @@ private fun CaregiverAssignment
         _: Exception
     ) {
         false
+    }
+}
+
+private fun List<String>
+    .toAssignmentWorkDayLabel():
+    String {
+
+    val labels =
+        mapOf(
+            "MON" to "월",
+            "TUE" to "화",
+            "WED" to "수",
+            "THU" to "목",
+            "FRI" to "금",
+            "SAT" to "토",
+            "SUN" to "일",
+        )
+
+    return map {
+        day ->
+
+        labels[day] ?: day
+    }.joinToString(
+        separator = ", ",
+    )
+}
+
+private fun String.toAssignmentShortTime():
+    String {
+
+    val normalized =
+        trim()
+
+    return if (
+        normalized.length >=
+        5
+    ) {
+        normalized.take(5)
+    } else {
+        normalized
     }
 }

@@ -15,6 +15,17 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
 
+private val assignmentWorkDayOrder =
+    listOf(
+        "MON",
+        "TUE",
+        "WED",
+        "THU",
+        "FRI",
+        "SAT",
+        "SUN",
+    )
+
 class GuardianCaregiversViewModel(
     private val repository:
         GuardianCaregiverRepository,
@@ -292,6 +303,15 @@ class GuardianCaregiversViewModel(
                 endDate =
                     "",
 
+                workDays =
+                    emptySet(),
+
+                dailyStartTime =
+                    "",
+
+                dailyEndTime =
+                    "",
+
                 memo =
                     "",
 
@@ -380,6 +400,15 @@ class GuardianCaregiversViewModel(
                     "",
 
                 endDate =
+                    "",
+
+                workDays =
+                    emptySet(),
+
+                dailyStartTime =
+                    "",
+
+                dailyEndTime =
                     "",
 
                 memo =
@@ -496,6 +525,45 @@ class GuardianCaregiversViewModel(
         }
     }
 
+    fun toggleWorkDay(
+        day: String,
+    ) {
+        if (
+            day !in
+            assignmentWorkDayOrder ||
+            _uiState.value
+                .isSubmittingAssignment
+        ) {
+            return
+        }
+
+        _uiState.update {
+            state ->
+
+            val updatedDays =
+                state.workDays
+                    .toMutableSet()
+                    .apply {
+                        if (
+                            contains(day)
+                        ) {
+                            remove(day)
+                        } else {
+                            add(day)
+                        }
+                    }
+                    .toSet()
+
+            state.copy(
+                workDays =
+                    updatedDays,
+
+                assignmentErrorMessage =
+                    null,
+            )
+        }
+    }
+
     fun updateMemo(
         value: String,
     ) {
@@ -600,6 +668,27 @@ class GuardianCaregiversViewModel(
                                 endDate =
                                     state.endDate.trim(),
 
+                                workDays =
+                                    state.workDays
+                                        .sortedBy {
+                                            assignmentWorkDayOrder
+                                                .indexOf(it)
+                                        },
+
+                                dailyStartTime =
+                                    state.dailyStartTime
+                                        .trim()
+                                        .takeIf {
+                                            it.isNotBlank()
+                                        },
+
+                                dailyEndTime =
+                                    state.dailyEndTime
+                                        .trim()
+                                        .takeIf {
+                                            it.isNotBlank()
+                                        },
+
                                 memo =
                                     state.memo
                                         .trim()
@@ -633,6 +722,15 @@ class GuardianCaregiversViewModel(
                             "",
 
                         endDate =
+                            "",
+
+                        workDays =
+                            emptySet(),
+
+                        dailyStartTime =
+                            "",
+
+                        dailyEndTime =
                             "",
 
                         memo =
@@ -765,6 +863,50 @@ class GuardianCaregiversViewModel(
         }
     }
 
+    fun updateDailyStartTime(
+        value: String,
+    ) {
+        if (
+            _uiState.value
+                .isSubmittingAssignment
+        ) {
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                dailyStartTime =
+                    value
+                        .normalizeAssignmentTimeInput(),
+
+                assignmentErrorMessage =
+                    null,
+            )
+        }
+    }
+
+    fun updateDailyEndTime(
+        value: String,
+    ) {
+        if (
+            _uiState.value
+                .isSubmittingAssignment
+        ) {
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                dailyEndTime =
+                    value
+                        .normalizeAssignmentTimeInput(),
+
+                assignmentErrorMessage =
+                    null,
+            )
+        }
+    }
+
     class Factory(
         private val repository:
             GuardianCaregiverRepository,
@@ -808,6 +950,18 @@ class GuardianCaregiversViewModel(
             )
         }
     }
+}
+
+private fun String
+    .normalizeAssignmentTimeInput():
+    String {
+
+    return filter {
+        character ->
+
+        character.isDigit() ||
+            character == ':'
+    }.take(5)
 }
 
 private fun String.toAssignmentRateInput():

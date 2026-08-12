@@ -24,6 +24,19 @@ data class CaregiverAssignment(
     val startDate: String,
     val endDate: String,
 
+    val workDays:
+        List<String> =
+        emptyList(),
+
+    val dailyStartTime:
+        String? = null,
+
+    val dailyEndTime:
+        String? = null,
+
+    val dailyWorkMinutes:
+        Int = 0,
+
     val status: String,
     val memo: String?,
 
@@ -310,6 +323,10 @@ private fun CaregiverAssignmentDto.toDomain():
             hourlyRate.toPlainText(),
         startDate = startDate,
         endDate = endDate,
+        workDays = workDays,
+        dailyStartTime = dailyStartTime,
+        dailyEndTime = dailyEndTime,
+        dailyWorkMinutes = dailyWorkMinutes,
         status = status,
         memo =
             memo

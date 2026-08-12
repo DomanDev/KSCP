@@ -60,6 +60,16 @@ data class GuardianCaregiverAssignmentInput(
     val hourlyRate: Double,
     val startDate: String,
     val endDate: String,
+
+    val workDays:
+        List<String>,
+
+    val dailyStartTime:
+        String?,
+
+    val dailyEndTime:
+        String?,
+
     val memo: String?,
 )
 
@@ -86,6 +96,19 @@ data class GuardianCaregiverAssignment(
     val startDate: String,
 
     val endDate: String,
+
+    val workDays:
+        List<String> =
+        emptyList(),
+
+    val dailyStartTime:
+        String? = null,
+
+    val dailyEndTime:
+        String? = null,
+
+    val dailyWorkMinutes:
+        Int = 0,
 
     val status: String,
 
@@ -207,6 +230,22 @@ class GuardianCaregiverRepository(
 
                         endDate =
                             input.endDate,
+
+                        workDays =
+                            input.workDays,
+
+                        dailyStartTime =
+                            input.dailyStartTime,
+
+                        dailyEndTime =
+                            input.dailyEndTime,
+
+                        /*
+                        * 0으로 보내면 시작/종료 시간이 있을 경우
+                        * 백엔드 validator가 자동 계산한다.
+                        */
+                        dailyWorkMinutes =
+                            0,
 
                         memo =
                             input.memo
@@ -508,6 +547,18 @@ private fun CaregiverAssignmentDto
 
         endDate =
             endDate,
+
+        workDays =
+            workDays,
+
+        dailyStartTime =
+            dailyStartTime,
+
+        dailyEndTime =
+            dailyEndTime,
+
+        dailyWorkMinutes =
+            dailyWorkMinutes,
 
         status =
             status,

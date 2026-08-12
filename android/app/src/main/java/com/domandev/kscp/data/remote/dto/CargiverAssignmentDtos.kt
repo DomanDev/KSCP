@@ -41,8 +41,27 @@ data class CaregiverAssignmentDto(
     @SerialName("end_date")
     val endDate: String,
 
+    @SerialName("work_days")
+    val workDays:
+        List<String> =
+        emptyList(),
+
+    @SerialName("daily_start_time")
+    val dailyStartTime:
+        String? = null,
+
+    @SerialName("daily_end_time")
+    val dailyEndTime:
+        String? = null,
+
+    @SerialName("daily_work_minutes")
+    val dailyWorkMinutes:
+        Int = 0,
+
     val status: String,
-    val memo: String? = null,
+
+    val memo:
+        String? = null,
 
     @SerialName("requested_by")
     val requestedBy: String? = null,

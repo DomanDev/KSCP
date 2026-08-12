@@ -40,6 +40,15 @@ fun GuardianCaregiverAssignmentDialog(
     onEndDateChange:
         (String) -> Unit,
 
+    onWorkDayToggle:
+        (String) -> Unit,
+
+    onDailyStartTimeChange:
+        (String) -> Unit,
+
+    onDailyEndTimeChange:
+        (String) -> Unit,
+
     onMemoChange:
         (String) -> Unit,
 
@@ -51,6 +60,17 @@ fun GuardianCaregiverAssignmentDialog(
 ) {
     val caregiver =
         uiState.assignmentCaregiver
+
+    val workDayOptions =
+        listOf(
+            "MON" to "월",
+            "TUE" to "화",
+            "WED" to "수",
+            "THU" to "목",
+            "FRI" to "금",
+            "SAT" to "토",
+            "SUN" to "일",
+        )
 
     AlertDialog(
         onDismissRequest = {
@@ -331,6 +351,141 @@ fun GuardianCaregiverAssignmentDialog(
                         placeholder = {
                             Text(
                                 "YYYY-MM-DD",
+                            )
+                        },
+
+                        enabled =
+                            !uiState
+                                .isSubmittingAssignment,
+
+                        singleLine =
+                            true,
+                    )
+                }
+
+                item {
+                    Text(
+                        text =
+                            "예정 근무 조건",
+
+                        fontWeight =
+                            FontWeight.Bold,
+                    )
+
+                    Text(
+                        text =
+                            "근무 요일과 하루 시작·종료 시간은 선택 입력입니다.",
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .onSurfaceVariant,
+
+                        style =
+                            MaterialTheme
+                                .typography
+                                .bodySmall,
+                    )
+                }
+
+                item {
+                    LazyRow(
+                        horizontalArrangement =
+                            Arrangement.spacedBy(
+                                8.dp,
+                            ),
+                    ) {
+                        items(
+                            items =
+                                workDayOptions,
+
+                            key = {
+                                option ->
+
+                                option.first
+                            },
+                        ) {
+                            option ->
+
+                            FilterChip(
+                                selected =
+                                    uiState.workDays
+                                        .contains(
+                                            option.first,
+                                        ),
+
+                                onClick = {
+                                    onWorkDayToggle(
+                                        option.first,
+                                    )
+                                },
+
+                                label = {
+                                    Text(
+                                        option.second,
+                                    )
+                                },
+
+                                enabled =
+                                    !uiState
+                                        .isSubmittingAssignment,
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    OutlinedTextField(
+                        value =
+                            uiState.dailyStartTime,
+
+                        onValueChange =
+                            onDailyStartTimeChange,
+
+                        modifier =
+                            Modifier.fillMaxWidth(),
+
+                        label = {
+                            Text(
+                                "예정 근무 시작 시간",
+                            )
+                        },
+
+                        placeholder = {
+                            Text(
+                                "예: 09:00",
+                            )
+                        },
+
+                        enabled =
+                            !uiState
+                                .isSubmittingAssignment,
+
+                        singleLine =
+                            true,
+                    )
+                }
+
+                item {
+                    OutlinedTextField(
+                        value =
+                            uiState.dailyEndTime,
+
+                        onValueChange =
+                            onDailyEndTimeChange,
+
+                        modifier =
+                            Modifier.fillMaxWidth(),
+
+                        label = {
+                            Text(
+                                "예정 근무 종료 시간",
+                            )
+                        },
+
+                        placeholder = {
+                            Text(
+                                "예: 18:00",
                             )
                         },
 

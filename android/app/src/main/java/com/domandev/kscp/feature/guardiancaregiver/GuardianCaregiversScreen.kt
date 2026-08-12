@@ -201,6 +201,18 @@ fun GuardianCaregiversScreen(
                 viewModel::
                     updateEndDate,
 
+            onWorkDayToggle =
+                viewModel::
+                    toggleWorkDay,
+
+            onDailyStartTimeChange =
+                viewModel::
+                    updateDailyStartTime,
+
+            onDailyEndTimeChange =
+                viewModel::
+                    updateDailyEndTime,
+
             onMemoChange =
                 viewModel::
                     updateMemo,
@@ -645,6 +657,28 @@ private fun GuardianAssignmentStatusCard(
                 text =
                     "배정 기간: ${assignment.startDate} ~ ${assignment.endDate}",
             )
+
+            if (
+                assignment.workDays
+                    .isNotEmpty()
+            ) {
+                Text(
+                    text =
+                        "예정 근무 요일: ${assignment.workDays.toWorkDayLabel()}",
+                )
+            }
+
+            if (
+                assignment.dailyStartTime !=
+                    null &&
+                assignment.dailyEndTime !=
+                    null
+            ) {
+                Text(
+                    text =
+                        "예정 근무 시간: ${assignment.dailyStartTime.toShortTime()} ~ ${assignment.dailyEndTime.toShortTime()}",
+                )
+            }
 
             Text(
                 text =
@@ -1130,5 +1164,45 @@ private fun String.toWonText():
         "%,.0f원".format(
             amount,
         )
+    }
+}
+
+private fun List<String>
+    .toWorkDayLabel():
+    String {
+
+    val labels =
+        mapOf(
+            "MON" to "월",
+            "TUE" to "화",
+            "WED" to "수",
+            "THU" to "목",
+            "FRI" to "금",
+            "SAT" to "토",
+            "SUN" to "일",
+        )
+
+    return map {
+        day ->
+
+        labels[day] ?: day
+    }.joinToString(
+        separator = ", ",
+    )
+}
+
+private fun String.toShortTime():
+    String {
+
+    val normalized =
+        trim()
+
+    return if (
+        normalized.length >=
+        5
+    ) {
+        normalized.take(5)
+    } else {
+        normalized
     }
 }

@@ -6,6 +6,7 @@ import com.domandev.kscp.data.repository.GuardianCaregiverReviews
 import com.domandev.kscp.data.repository.GuardianPatient
 import com.domandev.kscp.data.repository.GuardianCaregiverAssignment
 import java.time.LocalDate
+import java.time.LocalTime
 
 data class GuardianCaregiversUiState(
     val caregivers:
@@ -60,6 +61,16 @@ data class GuardianCaregiversUiState(
         String = "",
 
     val endDate:
+        String = "",
+
+    val workDays:
+        Set<String> =
+        emptySet(),
+
+    val dailyStartTime:
+        String = "",
+
+    val dailyEndTime:
         String = "",
 
     val memo:
@@ -157,6 +168,71 @@ data class GuardianCaregiversUiState(
             endDate
                 .toLocalDateOrNull()
 
+    val parsedDailyStartTime:
+        LocalTime?
+        get() =
+            dailyStartTime
+                .toLocalTimeOrNull()
+
+    val parsedDailyEndTime:
+        LocalTime?
+        get() =
+            dailyEndTime
+                .toLocalTimeOrNull()
+
+    val workScheduleValidationMessage:
+        String?
+        get() {
+            val hasStart =
+                dailyStartTime
+                    .isNotBlank()
+
+            val hasEnd =
+                dailyEndTime
+                    .isNotBlank()
+
+            if (
+                hasStart !=
+                hasEnd
+            ) {
+                return "예정 근무 시작 시간과 종료 시간을 함께 입력해 주세요."
+            }
+
+            if (
+                !hasStart
+            ) {
+                return null
+            }
+
+            val start =
+                parsedDailyStartTime
+
+            if (
+                start == null
+            ) {
+                return "예정 근무 시작 시간을 HH:mm 형식으로 입력해 주세요."
+            }
+
+            val end =
+                parsedDailyEndTime
+
+            if (
+                end == null
+            ) {
+                return "예정 근무 종료 시간을 HH:mm 형식으로 입력해 주세요."
+            }
+
+            if (
+                !end.isAfter(
+                    start,
+                )
+            ) {
+                return "예정 근무 종료 시간은 시작 시간보다 늦어야 합니다."
+            }
+
+            return null
+        }
+
     val assignmentValidationMessage:
         String?
         get() {
@@ -214,6 +290,16 @@ data class GuardianCaregiversUiState(
                 return "배정 종료일은 시작일과 같거나 이후여야 합니다."
             }
 
+            val workScheduleError =
+                workScheduleValidationMessage
+
+            if (
+                workScheduleError !=
+                null
+            ) {
+                return workScheduleError
+            }
+
             return null
         }
 
@@ -237,6 +323,26 @@ private fun String.toLocalDateOrNull():
 
     return try {
         LocalDate.parse(
+            trim(),
+        )
+    } catch (
+        _: Exception
+    ) {
+        null
+    }
+}
+
+private fun String.toLocalTimeOrNull():
+    LocalTime? {
+
+    if (
+        isBlank()
+    ) {
+        return null
+    }
+
+    return try {
+        LocalTime.parse(
             trim(),
         )
     } catch (

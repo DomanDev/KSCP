@@ -5,6 +5,7 @@ import com.domandev.kscp.data.repository.GuardianAvailableCaregiver
 import com.domandev.kscp.data.repository.GuardianCaregiverReviews
 import com.domandev.kscp.data.repository.GuardianPatient
 import com.domandev.kscp.data.repository.GuardianCaregiverAssignment
+import com.domandev.kscp.data.repository.GuardianCompletedCareHistory
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -121,6 +122,19 @@ data class GuardianCaregiversUiState(
         Boolean = false,
 
     val completionErrorMessage:
+        String? = null,
+
+    val completedHistoryTargetAssignmentId:
+        String? = null,
+
+    val completedHistory:
+        GuardianCompletedCareHistory? =
+        null,
+
+    val isCompletedHistoryLoading:
+        Boolean = false,
+
+    val completedHistoryErrorMessage:
         String? = null,
 ) {
     val isDetailOpen:
@@ -344,6 +358,12 @@ data class GuardianCaregiversUiState(
                 completionComment.length <=
                 1000 &&
                 !isCompletingAssignment
+
+    val isCompletedHistoryDialogOpen:
+        Boolean
+        get() =
+            completedHistoryTargetAssignmentId !=
+                null
 }
 
 private fun String.toLocalDateOrNull():

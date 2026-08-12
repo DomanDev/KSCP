@@ -6,6 +6,7 @@ import com.domandev.kscp.data.remote.dto.GuardianCaregiverReviewListDto
 import com.domandev.kscp.data.remote.dto.CaregiverAssignmentDto
 import com.domandev.kscp.data.remote.dto.GuardianCaregiverAssignmentCreateDto
 import com.domandev.kscp.data.remote.dto.GuardianCaregiverAssignmentCompleteDto
+import com.domandev.kscp.data.remote.dto.GuardianCompletedCareHistoryDto
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -174,6 +175,102 @@ data class GuardianCaregiverAssignment(
             }
 }
 
+data class GuardianCompletedCareReview(
+    val rating:
+        Int,
+
+    val comment:
+        String?,
+
+    val createdAt:
+        String,
+)
+
+data class GuardianCompletedCareRecord(
+    val id:
+        String,
+
+    val careDate:
+        String,
+
+    val workMinutes:
+        Int,
+
+    val nightMinutes:
+        Int,
+
+    val holidayMinutes:
+        Int,
+
+    val checklist:
+        JsonObject,
+
+    val scheduleChecklist:
+        JsonObject,
+
+    val observation:
+        JsonObject,
+
+    val meals:
+        JsonObject,
+
+    val bowelSleep:
+        JsonObject,
+
+    val handover:
+        JsonObject,
+
+    val riskLevel:
+        String,
+
+    val riskCategory:
+        String?,
+
+    val createdAt:
+        String,
+
+    val updatedAt:
+        String,
+)
+
+data class GuardianCompletedCareHistory(
+    val assignmentId:
+        String,
+
+    val patientId:
+        String,
+
+    val caregiverId:
+        String,
+
+    val patientName:
+        String,
+
+    val caregiverName:
+        String,
+
+    val startDate:
+        String,
+
+    val endDate:
+        String,
+
+    val hourlyRate:
+        String?,
+
+    val assignmentMemo:
+        String?,
+
+    val completedAt:
+        String?,
+
+    val review:
+        GuardianCompletedCareReview?,
+
+    val careRecords:
+        List<GuardianCompletedCareRecord>,
+)
+
 class GuardianCaregiverRepository(
     private val guardianApi:
         GuardianApi,
@@ -321,6 +418,19 @@ class GuardianCaregiverRepository(
                     ),
             )
             .toGuardianAssignment()
+    }
+
+    suspend fun getCompletedCareHistory(
+        assignmentId:
+            String,
+    ): GuardianCompletedCareHistory {
+
+        return guardianApi
+            .getCompletedCareHistory(
+                assignmentId =
+                    assignmentId,
+            )
+            .toCompletedCareHistoryDomain()
     }
 }
 
@@ -546,6 +656,122 @@ private fun CaregiverAssignmentDto
 
         status =
             status,
+    )
+}
+
+private fun GuardianCompletedCareHistoryDto
+    .toCompletedCareHistoryDomain():
+    GuardianCompletedCareHistory {
+
+    return GuardianCompletedCareHistory(
+        assignmentId =
+            assignmentId,
+
+        patientId =
+            patientId,
+
+        caregiverId =
+            caregiverId,
+
+        patientName =
+            patientName,
+
+        caregiverName =
+            caregiverName,
+
+        startDate =
+            startDate,
+
+        endDate =
+            endDate,
+
+        hourlyRate =
+            hourlyRate
+                .toPlainText(),
+
+        assignmentMemo =
+            assignmentMemo
+                ?.trim()
+                ?.takeIf {
+                    it.isNotBlank()
+                },
+
+        completedAt =
+            completedAt,
+
+        review =
+            review
+                ?.let {
+                    row ->
+
+                    GuardianCompletedCareReview(
+                        rating =
+                            row.rating,
+
+                        comment =
+                            row.comment
+                                ?.trim()
+                                ?.takeIf {
+                                    it.isNotBlank()
+                                },
+
+                        createdAt =
+                            row.createdAt,
+                    )
+                },
+
+        careRecords =
+            careRecords
+                .map {
+                    row ->
+
+                    GuardianCompletedCareRecord(
+                        id =
+                            row.id,
+
+                        careDate =
+                            row.careDate,
+
+                        workMinutes =
+                            row.workMinutes,
+
+                        nightMinutes =
+                            row.nightMinutes,
+
+                        holidayMinutes =
+                            row.holidayMinutes,
+
+                        checklist =
+                            row.checklist,
+
+                        scheduleChecklist =
+                            row.scheduleChecklist,
+
+                        observation =
+                            row.observation,
+
+                        meals =
+                            row.meals,
+
+                        bowelSleep =
+                            row.bowelSleep,
+
+                        handover =
+                            row.handover,
+
+                        riskLevel =
+                            row.riskLevel,
+
+                        riskCategory =
+                            row.riskCategory,
+
+                        createdAt =
+                            row.createdAt,
+
+                        updatedAt =
+                            row.updatedAt,
+                    )
+                },
     )
 }
 

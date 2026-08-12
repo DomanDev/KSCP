@@ -18,6 +18,7 @@ import com.domandev.kscp.data.remote.dto.CaregiverAssignmentDto
 import com.domandev.kscp.data.remote.dto.GuardianCaregiverAssignmentCreateDto
 import com.domandev.kscp.data.remote.dto.GuardianAiRequestCreateDto
 import com.domandev.kscp.data.remote.dto.GuardianCaregiverAssignmentCompleteDto
+import com.domandev.kscp.data.remote.dto.GuardianCompletedCareHistoryDto
 import retrofit2.http.PUT
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -202,4 +203,14 @@ interface GuardianApi {
         request:
             GuardianCaregiverAssignmentCompleteDto,
     ): CaregiverAssignmentDto
+
+    @GET(
+        "api/caregivers/assignments/{assignmentId}/completed-history",
+    )
+    suspend fun getCompletedCareHistory(
+        @Path("assignmentId")
+        assignmentId:
+            String,
+    ): GuardianCompletedCareHistoryDto
+
 }

@@ -31,6 +31,13 @@ import com.domandev.kscp.data.repository.GuardianCaregiverReviews
 import com.domandev.kscp.data.repository.GuardianPatientRepository
 import com.domandev.kscp.data.repository.GuardianSurveyRepository
 import com.domandev.kscp.data.repository.GuardianCaregiverAssignment
+import com.domandev.kscp.data.repository.GuardianCompletedCareHistory
+import com.domandev.kscp.data.repository.GuardianCompletedCareRecord
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 @Composable
 fun GuardianCaregiversScreen(
@@ -144,6 +151,10 @@ fun GuardianCaregiversScreen(
                     viewModel::
                         openCompletion,
 
+                onCompletedHistory =
+                    viewModel::
+                        openCompletedHistory,
+
                 onReloadAssignments =
                     viewModel::
                         loadAssignments,
@@ -234,8 +245,7 @@ fun GuardianCaregiversScreen(
     }
 
     if (
-        uiState
-            .isCompletionDialogOpen
+        uiState.isCompletionDialogOpen
     ) {
         GuardianCareCompletionDialog(
             assignment =
@@ -275,6 +285,29 @@ fun GuardianCaregiversScreen(
                     closeCompletion,
         )
     }
+
+    if (
+        uiState
+            .isCompletedHistoryDialogOpen
+    ) {
+        GuardianCompletedCareHistoryDialog(
+            history =
+                uiState
+                    .completedHistory,
+
+            isLoading =
+                uiState
+                    .isCompletedHistoryLoading,
+
+            errorMessage =
+                uiState
+                    .completedHistoryErrorMessage,
+
+            onDismiss =
+                viewModel::
+                    closeCompletedHistory,
+        )
+    }
 }
 
 @Composable
@@ -292,6 +325,9 @@ private fun CaregiverListContent(
         (String) -> Unit,
 
     onCompleteAssignment:
+        (String) -> Unit,
+
+    onCompletedHistory:
         (String) -> Unit,
 
     onReloadAssignments:
@@ -544,6 +580,12 @@ private fun CaregiverListContent(
                                 assignment.id,
                             )
                         },
+
+                        onHistory = {
+                            onCompletedHistory(
+                                assignment.id,
+                            )
+                        },
                     )
                 }
             }
@@ -671,6 +713,9 @@ private fun GuardianAssignmentStatusCard(
         () -> Unit,
 
     onComplete:
+        () -> Unit,
+
+    onHistory:
         () -> Unit,
 ) {
     Card(
@@ -853,6 +898,18 @@ private fun GuardianAssignmentStatusCard(
                         fontWeight =
                             FontWeight.SemiBold,
                     )
+
+                    OutlinedButton(
+                        onClick =
+                            onHistory,
+
+                        modifier =
+                            Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            "완료 기록 보기",
+                        )
+                    }
                 }
 
                 else -> {
@@ -1134,6 +1191,484 @@ private fun GuardianCareCompletionDialog(
             }
         },
     )
+}
+
+@Composable
+private fun GuardianCompletedCareHistoryDialog(
+    history:
+        GuardianCompletedCareHistory?,
+
+    isLoading:
+        Boolean,
+
+    errorMessage:
+        String?,
+
+    onDismiss:
+        () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest =
+            onDismiss,
+
+        title = {
+            Text(
+                text =
+                    "완료 돌봄 이력",
+
+                fontWeight =
+                    FontWeight.Bold,
+            )
+        },
+
+        text = {
+            when {
+                isLoading -> {
+                    Column(
+                        verticalArrangement =
+                            Arrangement.spacedBy(
+                                12.dp,
+                            ),
+                    ) {
+                        CircularProgressIndicator()
+
+                        Text(
+                            "완료된 돌봄 이력을 불러오는 중입니다.",
+                        )
+                    }
+                }
+
+                errorMessage !=
+                    null -> {
+
+                    Text(
+                        text =
+                            errorMessage,
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .error,
+                    )
+                }
+
+                history !=
+                    null -> {
+
+                    LazyColumn(
+                        modifier =
+                            Modifier.heightIn(
+                                max =
+                                    560.dp,
+                            ),
+
+                        verticalArrangement =
+                            Arrangement.spacedBy(
+                                12.dp,
+                            ),
+                    ) {
+                        item {
+                            Card(
+                                modifier =
+                                    Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier =
+                                        Modifier.padding(
+                                            16.dp,
+                                        ),
+
+                                    verticalArrangement =
+                                        Arrangement.spacedBy(
+                                            6.dp,
+                                        ),
+                                ) {
+                                    Text(
+                                        text =
+                                            history.patientName,
+
+                                        style =
+                                            MaterialTheme
+                                                .typography
+                                                .titleLarge,
+
+                                        fontWeight =
+                                            FontWeight.Bold,
+                                    )
+
+                                    Text(
+                                        "상태: 돌봄 완료",
+                                    )
+
+                                    Text(
+                                        text =
+                                            "담당 간병인: ${history.caregiverName}",
+                                    )
+
+                                    Text(
+                                        text =
+                                            "배정 기간: ${history.startDate} ~ ${history.endDate}",
+                                    )
+
+                                    Text(
+                                        text =
+                                            "완료일: ${history.completedAt.toCompletedHistoryDateTime()}",
+                                    )
+
+                                    Text(
+                                        text =
+                                            "돌봄 기록: ${history.careRecords.size}건",
+                                    )
+
+                                    history.hourlyRate
+                                        ?.let {
+                                            rate ->
+
+                                            Text(
+                                                text =
+                                                    "시급: ${rate.toWonText()}",
+                                            )
+                                        }
+
+                                    history.assignmentMemo
+                                        ?.let {
+                                            memo ->
+
+                                            Text(
+                                                text =
+                                                    "배정 메모: ${memo}",
+                                            )
+                                        }
+                                }
+                            }
+                        }
+
+                        item {
+                            Text(
+                                text =
+                                    "보호자 리뷰",
+
+                                style =
+                                    MaterialTheme
+                                        .typography
+                                        .titleMedium,
+
+                                fontWeight =
+                                    FontWeight.Bold,
+                            )
+                        }
+
+                        item {
+                            Card(
+                                modifier =
+                                    Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier =
+                                        Modifier.padding(
+                                            16.dp,
+                                        ),
+
+                                    verticalArrangement =
+                                        Arrangement.spacedBy(
+                                            8.dp,
+                                        ),
+                                ) {
+                                    val review =
+                                        history.review
+
+                                    if (
+                                        review ==
+                                        null
+                                    ) {
+                                        Text(
+                                            "등록된 리뷰가 없습니다.",
+                                        )
+                                    } else {
+                                        Text(
+                                            text =
+                                                "★".repeat(
+                                                    review.rating,
+                                                ) +
+                                                    "☆".repeat(
+                                                        5 -
+                                                            review.rating,
+                                                    ),
+
+                                            fontWeight =
+                                                FontWeight.Bold,
+                                        )
+
+                                        Text(
+                                            text =
+                                                review.comment
+                                                    ?: "별점만 작성된 리뷰입니다.",
+                                        )
+
+                                        Text(
+                                            text =
+                                                review.createdAt
+                                                    .toCompletedHistoryDateTime(),
+
+                                            style =
+                                                MaterialTheme
+                                                    .typography
+                                                    .bodySmall,
+
+                                            color =
+                                                MaterialTheme
+                                                    .colorScheme
+                                                    .onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        item {
+                            Text(
+                                text =
+                                    "돌봄 기록",
+
+                                style =
+                                    MaterialTheme
+                                        .typography
+                                        .titleMedium,
+
+                                fontWeight =
+                                    FontWeight.Bold,
+                            )
+                        }
+
+                        if (
+                            history.careRecords
+                                .isEmpty()
+                        ) {
+                            item {
+                                Text(
+                                    text =
+                                        "작성된 돌봄 기록이 없습니다.",
+
+                                    color =
+                                        MaterialTheme
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                )
+                            }
+                        } else {
+                            items(
+                                items =
+                                    history.careRecords,
+
+                                key = {
+                                    it.id
+                                },
+                            ) {
+                                record ->
+
+                                CompletedCareRecordCard(
+                                    record =
+                                        record,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                else -> {
+                    Text(
+                        "완료된 돌봄 이력을 찾을 수 없습니다.",
+                    )
+                }
+            }
+        },
+
+        confirmButton = {
+            TextButton(
+                onClick =
+                    onDismiss,
+            ) {
+                Text(
+                    "닫기",
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun CompletedCareRecordCard(
+    record:
+        GuardianCompletedCareRecord,
+) {
+    Card(
+        modifier =
+            Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier =
+                Modifier.padding(
+                    14.dp,
+                ),
+
+            verticalArrangement =
+                Arrangement.spacedBy(
+                    10.dp,
+                ),
+        ) {
+            Row {
+                Text(
+                    text =
+                        record.careDate,
+
+                    fontWeight =
+                        FontWeight.Bold,
+                )
+
+                if (
+                    record.riskLevel ==
+                    "HIGH"
+                ) {
+                    Text(
+                        text =
+                            "  ·  주의 기록",
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .error,
+
+                        fontWeight =
+                            FontWeight.Bold,
+                    )
+                }
+            }
+
+            if (
+                record.workMinutes >
+                0
+            ) {
+                Text(
+                    text =
+                        "근무 ${record.workMinutes}분 · 야간 ${record.nightMinutes}분 · 휴일 ${record.holidayMinutes}분",
+
+                    style =
+                        MaterialTheme
+                            .typography
+                            .bodySmall,
+                )
+            }
+
+            CompletedHistoryJsonSection(
+                title =
+                    "체크리스트",
+
+                value =
+                    record.checklist,
+            )
+
+            CompletedHistoryJsonSection(
+                title =
+                    "스케줄 체크리스트",
+
+                value =
+                    record.scheduleChecklist,
+            )
+
+            CompletedHistoryJsonSection(
+                title =
+                    "관찰",
+
+                value =
+                    record.observation,
+            )
+
+            CompletedHistoryJsonSection(
+                title =
+                    "식사 · 영양",
+
+                value =
+                    record.meals,
+            )
+
+            CompletedHistoryJsonSection(
+                title =
+                    "배변 · 수면",
+
+                value =
+                    record.bowelSleep,
+            )
+
+            CompletedHistoryJsonSection(
+                title =
+                    "인수인계",
+
+                value =
+                    record.handover,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompletedHistoryJsonSection(
+    title:
+        String,
+
+    value:
+        JsonObject,
+) {
+    Column(
+        verticalArrangement =
+            Arrangement.spacedBy(
+                4.dp,
+            ),
+    ) {
+        Text(
+            text =
+                title,
+
+            fontWeight =
+                FontWeight.SemiBold,
+        )
+
+        if (
+            value.isEmpty()
+        ) {
+            Text(
+                text =
+                    "기록 없음",
+
+                style =
+                    MaterialTheme
+                        .typography
+                        .bodySmall,
+
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .onSurfaceVariant,
+            )
+        } else {
+            value.entries
+                .forEach {
+                    (
+                        key,
+                        item,
+                    ) ->
+
+                    Text(
+                        text =
+                            "${key.toCompletedHistoryLabel()}: ${item.toCompletedHistoryText()}",
+
+                        style =
+                            MaterialTheme
+                                .typography
+                                .bodySmall,
+                    )
+                }
+        }
+    }
 }
 
 @Composable
@@ -1577,4 +2112,143 @@ private fun String.toShortTime():
     } else {
         normalized
     }
+}
+
+private fun String.toCompletedHistoryLabel():
+    String {
+
+    return when (
+        this
+    ) {
+        "energy" ->
+            "활력"
+
+        "appetite" ->
+            "식욕"
+
+        "mood" ->
+            "기분"
+
+        "communication" ->
+            "의사소통"
+
+        "bodyTemperature" ->
+            "체온"
+
+        "intake" ->
+            "섭취량"
+
+        "water" ->
+            "수분"
+
+        "memo" ->
+            "메모"
+
+        "bowelCount" ->
+            "배변 횟수"
+
+        "bowelType" ->
+            "배변 상태"
+
+        "bowelIssue" ->
+            "배변 이상"
+
+        "sleepHours" ->
+            "수면 시간"
+
+        "nightWake" ->
+            "야간 각성"
+
+        "sleepQuality" ->
+            "수면 상태"
+
+        "observationMemo" ->
+            "관찰 메모"
+
+        "nextCareMemo" ->
+            "다음 돌봄 메모"
+
+        "checked" ->
+            "완료"
+
+        "note" ->
+            "메모"
+
+        else ->
+            this
+    }
+}
+
+private fun JsonElement
+    .toCompletedHistoryText():
+    String {
+
+    return when (
+        this
+    ) {
+        JsonNull ->
+            "-"
+
+        is JsonPrimitive ->
+            content
+
+        is JsonArray ->
+            if (
+                isEmpty()
+            ) {
+                "-"
+            } else {
+                joinToString(
+                    separator =
+                        ", ",
+                ) {
+                    it.toCompletedHistoryText()
+                }
+            }
+
+        is JsonObject ->
+            if (
+                isEmpty()
+            ) {
+                "-"
+            } else {
+                entries.joinToString(
+                    separator =
+                        ", ",
+                ) {
+                    (
+                        key,
+                        value,
+                    ) ->
+
+                    "${key.toCompletedHistoryLabel()}: ${value.toCompletedHistoryText()}"
+                }
+            }
+
+        else ->
+            toString()
+    }
+}
+
+private fun String?.toCompletedHistoryDateTime():
+    String {
+
+    if (
+        this ==
+        null
+    ) {
+        return "-"
+    }
+
+    return replace(
+        "T",
+        " ",
+    )
+        .replace(
+            "Z",
+            "",
+        )
+        .take(
+            16,
+        )
 }

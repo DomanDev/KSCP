@@ -65,6 +65,10 @@ def build_assigned_patient_read(
         assignment_status=assignment.status,
         assignment_start_date=assignment.start_date,
         assignment_end_date=assignment.end_date,
+        assignment_work_days=assignment.work_days,
+        assignment_daily_start_time=assignment.daily_start_time,
+        assignment_daily_end_time=assignment.daily_end_time,
+        assignment_daily_work_minutes=assignment.daily_work_minutes,
         caregiver_completion_requested_at=(
             assignment
             .caregiver_completion_requested_at
@@ -490,6 +494,14 @@ def create_caregiver_assignment(
         end_date=assignment_in.end_date,
         memo=assignment_in.memo,
     )
+
+    assignment.work_days = assignment_in.work_days
+    assignment.daily_start_time = assignment_in.daily_start_time
+    assignment.daily_end_time = assignment_in.daily_end_time
+    assignment.daily_work_minutes = assignment_in.daily_work_minutes
+    db.commit()
+    db.refresh(assignment)
+
     AuditService.create_audit_log(
         db,
         actor_user_id=current_guardian.id,
@@ -504,14 +516,27 @@ def create_caregiver_assignment(
             "assignment_id": assignment.id,
             "patient_id": assignment.patient_id,
             "status_after": assignment.status,
+            "work_days": assignment.work_days,
+            "daily_start_time": str(assignment.daily_start_time)
+            if assignment.daily_start_time
+            else None,
+            "daily_end_time": str(assignment.daily_end_time)
+            if assignment.daily_end_time
+            else None,
+            "daily_work_minutes": assignment.daily_work_minutes,
         },
         request=request,
     )
-    return CaregiverService._build_assignment_read(
+    return CaregiverAssignmentRead.model_validate(
         assignment,
-        patient,
-        current_guardian,
-        caregiver,
+        from_attributes=True,
+    ).model_copy(
+        update={
+            "patient_name": patient.name,
+            "patient_gender": patient.gender,
+            "guardian_name": current_guardian.name,
+            "caregiver_name": caregiver.name,
+        }
     )
 
 @router.get(
@@ -651,6 +676,10 @@ def get_received_assignment_schedule(
         assignment_status=assignment.status,
         start_date=assignment.start_date,
         end_date=assignment.end_date,
+        work_days=assignment.work_days,
+        daily_start_time=assignment.daily_start_time,
+        daily_end_time=assignment.daily_end_time,
+        daily_work_minutes=assignment.daily_work_minutes,
         result=revision.revised_result,
         approved_at=revision.approved_at,
     )

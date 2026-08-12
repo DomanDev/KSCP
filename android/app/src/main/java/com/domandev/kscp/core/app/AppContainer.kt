@@ -15,6 +15,8 @@ import com.domandev.kscp.data.repository.CaregiverCareRecordRepository
 import com.domandev.kscp.data.repository.GuardianPatientRepository
 import com.domandev.kscp.data.repository.GuardianSurveyRepository
 import com.domandev.kscp.data.repository.GuardianCaregiverRepository
+import com.domandev.kscp.data.remote.api.NotificationApi
+import com.domandev.kscp.data.repository.NotificationRepository
 
 class AppContainer(
     context: Context,
@@ -48,6 +50,11 @@ class AppContainer(
     private val guardianApi =
         retrofit.create(
             GuardianApi::class.java,
+        )
+
+    private val notificationApi =
+        retrofit.create(
+            NotificationApi::class.java,
         )
 
     val authRepository =
@@ -96,5 +103,11 @@ class AppContainer(
         GuardianCaregiverRepository(
             guardianApi =
                 guardianApi,
+        )
+
+    val notificationRepository =
+        NotificationRepository(
+            notificationApi =
+                notificationApi,
         )
 }

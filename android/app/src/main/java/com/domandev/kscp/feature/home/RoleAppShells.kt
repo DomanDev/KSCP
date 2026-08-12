@@ -40,6 +40,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.domandev.kscp.data.remote.dto.UserDto
 import com.domandev.kscp.data.repository.AuthRepository
 import com.domandev.kscp.data.repository.CaregiverAssignmentRepository
@@ -49,9 +53,6 @@ import com.domandev.kscp.feature.assignment.CaregiverAssignmentsScreen
 import com.domandev.kscp.feature.profile.CaregiverProfileHubScreen
 import com.domandev.kscp.feature.profile.ProfileScreen
 import com.domandev.kscp.feature.schedule.CaregiverScheduleScreen
-import kotlinx.coroutines.launch
-import androidx.compose.material3.NavigationDrawerItemDefaults
-import androidx.compose.ui.graphics.Color
 import com.domandev.kscp.data.repository.CaregiverPatientRepository
 import com.domandev.kscp.feature.record.CaregiverRecordHubScreen
 import com.domandev.kscp.feature.guardianpatient.GuardianPatientsScreen
@@ -60,6 +61,10 @@ import com.domandev.kscp.data.repository.GuardianSurveyRepository
 import com.domandev.kscp.data.repository.GuardianCaregiverRepository
 import com.domandev.kscp.feature.guardiancaregiver.GuardianCaregiversScreen
 import com.domandev.kscp.feature.guardianaiplan.GuardianAiScheduleScreen
+import com.domandev.kscp.data.repository.NotificationRepository
+import com.domandev.kscp.feature.notification.NotificationScreen
+import com.domandev.kscp.feature.notification.NotificationViewModel
+import kotlinx.coroutines.launch
 
 private data class RoleTab(
     val id: String,
@@ -143,6 +148,7 @@ fun GuardianAppShell(
     guardianPatientRepository:  GuardianPatientRepository,
     guardianSurveyRepository:    GuardianSurveyRepository,
     guardianCaregiverRepository: GuardianCaregiverRepository,
+    notificationRepository: NotificationRepository,
     onUserUpdated: (UserDto) -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -151,20 +157,113 @@ fun GuardianAppShell(
             mutableStateOf("home")
         }
 
+    var showNotifications
+        by rememberSaveable {
+            mutableStateOf(
+                false,
+            )
+        }
+
+    val notificationViewModel:
+        NotificationViewModel =
+        viewModel(
+            factory =
+                NotificationViewModel
+                    .Factory(
+                        repository =
+                            notificationRepository,
+                    ),
+        )
+
+    val notificationUiState =
+        notificationViewModel
+            .uiState
+            .collectAsStateWithLifecycle()
+            .value
+
     RoleScaffold(
-        roleLabel = "보호자",
-        tabs = guardianTabs,
-        selectedTab = selectedTab,
-        unreadNotificationCount = 0,
+        roleLabel =
+            "보호자",
+
+        tabs =
+            guardianTabs,
+
+        selectedTab =
+            selectedTab,
+
+        unreadNotificationCount =
+            notificationUiState
+                .unreadCount,
+
+        pageTitleOverride =
+            if (
+                showNotifications
+            ) {
+                "알림"
+            } else {
+                null
+            },
+
         onTabSelected = {
-            selectedTab = it
+            selectedTab =
+                it
+
+            showNotifications =
+                false
         },
+
         onNotificationClick = {
-            // 알림 실제 연동 시
-            // 메시지함 화면으로 이동한다.
+            showNotifications =
+                true
+
+            notificationViewModel
+                .refresh()
         },
-    ) { modifier ->
-        when (selectedTab) {
+    ) {
+        modifier ->
+
+        if (
+            showNotifications
+        ) {
+            NotificationScreen(
+                uiState =
+                    notificationUiState,
+
+                onRefresh =
+                    notificationViewModel::
+                        refresh,
+
+                onFilterSelect =
+                    notificationViewModel::
+                        selectFilter,
+
+                onNotificationSelect =
+                    notificationViewModel::
+                        selectNotification,
+
+                onMarkAllRead =
+                    notificationViewModel::
+                        markAllRead,
+
+                onCloseDetail =
+                    notificationViewModel::
+                        closeNotificationDetail,
+
+                onBack = {
+                    showNotifications =
+                        false
+                },
+
+                modifier =
+                    modifier,
+            )
+
+            return@RoleScaffold
+        }
+
+        when (
+            selectedTab
+        ) {
             "home" ->
                 GuardianHomeScreen(
                     user = user,
@@ -228,6 +327,7 @@ fun CaregiverAppShell(
     assignmentRepository: CaregiverAssignmentRepository,
     patientRepository:CaregiverPatientRepository,
     careRecordRepository: CaregiverCareRecordRepository,
+    notificationRepository: NotificationRepository,
     onUserUpdated: (UserDto) -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -236,19 +336,99 @@ fun CaregiverAppShell(
             mutableStateOf("home")
         }
 
+    var showNotifications
+        by rememberSaveable {
+            mutableStateOf(
+                false,
+            )
+        }
+
+    val notificationViewModel:
+        NotificationViewModel =
+        viewModel(
+            factory =
+                NotificationViewModel
+                    .Factory(
+                        repository =
+                            notificationRepository,
+                    ),
+        )
+
+    val notificationUiState =
+        notificationViewModel
+            .uiState
+            .collectAsStateWithLifecycle()
+            .value
+
     RoleScaffold(
         roleLabel = "간병인",
         tabs = caregiverTabs,
         selectedTab = selectedTab,
-        unreadNotificationCount = 0,
+        unreadNotificationCount =
+            notificationUiState.unreadCount,
         onTabSelected = {
-            selectedTab = it
+            selectedTab =
+                it
+
+            showNotifications =
+                false
         },
         onNotificationClick = {
-            // 알림 실제 연동 시
-            // 메시지함 화면으로 이동한다.
+            showNotifications =
+                true
+
+            notificationViewModel
+                .refresh()
         },
+        pageTitleOverride =
+            if (
+                showNotifications
+            ) {
+                "알림"
+            } else {
+                null
+            },
     ) { modifier ->
+
+        if (
+            showNotifications
+        ) {
+            NotificationScreen(
+                uiState =
+                    notificationUiState,
+
+                onRefresh =
+                    notificationViewModel::
+                        refresh,
+
+                onFilterSelect =
+                    notificationViewModel::
+                        selectFilter,
+
+                onNotificationSelect =
+                    notificationViewModel::
+                        selectNotification,
+
+                onMarkAllRead =
+                    notificationViewModel::
+                        markAllRead,
+
+                onCloseDetail =
+                    notificationViewModel::
+                        closeNotificationDetail,
+
+                onBack = {
+                    showNotifications =
+                        false
+                },
+
+                modifier =
+                    modifier,
+            )
+
+            return@RoleScaffold
+        }
+
         when (selectedTab) {
             "home" ->
                 CaregiverHomeScreen(
@@ -305,10 +485,16 @@ fun CaregiverAppShell(
 )
 @Composable
 private fun RoleScaffold(
-    roleLabel: String,
-    tabs: List<RoleTab>,
-    selectedTab: String,
-    unreadNotificationCount: Int,
+    roleLabel:
+        String,
+    tabs:
+        List<RoleTab>,
+    selectedTab:
+        String,
+    unreadNotificationCount:
+        Int,
+    pageTitleOverride:
+        String? = null,
     onTabSelected: (String) -> Unit,
     onNotificationClick: () -> Unit,
     content:
@@ -325,8 +511,15 @@ private fun RoleScaffold(
 
     val currentTab =
         tabs.firstOrNull {
-            it.id == selectedTab
-        } ?: tabs.first()
+            it.id ==
+                selectedTab
+        }
+            ?: tabs.first()
+
+    val currentPageTitle =
+        pageTitleOverride
+            ?: currentTab
+                .pageTitle
 
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -626,7 +819,7 @@ private fun RoleScaffold(
             ) {
                 Text(
                     text =
-                        currentTab.pageTitle,
+                        currentPageTitle,
                     modifier =
                         Modifier
                             .fillMaxWidth()

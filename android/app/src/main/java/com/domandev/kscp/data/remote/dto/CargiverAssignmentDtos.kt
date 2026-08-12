@@ -53,6 +53,14 @@ data class CaregiverAssignmentDto(
     @SerialName("cancelled_by")
     val cancelledBy: String? = null,
 
+    @SerialName("caregiver_completion_requested_by")
+    val caregiverCompletionRequestedBy:
+        String? = null,
+
+    @SerialName("guardian_completed_by")
+    val guardianCompletedBy:
+        String? = null,
+
     @SerialName("requested_at")
     val requestedAt: String,
 
@@ -61,6 +69,14 @@ data class CaregiverAssignmentDto(
 
     @SerialName("cancelled_at")
     val cancelledAt: String? = null,
+
+    @SerialName("caregiver_completion_requested_at")
+    val caregiverCompletionRequestedAt:
+        String? = null,
+
+    @SerialName("completed_at")
+    val completedAt:
+        String? = null,
 
     @SerialName("created_at")
     val createdAt: String,

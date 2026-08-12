@@ -29,6 +29,7 @@ import com.domandev.kscp.data.repository.GuardianCaregiverRepository
 import com.domandev.kscp.data.repository.GuardianCaregiverReviews
 import com.domandev.kscp.data.repository.GuardianPatientRepository
 import com.domandev.kscp.data.repository.GuardianSurveyRepository
+import com.domandev.kscp.data.repository.GuardianCaregiverAssignment
 
 @Composable
 fun GuardianCaregiversScreen(
@@ -134,6 +135,12 @@ fun GuardianCaregiversScreen(
                 onAssignClick =
                     viewModel::
                         openAssignment,
+                onCancelAssignment =
+                    viewModel::
+                        cancelAssignment,
+                onReloadAssignments =
+                    viewModel::
+                        loadAssignments,
                 modifier =
                     modifier,
             )
@@ -219,6 +226,12 @@ private fun CaregiverListContent(
 
     onAssignClick:
         (String) -> Unit,
+
+    onCancelAssignment:
+        (String) -> Unit,
+
+    onReloadAssignments:
+        () -> Unit,
 
     modifier:
         Modifier = Modifier,
@@ -317,6 +330,152 @@ private fun CaregiverListContent(
                         )
                     },
                 )
+            }
+        }
+
+        item {
+            HorizontalDivider(
+                modifier =
+                    Modifier.padding(
+                        vertical = 8.dp,
+                    ),
+            )
+        }
+
+        item {
+            Text(
+                text =
+                    "배정 요청 현황",
+
+                style =
+                    MaterialTheme
+                        .typography
+                        .titleLarge,
+
+                fontWeight =
+                    FontWeight.Bold,
+            )
+        }
+
+        uiState.assignmentActionMessage
+            ?.let {
+                message ->
+
+                item {
+                    Text(
+                        text =
+                            message,
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .primary,
+                    )
+                }
+            }
+
+        item {
+            OutlinedButton(
+                onClick =
+                    onReloadAssignments,
+
+                modifier =
+                    Modifier.fillMaxWidth(),
+
+                enabled =
+                    !uiState
+                        .isAssignmentsLoading &&
+                        uiState
+                            .cancellingAssignmentId ==
+                        null,
+            ) {
+                Text(
+                    "배정 현황 새로고침",
+                )
+            }
+        }
+
+        when {
+            uiState.isAssignmentsLoading -> {
+                item {
+                    Column(
+                        verticalArrangement =
+                            Arrangement.spacedBy(
+                                8.dp,
+                            ),
+                    ) {
+                        CircularProgressIndicator()
+
+                        Text(
+                            text =
+                                "배정 현황을 불러오는 중입니다.",
+                        )
+                    }
+                }
+            }
+
+            uiState.assignmentListErrorMessage !=
+                null -> {
+                item {
+                    Text(
+                        text =
+                            uiState
+                                .assignmentListErrorMessage,
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .error,
+                    )
+                }
+            }
+
+            uiState.assignments.isEmpty() -> {
+                item {
+                    Card(
+                        modifier =
+                            Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text =
+                                "아직 배정 내역이 없습니다.",
+
+                            modifier =
+                                Modifier.padding(
+                                    20.dp,
+                                ),
+                        )
+                    }
+                }
+            }
+
+            else -> {
+                items(
+                    items =
+                        uiState.assignments,
+
+                    key = {
+                        it.id
+                    },
+                ) {
+                    assignment ->
+
+                    GuardianAssignmentStatusCard(
+                        assignment =
+                            assignment,
+
+                        isCancelling =
+                            uiState
+                                .cancellingAssignmentId ==
+                                assignment.id,
+
+                        onCancel = {
+                            onCancelAssignment(
+                                assignment.id,
+                            )
+                        },
+                    )
+                }
             }
         }
     }
@@ -424,6 +583,147 @@ private fun CaregiverListCard(
             ) {
                 Text(
                     "배정 요청",
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuardianAssignmentStatusCard(
+    assignment:
+        GuardianCaregiverAssignment,
+
+    isCancelling:
+        Boolean,
+
+    onCancel:
+        () -> Unit,
+) {
+    Card(
+        modifier =
+            Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier =
+                Modifier.padding(
+                    18.dp,
+                ),
+
+            verticalArrangement =
+                Arrangement.spacedBy(
+                    8.dp,
+                ),
+        ) {
+            Text(
+                text =
+                    assignment.patientName,
+
+                style =
+                    MaterialTheme
+                        .typography
+                        .titleMedium,
+
+                fontWeight =
+                    FontWeight.Bold,
+            )
+
+            Text(
+                text =
+                    "간병인: ${assignment.caregiverName}",
+            )
+
+            Text(
+                text =
+                    "상태: ${assignment.displayStatus}",
+
+                fontWeight =
+                    FontWeight.SemiBold,
+            )
+
+            Text(
+                text =
+                    "배정 기간: ${assignment.startDate} ~ ${assignment.endDate}",
+            )
+
+            Text(
+                text =
+                    "시급: ${
+                        assignment.hourlyRate
+                            ?.toWonText()
+                            ?: "-"
+                    }",
+            )
+
+            assignment.memo
+                ?.let {
+                    memo ->
+
+                    Text(
+                        text =
+                            "메모: ${memo}",
+                    )
+                }
+
+            if (
+                assignment.status ==
+                    "ACTIVE" &&
+                assignment
+                    .caregiverCompletionRequestedAt !=
+                null
+            ) {
+                Text(
+                    text =
+                        "간병인이 돌봄 완료를 요청했습니다. 보호자 확인이 필요합니다.",
+
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .primary,
+
+                    fontWeight =
+                        FontWeight.SemiBold,
+                )
+            }
+
+            if (
+                assignment
+                    .canCancelOnGuardianUi
+            ) {
+                OutlinedButton(
+                    onClick =
+                        onCancel,
+
+                    modifier =
+                        Modifier.fillMaxWidth(),
+
+                    enabled =
+                        !isCancelling,
+                ) {
+                    if (
+                        isCancelling
+                    ) {
+                        CircularProgressIndicator()
+                    } else {
+                        Text(
+                            "요청 취소",
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    text =
+                        "현재 상태에서는 보호자 화면에서 배정을 변경할 수 없습니다.",
+
+                    style =
+                        MaterialTheme
+                            .typography
+                            .bodySmall,
+
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .onSurfaceVariant,
                 )
             }
         }

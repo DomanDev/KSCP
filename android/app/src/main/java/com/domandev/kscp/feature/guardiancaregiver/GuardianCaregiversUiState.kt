@@ -4,6 +4,7 @@ import com.domandev.kscp.data.repository.GuardianApprovedAiSchedule
 import com.domandev.kscp.data.repository.GuardianAvailableCaregiver
 import com.domandev.kscp.data.repository.GuardianCaregiverReviews
 import com.domandev.kscp.data.repository.GuardianPatient
+import com.domandev.kscp.data.repository.GuardianCaregiverAssignment
 import java.time.LocalDate
 
 data class GuardianCaregiversUiState(
@@ -77,6 +78,22 @@ data class GuardianCaregiversUiState(
         String? = null,
 
     val assignmentSuccessMessage:
+        String? = null,
+
+    val assignments:
+    List<GuardianCaregiverAssignment> =
+    emptyList(),
+
+    val isAssignmentsLoading:
+        Boolean = false,
+
+    val cancellingAssignmentId:
+        String? = null,
+
+    val assignmentListErrorMessage:
+        String? = null,
+
+    val assignmentActionMessage:
         String? = null,
 ) {
     val isDetailOpen:

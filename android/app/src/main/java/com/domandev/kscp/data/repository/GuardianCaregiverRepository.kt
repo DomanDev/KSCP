@@ -70,6 +70,78 @@ data class GuardianCaregiverAssignmentResult(
     val status: String,
 )
 
+data class GuardianCaregiverAssignment(
+    val id: String,
+
+    val patientId: String,
+
+    val caregiverId: String,
+
+    val patientName: String,
+
+    val caregiverName: String,
+
+    val hourlyRate: String?,
+
+    val startDate: String,
+
+    val endDate: String,
+
+    val status: String,
+
+    val memo: String?,
+
+    val requestedAt: String,
+
+    val caregiverCompletionRequestedAt:
+        String?,
+
+    val completedAt:
+        String?,
+) {
+    val canCancelOnGuardianUi:
+        Boolean
+        get() =
+            status == "REQUESTED" ||
+                status == "ACCEPTED"
+
+    val displayStatus:
+        String
+        get() =
+            if (
+                status == "ACTIVE" &&
+                caregiverCompletionRequestedAt !=
+                null
+            ) {
+                "완료 확인 대기"
+            } else {
+                when (
+                    status
+                ) {
+                    "REQUESTED" ->
+                        "요청"
+
+                    "ACCEPTED" ->
+                        "수락"
+
+                    "REJECTED" ->
+                        "거절"
+
+                    "ACTIVE" ->
+                        "진행"
+
+                    "CANCELLED" ->
+                        "취소"
+
+                    "COMPLETED" ->
+                        "완료"
+
+                    else ->
+                        status
+                }
+            }
+}
+
 class GuardianCaregiverRepository(
     private val guardianApi:
         GuardianApi,
@@ -145,6 +217,30 @@ class GuardianCaregiverRepository(
                     ),
             )
             .toGuardianAssignmentResult()
+    }
+
+    suspend fun getMyAssignments():
+        List<GuardianCaregiverAssignment> {
+
+        return guardianApi
+            .getMyCaregiverAssignments(
+                limit = 100,
+            )
+            .map {
+                it.toGuardianAssignment()
+            }
+    }
+
+    suspend fun cancelAssignment(
+        assignmentId: String,
+    ): GuardianCaregiverAssignment {
+
+        return guardianApi
+            .cancelCaregiverAssignment(
+                assignmentId =
+                    assignmentId,
+            )
+            .toGuardianAssignment()
     }
 }
 
@@ -370,5 +466,66 @@ private fun CaregiverAssignmentDto
 
         status =
             status,
+    )
+}
+
+private fun CaregiverAssignmentDto
+    .toGuardianAssignment():
+    GuardianCaregiverAssignment {
+
+    return GuardianCaregiverAssignment(
+        id =
+            id,
+
+        patientId =
+            patientId,
+
+        caregiverId =
+            caregiverId,
+
+        patientName =
+            patientName
+                ?.trim()
+                ?.takeIf {
+                    it.isNotBlank()
+                }
+                ?: "이름 미등록 환자",
+
+        caregiverName =
+            caregiverName
+                ?.trim()
+                ?.takeIf {
+                    it.isNotBlank()
+                }
+                ?: "이름 미등록 간병인",
+
+        hourlyRate =
+            hourlyRate
+                .toPlainText(),
+
+        startDate =
+            startDate,
+
+        endDate =
+            endDate,
+
+        status =
+            status,
+
+        memo =
+            memo
+                ?.trim()
+                ?.takeIf {
+                    it.isNotBlank()
+                },
+
+        requestedAt =
+            requestedAt,
+
+        caregiverCompletionRequestedAt =
+            caregiverCompletionRequestedAt,
+
+        completedAt =
+            completedAt,
     )
 }

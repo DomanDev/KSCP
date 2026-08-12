@@ -166,4 +166,21 @@ interface GuardianApi {
         request:
             GuardianCaregiverAssignmentCreateDto,
     ): CaregiverAssignmentDto
+
+    @GET("api/caregivers/assignments/me")
+    suspend fun getMyCaregiverAssignments(
+        @Query("skip")
+        skip: Int = 0,
+
+        @Query("limit")
+        limit: Int = 100,
+    ): List<CaregiverAssignmentDto>
+
+    @PATCH(
+        "api/caregivers/assignments/{assignmentId}/cancel",
+    )
+    suspend fun cancelCaregiverAssignment(
+        @Path("assignmentId")
+        assignmentId: String,
+    ): CaregiverAssignmentDto
 }

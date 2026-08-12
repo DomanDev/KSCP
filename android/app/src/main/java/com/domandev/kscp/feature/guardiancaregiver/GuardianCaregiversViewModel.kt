@@ -37,6 +37,7 @@ class GuardianCaregiversViewModel(
 
     init {
         loadCaregivers()
+        loadAssignments()
     }
 
     fun loadCaregivers() {
@@ -73,6 +74,62 @@ class GuardianCaregiversViewModel(
                         errorMessage =
                             exception
                                 .toCaregiverLoadMessage(),
+                    )
+                }
+            }
+        }
+    }
+
+    fun loadAssignments() {
+        if (
+            _uiState.value
+                .isAssignmentsLoading
+        ) {
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isAssignmentsLoading =
+                        true,
+
+                    assignmentListErrorMessage =
+                        null,
+                )
+            }
+
+            try {
+                val assignments =
+                    repository
+                        .getMyAssignments()
+                        .sortedByDescending {
+                            it.requestedAt
+                        }
+
+                _uiState.update {
+                    it.copy(
+                        assignments =
+                            assignments,
+
+                        isAssignmentsLoading =
+                            false,
+
+                        assignmentListErrorMessage =
+                            null,
+                    )
+                }
+            } catch (
+                exception: Exception
+            ) {
+                _uiState.update {
+                    it.copy(
+                        isAssignmentsLoading =
+                            false,
+
+                        assignmentListErrorMessage =
+                            exception
+                                .toAssignmentListMessage(),
                     )
                 }
             }
@@ -594,6 +651,7 @@ class GuardianCaregiversViewModel(
                             "${patient.name} 환자의 배정 요청을 ${caregiver.name} 간병인에게 전송했습니다. 상태: ${result.status}",
                     )
                 }
+                loadAssignments()
             } catch (
                 exception: Exception
             ) {
@@ -606,6 +664,102 @@ class GuardianCaregiversViewModel(
                             exception
                                 .toAssignmentRequestMessage(),
                     )
+                }
+            }
+        }
+    }
+
+    fun cancelAssignment(
+        assignmentId: String,
+    ) {
+        val assignment =
+            _uiState.value
+                .assignments
+                .firstOrNull {
+                    it.id ==
+                        assignmentId
+                }
+                ?: return
+
+        /*
+        * 백엔드는 ACTIVE도 취소 가능하지만
+        * 현재 웹 보호자 UI와 동일하게
+        * REQUESTED / ACCEPTED만 노출한다.
+        */
+        if (
+            !assignment
+                .canCancelOnGuardianUi ||
+            _uiState.value
+                .cancellingAssignmentId !=
+            null
+        ) {
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    cancellingAssignmentId =
+                        assignmentId,
+
+                    assignmentActionMessage =
+                        null,
+                )
+            }
+
+            try {
+                val cancelled =
+                    repository
+                        .cancelAssignment(
+                            assignmentId =
+                                assignmentId,
+                        )
+
+                _uiState.update {
+                    it.copy(
+                        assignments =
+                            it.assignments
+                                .map {
+                                    current ->
+
+                                    if (
+                                        current.id ==
+                                        cancelled.id
+                                    ) {
+                                        cancelled
+                                    } else {
+                                        current
+                                    }
+                                },
+
+                        cancellingAssignmentId =
+                            null,
+
+                        assignmentActionMessage =
+                            "배정 요청을 취소했습니다.",
+                    )
+                }
+            } catch (
+                exception: Exception
+            ) {
+                _uiState.update {
+                    it.copy(
+                        cancellingAssignmentId =
+                            null,
+
+                        assignmentActionMessage =
+                            exception
+                                .toAssignmentCancelMessage(),
+                    )
+                }
+
+                if (
+                    exception is
+                        HttpException &&
+                    exception.code() ==
+                    409
+                ) {
+                    loadAssignments()
                 }
             }
         }
@@ -860,5 +1014,63 @@ private fun Exception
 
         else ->
             "간병인 배정 요청 중 오류가 발생했습니다."
+    }
+}
+
+private fun Exception
+    .toAssignmentListMessage():
+    String {
+
+    return when (
+        this
+    ) {
+        is IOException ->
+            "배정 현황을 불러올 수 없습니다. 인터넷 연결을 확인해 주세요."
+
+        is HttpException ->
+            when (
+                code()
+            ) {
+                401, 403 ->
+                    "배정 현황을 조회할 권한이 없거나 로그인 정보가 만료되었습니다."
+
+                else ->
+                    "배정 현황을 불러오지 못했습니다."
+            }
+
+        else ->
+            "배정 현황을 불러오는 중 오류가 발생했습니다."
+    }
+}
+
+private fun Exception
+    .toAssignmentCancelMessage():
+    String {
+
+    return when (
+        this
+    ) {
+        is IOException ->
+            "배정 취소를 처리할 수 없습니다. 인터넷 연결을 확인해 주세요."
+
+        is HttpException ->
+            when (
+                code()
+            ) {
+                401, 403 ->
+                    "배정을 취소할 권한이 없거나 로그인 정보가 만료되었습니다."
+
+                404 ->
+                    "취소할 배정 정보를 찾을 수 없습니다."
+
+                409 ->
+                    "배정 상태가 변경되어 현재 취소할 수 없습니다. 최신 상태를 다시 확인합니다."
+
+                else ->
+                    "배정 취소를 처리하지 못했습니다."
+            }
+
+        else ->
+            "배정 취소 중 오류가 발생했습니다."
     }
 }

@@ -293,10 +293,20 @@ class CaregiverChecklistViewModel(
             return
         }
 
-        if (!patient.canEdit) {
+        if (
+            !patient.canEdit
+        ) {
             showSaveError(
-                "돌봄 진행 중인 환자의 체크리스트만 저장할 수 있습니다.",
+                if (
+                    patient
+                        .isCompletionLocked
+                ) {
+                    "돌봄 완료 요청이 접수되어 체크리스트를 더 이상 수정하거나 저장할 수 없습니다."
+                } else {
+                    "돌봄 진행 중인 환자의 체크리스트만 저장할 수 있습니다."
+                },
             )
+
             return
         }
 
@@ -373,6 +383,12 @@ class CaregiverChecklistViewModel(
                             exception
                                 .toSaveMessage(),
                     )
+                }
+                if (
+                    exception is HttpException &&
+                    exception.code() == 409
+                ) {
+                    loadPatients()
                 }
             }
         }
@@ -543,7 +559,7 @@ class CaregiverChecklistViewModel(
                         "담당 환자 또는 오늘의 케어 계획을 찾을 수 없습니다."
 
                     409 ->
-                        "현재 승인된 케어 계획과 체크 항목이 일치하지 않습니다. 새로고침 후 다시 저장해 주세요."
+                        "배정 상태나 최종 케어 계획이 변경되었거나 돌봄 완료 요청이 접수되었습니다. 최신 상태를 확인해 주세요."
 
                     else ->
                         "체크리스트를 저장하지 못했습니다."

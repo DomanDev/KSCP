@@ -55,6 +55,13 @@ data class CaregiverAssignment(
             caregiverCompletionRequestedAt !=
                 null
 
+    val canEditCareRecords:
+        Boolean
+        get() =
+            status ==
+                STATUS_ACTIVE &&
+                !isCompletionRequested
+
     val canViewSchedule: Boolean
         get() =
             reportRevisionId != null &&

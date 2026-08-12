@@ -553,6 +553,29 @@ class CaregiverDailyRecordViewModel(
             return
         }
 
+        if (
+            !assignment.canEditCareRecords
+        ) {
+            _uiState.update {
+                it.copy(
+                    errorMessage =
+                        if (
+                            assignment
+                                .isCompletionRequested
+                        ) {
+                            "돌봄 완료 요청이 접수되어 더 이상 돌봄 기록을 작성하거나 수정할 수 없습니다."
+                        } else {
+                            "돌봄 진행 중인 배정에서만 기록을 작성하거나 수정할 수 있습니다."
+                        },
+
+                    successMessage =
+                        null,
+                )
+            }
+
+            return
+        }
+
         if (state.isSaving) {
             return
         }
@@ -646,6 +669,13 @@ class CaregiverDailyRecordViewModel(
                             null,
                     )
                 }
+                
+                if (
+                    exception is HttpException &&
+                    exception.code() == 409
+                ) {
+                    loadAssignments()
+                }
             }
         }
     }
@@ -713,7 +743,14 @@ class CaregiverDailyRecordViewModel(
                             isRecordReady =
                                 true,
                             noticeMessage =
-                                "기존 돌봄 기록을 불러왔습니다. 내용을 수정한 뒤 다시 저장할 수 있습니다.",
+                                if (
+                                    assignment
+                                        .isCompletionRequested
+                                ) {
+                                    "돌봄 완료 요청이 접수되어 기존 기록은 조회만 할 수 있습니다."
+                                } else {
+                                    "기존 돌봄 기록을 불러왔습니다. 내용을 수정한 뒤 다시 저장할 수 있습니다."
+                                },
                         )
                     }
                 } catch (
@@ -740,7 +777,14 @@ class CaregiverDailyRecordViewModel(
                                 isRecordReady =
                                     true,
                                 noticeMessage =
-                                    "이 날짜에 작성된 돌봄 기록이 없습니다. 새 기록을 작성할 수 있습니다.",
+                                    if (
+                                        assignment
+                                            .isCompletionRequested
+                                    ) {
+                                        "이 날짜에 작성된 돌봄 기록이 없습니다. 돌봄 완료 요청 이후에는 새 기록을 작성할 수 없습니다."
+                                    } else {
+                                        "이 날짜에 작성된 돌봄 기록이 없습니다. 새 기록을 작성할 수 있습니다."
+                                    },
                             )
                         }
                     } else {
@@ -786,6 +830,7 @@ class CaregiverDailyRecordViewModel(
 
         if (
             !state.isRecordReady ||
+            !state.canEditSelectedRecord ||
             state.isLoadingRecord ||
             state.isSaving
         ) {
@@ -922,7 +967,7 @@ class CaregiverDailyRecordViewModel(
                         "진행 중인 배정 정보를 찾을 수 없습니다."
 
                     409 ->
-                        "현재 배정 상태나 돌봄 날짜를 다시 확인해 주세요."
+                        "배정 상태가 변경되었거나 돌봄 완료 요청이 접수되어 기록을 저장할 수 없습니다. 최신 상태를 다시 확인해 주세요."
 
                     else ->
                         "돌봄 기록을 저장하지 못했습니다."

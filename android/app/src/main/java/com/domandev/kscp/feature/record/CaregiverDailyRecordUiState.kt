@@ -227,6 +227,20 @@ data class CaregiverDailyRecordUiState(
                     selectedAssignmentId
             }
 
+    val isCompletionLocked:
+        Boolean
+        get() =
+            selectedAssignment
+                ?.isCompletionRequested ==
+                true
+
+    val canEditSelectedRecord:
+        Boolean
+        get() =
+            selectedAssignment
+                ?.canEditCareRecords ==
+                true
+
     val hasUnsavedChanges:
         Boolean
         get() =
@@ -235,7 +249,7 @@ data class CaregiverDailyRecordUiState(
     val canSave:
         Boolean
         get() =
-            selectedAssignment != null &&
+            canEditSelectedRecord &&
                 careDate != null &&
                 isRecordReady &&
                 !isLoadingAssignments &&

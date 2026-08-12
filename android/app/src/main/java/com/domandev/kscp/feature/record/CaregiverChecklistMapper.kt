@@ -34,6 +34,9 @@ internal fun buildCaregiverChecklistPatients(
                     row.assignment.patientName,
                 assignmentStatus =
                     row.assignment.status,
+                completionRequestedAt =
+                    row.assignment
+                        .caregiverCompletionRequestedAt,
                 reportRevisionId =
                     row.schedule
                         .reportRevisionId,

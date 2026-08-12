@@ -24,15 +24,28 @@ data class CaregiverChecklistPatient(
 
     val assignmentStatus:
         String,
+
+    val completionRequestedAt:
+        String? = null,
+
     val reportRevisionId:
         String,
+
     val items:
         List<CaregiverChecklistItem>,
 ) {
-    val canEdit: Boolean
+    val isCompletionLocked:
+        Boolean
+        get() =
+            completionRequestedAt !=
+                null
+
+    val canEdit:
+        Boolean
         get() =
             assignmentStatus ==
-                "ACTIVE"
+                "ACTIVE" &&
+                !isCompletionLocked
 
     val patientSelectionLabel:
         String

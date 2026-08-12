@@ -229,11 +229,20 @@ fun CaregiverChecklistScreen(
                             )
                         }
 
-                        if (!patient.canEdit) {
+                        if (
+                            !patient.canEdit
+                        ) {
                             item {
                                 ChecklistMessageCard(
                                     message =
-                                        "이 환자는 배정 수락 상태입니다. 돌봄을 시작한 뒤 체크리스트를 저장할 수 있습니다.",
+                                        if (
+                                            patient
+                                                .isCompletionLocked
+                                        ) {
+                                            "돌봄 완료를 보호자에게 요청했습니다. 기존 체크 상태는 확인할 수 있지만 더 이상 수정하거나 저장할 수 없습니다."
+                                        } else {
+                                            "이 환자는 배정 수락 상태입니다. 돌봄을 시작한 뒤 체크리스트를 저장할 수 있습니다."
+                                        },
                                 )
                             }
                         }

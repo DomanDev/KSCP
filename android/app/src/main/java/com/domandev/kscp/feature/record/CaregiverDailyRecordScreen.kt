@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -83,6 +82,9 @@ fun CaregiverDailyRecordScreen(
             .uiState
             .collectAsStateWithLifecycle()
             .value
+
+    val isRecordEditable =
+        uiState.canEditSelectedRecord
 
     var selectedSection by
         rememberSaveable {
@@ -176,6 +178,62 @@ fun CaregiverDailyRecordScreen(
                 )
             }
 
+            if (
+                uiState.isCompletionLocked
+            ) {
+                item {
+                    Surface(
+                        modifier =
+                            Modifier.fillMaxWidth(),
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .secondaryContainer,
+
+                        shape =
+                            MaterialTheme
+                                .shapes
+                                .medium,
+                    ) {
+                        Column(
+                            modifier =
+                                Modifier.padding(
+                                    14.dp,
+                                ),
+
+                            verticalArrangement =
+                                Arrangement.spacedBy(
+                                    6.dp,
+                                ),
+                        ) {
+                            Text(
+                                text =
+                                    "돌봄 완료 확인 대기",
+
+                                color =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .onSecondaryContainer,
+
+                                fontWeight =
+                                    FontWeight.Bold,
+                            )
+
+                            Text(
+                                text =
+                                    "보호자에게 돌봄 완료를 요청했습니다. 기존 기록은 확인할 수 있지만 새로 작성하거나 수정할 수 없습니다.",
+
+                                color =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .onSecondaryContainer,
+                            )
+                        }
+                    }
+                }
+            }
+
             uiState.noticeMessage
                 ?.let {
                     message ->
@@ -263,9 +321,14 @@ fun CaregiverDailyRecordScreen(
                             CareCategorySection(
                                 form =
                                     uiState.form,
+
+                                enabled =
+                                    isRecordEditable,
+
                                 onToggle =
                                     dailyRecordViewModel::
                                         toggleChecklistCategory,
+
                                 onNoteChanged =
                                     dailyRecordViewModel::
                                         updateChecklistNote,
@@ -276,6 +339,8 @@ fun CaregiverDailyRecordScreen(
                             ObservationSection(
                                 form =
                                     uiState.form,
+                                enabled =
+                                    isRecordEditable,
                                 onChanged =
                                     dailyRecordViewModel::
                                         updateObservation,
@@ -286,6 +351,8 @@ fun CaregiverDailyRecordScreen(
                             MealsSection(
                                 form =
                                     uiState.form,
+                                enabled =
+                                    isRecordEditable,
                                 onChanged =
                                     dailyRecordViewModel::
                                         updateMeal,
@@ -296,6 +363,8 @@ fun CaregiverDailyRecordScreen(
                             BowelSleepSection(
                                 form =
                                     uiState.form,
+                                enabled =
+                                    isRecordEditable,
                                 onChanged =
                                     dailyRecordViewModel::
                                         updateBowelSleep,
@@ -309,6 +378,8 @@ fun CaregiverDailyRecordScreen(
                             HandoverSection(
                                 form =
                                     uiState.form,
+                                enabled =
+                                    isRecordEditable,
                                 onChanged =
                                     dailyRecordViewModel::
                                         updateHandover,
@@ -355,7 +426,7 @@ fun CaregiverDailyRecordScreen(
                     }
 
                     if (
-                        uiState.hasUnsavedChanges
+                        uiState.hasUnsavedChanges && isRecordEditable
                     ) {
                         Text(
                             text =
@@ -646,8 +717,13 @@ private fun RecordSectionSelector(
 private fun CareCategorySection(
     form:
         CaregiverDailyRecordForm,
+
+    enabled:
+        Boolean,
+
     onToggle:
         (String) -> Unit,
+
     onNoteChanged:
         (String, String) -> Unit,
 ) {
@@ -673,11 +749,15 @@ private fun CareCategorySection(
                     Checkbox(
                         checked =
                             entry.checked,
+
                         onCheckedChange = {
                             onToggle(
                                 category.id,
                             )
                         },
+
+                        enabled =
+                            enabled,
                     )
 
                     Column(
@@ -730,6 +810,8 @@ private fun CareCategorySection(
                     label = {
                         Text("수행 메모")
                     },
+                    enabled =
+                        enabled,
                     minLines = 2,
                 )
             }
@@ -741,6 +823,8 @@ private fun CareCategorySection(
 private fun ObservationSection(
     form:
         CaregiverDailyRecordForm,
+    enabled:
+        Boolean,
     onChanged:
         (
             ObservationField,
@@ -753,6 +837,8 @@ private fun ObservationSection(
             value =
                 form.observation
                     .energy,
+            enabled =
+                enabled,
             onSelected = {
                 onChanged(
                     ObservationField
@@ -767,6 +853,8 @@ private fun ObservationSection(
             value =
                 form.observation
                     .appetite,
+            enabled =
+                enabled,
             onSelected = {
                 onChanged(
                     ObservationField
@@ -781,6 +869,8 @@ private fun ObservationSection(
             value =
                 form.observation
                     .mood,
+            enabled =
+                enabled,
             onSelected = {
                 onChanged(
                     ObservationField
@@ -795,6 +885,8 @@ private fun ObservationSection(
             value =
                 form.observation
                     .communication,
+            enabled =
+                enabled,
             onSelected = {
                 onChanged(
                     ObservationField
@@ -822,6 +914,8 @@ private fun ObservationSection(
                     "체온 또는 신체 상태 메모",
                 )
             },
+            enabled =
+                enabled,
         )
     }
 }
@@ -830,6 +924,8 @@ private fun ObservationSection(
 private fun MealsSection(
     form:
         CaregiverDailyRecordForm,
+    enabled:
+        Boolean,
     onChanged:
         (
             String,
@@ -866,6 +962,8 @@ private fun MealsSection(
                 IntakeSelector(
                     value =
                         meal.intake,
+                    enabled =
+                        enabled,
                     onSelected = {
                         onChanged(
                             mealName,
@@ -879,6 +977,8 @@ private fun MealsSection(
                 OutlinedTextField(
                     value =
                         meal.water,
+                    enabled =
+                        enabled,
                     onValueChange = {
                         onChanged(
                             mealName,
@@ -899,6 +999,8 @@ private fun MealsSection(
                 OutlinedTextField(
                     value =
                         meal.memo,
+                    enabled =
+                        enabled,
                     onValueChange = {
                         onChanged(
                             mealName,
@@ -923,6 +1025,8 @@ private fun MealsSection(
 private fun BowelSleepSection(
     form:
         CaregiverDailyRecordForm,
+    enabled:
+        Boolean,
     onChanged:
         (
             BowelSleepField,
@@ -936,6 +1040,8 @@ private fun BowelSleepSection(
             value =
                 form.bowelSleep
                     .bowelCount,
+            enabled =
+                enabled,
             onValueChange = {
                 onChanged(
                     BowelSleepField
@@ -954,6 +1060,8 @@ private fun BowelSleepSection(
             value =
                 form.bowelSleep
                     .bowelType,
+            enabled =
+                enabled,
             onValueChange = {
                 onChanged(
                     BowelSleepField
@@ -980,6 +1088,8 @@ private fun BowelSleepSection(
                         .bowelIssue,
                 onCheckedChange =
                     onIssueChanged,
+                enabled =
+                    enabled,
             )
 
             Text(
@@ -992,6 +1102,8 @@ private fun BowelSleepSection(
             value =
                 form.bowelSleep
                     .sleepHours,
+            enabled =
+                enabled,
             onValueChange = {
                 onChanged(
                     BowelSleepField
@@ -1010,6 +1122,8 @@ private fun BowelSleepSection(
             value =
                 form.bowelSleep
                     .nightWake,
+            enabled =
+                enabled,
             onValueChange = {
                 onChanged(
                     BowelSleepField
@@ -1028,6 +1142,8 @@ private fun BowelSleepSection(
 
         QualitySelector(
             label = "수면 상태",
+            enabled =
+                enabled,
             value =
                 form.bowelSleep
                     .sleepQuality,
@@ -1046,6 +1162,8 @@ private fun BowelSleepSection(
 private fun HandoverSection(
     form:
         CaregiverDailyRecordForm,
+    enabled:
+        Boolean,
     onChanged:
         (
             HandoverField,
@@ -1057,6 +1175,8 @@ private fun HandoverSection(
             value =
                 form.handover
                     .observationMemo,
+            enabled =
+                enabled,
             onValueChange = {
                 onChanged(
                     HandoverField
@@ -1078,6 +1198,8 @@ private fun HandoverSection(
             value =
                 form.handover
                     .nextCareMemo,
+            enabled =
+                enabled,
             onValueChange = {
                 onChanged(
                     HandoverField
@@ -1101,6 +1223,7 @@ private fun HandoverSection(
 private fun QualitySelector(
     label: String,
     value: String,
+    enabled: Boolean,
     onSelected:
         (String) -> Unit,
 ) {
@@ -1130,6 +1253,8 @@ private fun QualitySelector(
                     selected =
                         value ==
                             option,
+                    enabled =
+                        enabled,
                     onClick = {
                         onSelected(option)
                     },
@@ -1144,6 +1269,7 @@ private fun QualitySelector(
 @Composable
 private fun IntakeSelector(
     value: String,
+    enabled: Boolean,
     onSelected:
         (String) -> Unit,
 ) {
@@ -1173,6 +1299,8 @@ private fun IntakeSelector(
                     selected =
                         value ==
                             option,
+                    enabled =
+                        enabled,
                     onClick = {
                         onSelected(option)
                     },

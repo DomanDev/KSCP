@@ -19,6 +19,7 @@ import com.domandev.kscp.data.remote.dto.GuardianSurveyResponseDto
 import com.domandev.kscp.data.remote.dto.GuardianSurveyUpdateRequestDto
 import com.domandev.kscp.data.remote.dto.GuardianAiRequestDto
 import com.domandev.kscp.data.remote.dto.GuardianSurveyResponseSummaryDto
+import com.domandev.kscp.data.remote.dto.GuardianAiResultDto
 
 interface GuardianApi {
 
@@ -119,5 +120,9 @@ interface GuardianApi {
         @Path("responseId")
         responseId: String,
     ): GuardianAiRequestDto
+
+    @GET("api/results/me")
+    suspend fun getMyApprovedAiResults():
+        List<GuardianAiResultDto>
 
 }

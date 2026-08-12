@@ -2,6 +2,7 @@ package com.domandev.kscp.data.remote.dto
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 @Serializable
 data class GuardianSurveyResponseSummaryDto(
@@ -51,4 +52,36 @@ data class GuardianAiRequestDto(
 
     @SerialName("created_at")
     val createdAt: String,
+)
+
+@Serializable
+data class GuardianAiResultDto(
+    val id: String,
+
+    @SerialName("patient_id")
+    val patientId: String? = null,
+
+    @SerialName("patient_name")
+    val patientName: String? = null,
+
+    @SerialName("survey_response_id")
+    val surveyResponseId: String,
+
+    @SerialName("ai_report_id")
+    val aiReportId: String,
+
+    val result:
+        JsonObject =
+        JsonObject(
+            emptyMap(),
+        ),
+
+    @SerialName("approved_at")
+    val approvedAt: String? = null,
+
+    @SerialName("created_at")
+    val createdAt: String,
+
+    @SerialName("updated_at")
+    val updatedAt: String,
 )

@@ -10,13 +10,16 @@ import com.domandev.kscp.data.remote.dto.GuardianPatientDto
 import com.domandev.kscp.data.remote.dto.GuardianSurveyPatientUpdateRequestDto
 import com.domandev.kscp.data.remote.dto.GuardianSurveyUpdateRequestDto
 import com.domandev.kscp.data.remote.dto.GuardianAiRequestDto
+import com.domandev.kscp.data.remote.dto.GuardianAiResultDto
 import com.domandev.kscp.data.remote.dto.GuardianSurveyResponseSummaryDto
+
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.contentOrNull
 import retrofit2.HttpException
 
 
@@ -311,6 +314,13 @@ class GuardianSurveyRepository(
             .toDomain()
     }
 
+    suspend fun getMyApprovedAiSchedules():
+        List<GuardianApprovedAiSchedule> {
+        return guardianApi
+            .getMyApprovedAiResults()
+            .toApprovedAiSchedules()
+    }
+
 }
 
 private fun GuardianSurveyDto.toDomain():
@@ -494,5 +504,445 @@ private fun GuardianAiRequestDto
             approvedAt,
         createdAt =
             createdAt,
+    )
+}
+
+private fun List<GuardianAiResultDto>
+    .toApprovedAiSchedules():
+    List<GuardianApprovedAiSchedule> {
+
+    val validRows =
+        filter {
+            !it.patientId
+                .isNullOrBlank()
+        }
+
+    val versionByResultId =
+        mutableMapOf<String, Int>()
+
+    validRows
+        .groupBy {
+            it.patientId
+        }
+        .values
+        .forEach {
+            patientRows ->
+
+            /*
+             * /api/results/me 는
+             * 최신 승인 결과부터 반환한다.
+             *
+             * 버전 번호는 오래된 결과부터
+             * v1, v2 ... 로 부여한다.
+             */
+            patientRows
+                .asReversed()
+                .forEachIndexed {
+                    index,
+                    row ->
+
+                    versionByResultId[
+                        row.id
+                    ] =
+                        index + 1
+                }
+        }
+
+    return validRows
+        .mapNotNull {
+            row ->
+
+            val patientId =
+                row.patientId
+                    ?: return@mapNotNull null
+
+            val normalized =
+                row.result
+                    .toNormalizedAiResult()
+
+            GuardianApprovedAiSchedule(
+                id =
+                    row.id,
+
+                versionLabel =
+                    "v${
+                        versionByResultId[
+                            row.id
+                        ] ?: 1
+                    }",
+
+                patientId =
+                    patientId,
+
+                patientName =
+                    row.patientName,
+
+                surveyResponseId =
+                    row.surveyResponseId,
+
+                aiReportId =
+                    row.aiReportId,
+
+                approvedAt =
+                    row.approvedAt,
+
+                createdAt =
+                    row.createdAt,
+
+                updatedAt =
+                    row.updatedAt,
+
+                vipPlan =
+                    normalized.first,
+
+                weeklySchedule =
+                    normalized.second,
+            )
+        }
+}
+
+private fun JsonObject.toNormalizedAiResult():
+    Pair<
+        GuardianVipPlan,
+        List<GuardianDaySchedule>
+    > {
+
+    val vipObject =
+        this[
+            "vipPlan"
+        ] as? JsonObject
+
+    val weeklyArray =
+        this[
+            "weeklySchedule"
+        ] as? JsonArray
+
+    val vipPlan =
+        vipObject
+            .toGuardianVipPlan()
+
+    val weeklySchedule =
+        weeklyArray
+            ?.mapNotNull {
+                element ->
+
+                (
+                    element
+                        as? JsonObject
+                )
+                    ?.toGuardianDaySchedule()
+            }
+            .orEmpty()
+
+    return vipPlan to
+        weeklySchedule
+}
+
+private fun JsonObject?.toGuardianVipPlan():
+    GuardianVipPlan {
+
+    val value =
+        this
+
+    if (value == null) {
+        return defaultGuardianVipPlan()
+    }
+
+    val risks =
+        (
+            value[
+                "detailedCareRisks"
+            ] as? JsonArray
+        )
+            ?.mapNotNull {
+                element ->
+
+                (
+                    element
+                        as? JsonObject
+                )
+                    ?.toGuardianCareRisk()
+            }
+            .orEmpty()
+
+    val emergency =
+        (
+            value[
+                "emergencyProtocol"
+            ] as? JsonObject
+        )
+            .toGuardianEmergencyProtocol()
+
+    return GuardianVipPlan(
+        title =
+            value.stringOrDefault(
+                key = "title",
+                defaultValue =
+                    "AI 케어 스케줄",
+            ),
+
+        subtitle =
+            value.stringOrDefault(
+                key = "subtitle",
+                defaultValue =
+                    "최종 승인된 돌봄 계획",
+            ),
+
+        clinicalPurpose =
+            value.stringArray(
+                "clinicalPurpose",
+            ),
+
+        detailedCareRisks =
+            risks,
+
+        behavioralInterventions =
+            value.stringArray(
+                "behavioralInterventions",
+            ),
+
+        environmentalSafetyGuides =
+            value.stringArray(
+                "environmentalSafetyGuides",
+            ),
+
+        emergencyProtocol =
+            emergency,
+    )
+}
+
+private fun JsonObject.toGuardianCareRisk():
+    GuardianCareRisk {
+
+    return GuardianCareRisk(
+        riskFactor =
+            stringOrDefault(
+                key =
+                    "risk_factor",
+                defaultValue =
+                    "위험 요소",
+            ),
+
+        triggerCondition =
+            stringOrDefault(
+                key =
+                    "trigger_condition",
+                defaultValue =
+                    "등록된 발생 조건이 없습니다.",
+            ),
+
+        preventionGuide =
+            stringOrDefault(
+                key =
+                    "prevention_guide",
+                defaultValue =
+                    "등록된 예방 방법이 없습니다.",
+            ),
+    )
+}
+
+private fun JsonObject?
+    .toGuardianEmergencyProtocol():
+    GuardianEmergencyProtocol {
+
+    if (this == null) {
+        return defaultEmergencyProtocol()
+    }
+
+    return GuardianEmergencyProtocol(
+        designatedHospital =
+            stringOrDefault(
+                key =
+                    "designated_hospital",
+                defaultValue =
+                    "등록된 정보가 없습니다.",
+            ),
+
+        firstAction =
+            stringOrDefault(
+                key =
+                    "first_action",
+                defaultValue =
+                    "등록된 정보가 없습니다.",
+            ),
+
+        crucialInfo =
+            stringOrDefault(
+                key =
+                    "crucial_info",
+                defaultValue =
+                    "등록된 정보가 없습니다.",
+            ),
+    )
+}
+
+private fun JsonObject
+    .toGuardianDaySchedule():
+    GuardianDaySchedule {
+
+    val tasks =
+        (
+            this[
+                "tasks"
+            ] as? JsonArray
+        )
+            ?.mapNotNull {
+                element ->
+
+                (
+                    element
+                        as? JsonObject
+                )
+                    ?.toGuardianScheduleTask()
+            }
+            .orEmpty()
+
+    return GuardianDaySchedule(
+        day =
+            stringOrDefault(
+                key = "day",
+                defaultValue =
+                    "요일 미지정",
+            ),
+
+        tasks =
+            tasks,
+    )
+}
+
+private fun JsonObject
+    .toGuardianScheduleTask():
+    GuardianScheduleTask {
+
+    return GuardianScheduleTask(
+        time =
+            stringOrDefault(
+                key = "time",
+                defaultValue =
+                    "시간 미지정",
+            ),
+
+        category =
+            stringOrDefault(
+                key = "category",
+                defaultValue =
+                    "일반",
+            ),
+
+        title =
+            stringOrDefault(
+                key = "title",
+                defaultValue =
+                    "돌봄 일정",
+            ),
+
+        detail =
+            stringOrDefault(
+                key = "detail",
+                defaultValue =
+                    "상세 내용이 없습니다.",
+            ),
+
+        reason =
+            stringOrDefault(
+                key = "reason",
+                defaultValue =
+                    "선정 이유가 없습니다.",
+            ),
+
+        priority =
+            stringOrDefault(
+                key = "priority",
+                defaultValue =
+                    "선택",
+            ),
+    )
+}
+
+private fun JsonObject.stringOrDefault(
+    key: String,
+    defaultValue: String,
+): String {
+
+    val value =
+        (
+            this[
+                key
+            ] as? JsonPrimitive
+        )
+            ?.contentOrNull
+            ?.trim()
+            .orEmpty()
+
+    return value
+        .ifBlank {
+            defaultValue
+        }
+}
+
+private fun JsonObject.stringArray(
+    key: String,
+): List<String> {
+
+    return (
+        this[
+            key
+        ] as? JsonArray
+    )
+        ?.mapNotNull {
+            element ->
+
+            (
+                element
+                    as? JsonPrimitive
+            )
+                ?.contentOrNull
+                ?.trim()
+                ?.takeIf {
+                    it.isNotBlank()
+                }
+        }
+        .orEmpty()
+}
+
+private fun defaultGuardianVipPlan():
+    GuardianVipPlan {
+
+    return GuardianVipPlan(
+        title =
+            "AI 케어 스케줄",
+
+        subtitle =
+            "최종 승인된 돌봄 계획",
+
+        clinicalPurpose =
+            emptyList(),
+
+        detailedCareRisks =
+            emptyList(),
+
+        behavioralInterventions =
+            emptyList(),
+
+        environmentalSafetyGuides =
+            emptyList(),
+
+        emergencyProtocol =
+            defaultEmergencyProtocol(),
+    )
+}
+
+private fun defaultEmergencyProtocol():
+    GuardianEmergencyProtocol {
+
+    return GuardianEmergencyProtocol(
+        designatedHospital =
+            "등록된 정보가 없습니다.",
+
+        firstAction =
+            "등록된 정보가 없습니다.",
+
+        crucialInfo =
+            "등록된 정보가 없습니다.",
     )
 }

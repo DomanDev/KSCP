@@ -4,14 +4,7 @@ import com.domandev.kscp.data.remote.dto.GuardianPatientCreateRequestDto
 import com.domandev.kscp.data.remote.dto.GuardianPatientDto
 import com.domandev.kscp.data.remote.dto.GuardianPatientRegistrationDraftDto
 import com.domandev.kscp.data.remote.dto.GuardianPatientRegistrationDraftUpsertDto
-import retrofit2.http.PUT
-import retrofit2.http.Body
-import retrofit2.http.DELETE
-import retrofit2.http.GET
-import retrofit2.http.PATCH
-import retrofit2.http.POST
-import retrofit2.http.Path
-import kotlinx.serialization.json.JsonObject
+import com.domandev.kscp.data.remote.dto.CaregiverProfileDto
 import com.domandev.kscp.data.remote.dto.GuardianPatientSurveyDetailDto
 import com.domandev.kscp.data.remote.dto.GuardianSurveyDto
 import com.domandev.kscp.data.remote.dto.GuardianSurveyResponseCreateRequestDto
@@ -20,6 +13,19 @@ import com.domandev.kscp.data.remote.dto.GuardianSurveyUpdateRequestDto
 import com.domandev.kscp.data.remote.dto.GuardianAiRequestDto
 import com.domandev.kscp.data.remote.dto.GuardianSurveyResponseSummaryDto
 import com.domandev.kscp.data.remote.dto.GuardianAiResultDto
+import com.domandev.kscp.data.remote.dto.GuardianCaregiverReviewListDto
+import com.domandev.kscp.data.remote.dto.CaregiverAssignmentDto
+import com.domandev.kscp.data.remote.dto.GuardianCaregiverAssignmentCreateDto
+import retrofit2.http.PUT
+import retrofit2.http.Body
+import retrofit2.http.DELETE
+import retrofit2.http.GET
+import retrofit2.http.PATCH
+import retrofit2.http.POST
+import retrofit2.http.Path
+import retrofit2.http.Query
+import kotlinx.serialization.json.JsonObject
+
 
 interface GuardianApi {
 
@@ -125,4 +131,39 @@ interface GuardianApi {
     suspend fun getMyApprovedAiResults():
         List<GuardianAiResultDto>
 
+    @GET("api/caregivers/available")
+    suspend fun getAvailableCaregivers(
+        @Query("skip")
+        skip: Int = 0,
+
+        @Query("limit")
+        limit: Int = 100,
+    ): List<CaregiverProfileDto>
+
+    @GET("api/caregivers/{caregiverId}")
+    suspend fun getAvailableCaregiver(
+        @Path("caregiverId")
+        caregiverId: String,
+    ): CaregiverProfileDto
+
+    @GET(
+        "api/caregivers/available/{caregiverId}/reviews",
+    )
+    suspend fun getAvailableCaregiverReviews(
+        @Path("caregiverId")
+        caregiverId: String,
+
+        @Query("skip")
+        skip: Int = 0,
+
+        @Query("limit")
+        limit: Int = 50,
+    ): GuardianCaregiverReviewListDto
+
+    @POST("api/caregivers/assignments")
+    suspend fun createCaregiverAssignment(
+        @Body
+        request:
+            GuardianCaregiverAssignmentCreateDto,
+    ): CaregiverAssignmentDto
 }

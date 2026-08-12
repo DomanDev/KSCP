@@ -1,0 +1,834 @@
+package com.domandev.kscp.feature.guardiancaregiver
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.domandev.kscp.data.repository.GuardianAvailableCaregiver
+import com.domandev.kscp.data.repository.GuardianCaregiverRepository
+import com.domandev.kscp.data.repository.GuardianCaregiverReviews
+import com.domandev.kscp.data.repository.GuardianPatientRepository
+import com.domandev.kscp.data.repository.GuardianSurveyRepository
+
+@Composable
+fun GuardianCaregiversScreen(
+    repository:
+        GuardianCaregiverRepository,
+
+    patientRepository:
+        GuardianPatientRepository,
+
+    surveyRepository:
+        GuardianSurveyRepository,
+
+    modifier:
+        Modifier = Modifier,
+) {
+    val viewModel:
+        GuardianCaregiversViewModel =
+        viewModel(
+            factory =
+                GuardianCaregiversViewModel
+                    .Factory(
+                        repository =
+                            repository,
+                        patientRepository =
+                            patientRepository,
+                        surveyRepository =
+                            surveyRepository,
+                    ),
+        )
+
+    val uiState =
+        viewModel
+            .uiState
+            .collectAsStateWithLifecycle()
+            .value
+
+    when {
+        uiState.isLoading -> {
+            Column(
+                modifier =
+                    modifier
+                        .fillMaxSize()
+                        .padding(
+                            24.dp,
+                        ),
+                verticalArrangement =
+                    Arrangement.Center,
+            ) {
+                CircularProgressIndicator()
+
+                Text(
+                    text =
+                        "신청 가능한 간병인을 불러오는 중입니다.",
+                    modifier =
+                        Modifier.padding(
+                            top = 16.dp,
+                        ),
+                )
+            }
+        }
+
+        uiState.errorMessage != null -> {
+            Column(
+                modifier =
+                    modifier
+                        .fillMaxSize()
+                        .padding(
+                            24.dp,
+                        ),
+                verticalArrangement =
+                    Arrangement.spacedBy(
+                        16.dp,
+                    ),
+            ) {
+                Text(
+                    text =
+                        uiState.errorMessage,
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .error,
+                )
+
+                Button(
+                    onClick =
+                        viewModel::
+                            loadCaregivers,
+                ) {
+                    Text(
+                        "다시 불러오기",
+                    )
+                }
+            }
+        }
+
+        else -> {
+            CaregiverListContent(
+                uiState =
+                    uiState,
+                onDetailClick =
+                    viewModel::
+                        openCaregiverDetail,
+                onAssignClick =
+                    viewModel::
+                        openAssignment,
+                modifier =
+                    modifier,
+            )
+        }
+    }
+
+    if (
+        uiState.isDetailOpen ||
+        uiState.detailErrorMessage != null
+    ) {
+        CaregiverDetailDialog(
+            caregiver =
+                uiState
+                    .selectedCaregiver,
+
+            reviews =
+                uiState
+                    .selectedReviews,
+
+            isLoading =
+                uiState
+                    .isDetailLoading,
+
+            detailErrorMessage =
+                uiState
+                    .detailErrorMessage,
+
+            reviewErrorMessage =
+                uiState
+                    .reviewErrorMessage,
+
+            onDismiss =
+                viewModel::
+                    closeCaregiverDetail,
+        )
+    }
+
+    if (
+        uiState.isAssignmentDialogOpen
+    ) {
+        GuardianCaregiverAssignmentDialog(
+            uiState =
+                uiState,
+
+            onPatientSelect =
+                viewModel::
+                    selectAssignmentPatient,
+
+            onHourlyRateChange =
+                viewModel::
+                    updateHourlyRate,
+
+            onStartDateChange =
+                viewModel::
+                    updateStartDate,
+
+            onEndDateChange =
+                viewModel::
+                    updateEndDate,
+
+            onMemoChange =
+                viewModel::
+                    updateMemo,
+
+            onSubmit =
+                viewModel::
+                    submitAssignment,
+
+            onDismiss =
+                viewModel::
+                    closeAssignment,
+        )
+    }
+}
+
+@Composable
+private fun CaregiverListContent(
+    uiState:
+        GuardianCaregiversUiState,
+
+    onDetailClick:
+        (String) -> Unit,
+
+    onAssignClick:
+        (String) -> Unit,
+
+    modifier:
+        Modifier = Modifier,
+) {
+    LazyColumn(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .padding(
+                    horizontal = 20.dp,
+                    vertical = 16.dp,
+                ),
+
+        verticalArrangement =
+            Arrangement.spacedBy(
+                14.dp,
+            ),
+    ) {
+        item {
+            Text(
+                text =
+                    "신청 가능한 간병인의 경력, 서비스, 지역, 시급과 실제 보호자 리뷰를 확인할 수 있습니다.",
+
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .onSurfaceVariant,
+            )
+        }
+
+        uiState.assignmentSuccessMessage
+            ?.let {
+                message ->
+
+                item {
+                    Text(
+                        text =
+                            message,
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .primary,
+
+                        fontWeight =
+                            FontWeight.SemiBold,
+                    )
+                }
+            }
+
+        if (
+            uiState.caregivers
+                .isEmpty()
+        ) {
+            item {
+                Card(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth(),
+                ) {
+                    Text(
+                        text =
+                            "현재 신청 가능한 간병인이 없습니다.",
+
+                        modifier =
+                            Modifier.padding(
+                                20.dp,
+                            ),
+                    )
+                }
+            }
+        } else {
+            items(
+                items =
+                    uiState.caregivers,
+
+                key = {
+                    it.id
+                },
+            ) {
+                caregiver ->
+
+                CaregiverListCard(
+                    caregiver =
+                        caregiver,
+
+                    onDetailClick = {
+                        onDetailClick(
+                            caregiver.id,
+                        )
+                    },
+
+                    onAssignClick = {
+                        onAssignClick(
+                            caregiver.id,
+                        )
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CaregiverListCard(
+    caregiver:
+        GuardianAvailableCaregiver,
+
+    onDetailClick:
+        () -> Unit,
+
+    onAssignClick:
+        () -> Unit,
+) {
+    Card(
+        modifier =
+            Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier =
+                Modifier.padding(
+                    18.dp,
+                ),
+
+            verticalArrangement =
+                Arrangement.spacedBy(
+                    8.dp,
+                ),
+        ) {
+            Text(
+                text =
+                    caregiver.name,
+
+                style =
+                    MaterialTheme
+                        .typography
+                        .titleLarge,
+
+                fontWeight =
+                    FontWeight.Bold,
+            )
+
+            Text(
+                text =
+                    "경력 ${caregiver.experienceYears}년",
+            )
+
+            Text(
+                text =
+                    "서비스: ${
+                        caregiver.services
+                            .displayList()
+                    }",
+            )
+
+            Text(
+                text =
+                    "활동 지역: ${
+                        caregiver.serviceRegions
+                            .displayList()
+                    }",
+            )
+
+            Text(
+                text =
+                    "기본 시급: ${
+                        caregiver.baseHourlyRate
+                            .toWonText()
+                    }",
+                fontWeight =
+                    FontWeight.SemiBold,
+            )
+
+            Text(
+                text =
+                    if (
+                        caregiver.reviewCount >
+                        0
+                    ) {
+                        "★ ${caregiver.rating ?: "-"} · 리뷰 ${caregiver.reviewCount}개"
+                    } else {
+                        "등록된 리뷰 없음"
+                    },
+            )
+
+            OutlinedButton(
+                onClick =
+                    onDetailClick,
+                modifier =
+                     Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    "상세 및 리뷰",
+                )
+            }
+
+            Button(
+                onClick =
+                    onAssignClick,
+
+                modifier =
+                    Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    "배정 요청",
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CaregiverDetailDialog(
+    caregiver:
+        GuardianAvailableCaregiver?,
+
+    reviews:
+        GuardianCaregiverReviews?,
+
+    isLoading:
+        Boolean,
+
+    detailErrorMessage:
+        String?,
+
+    reviewErrorMessage:
+        String?,
+
+    onDismiss:
+        () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = {
+            if (!isLoading) {
+                onDismiss()
+            }
+        },
+
+        title = {
+            Text(
+                text =
+                    caregiver
+                        ?.name
+                        ?: "간병인 상세",
+            )
+        },
+
+        text = {
+            LazyColumn(
+                modifier =
+                    Modifier.heightIn(
+                        max = 560.dp,
+                    ),
+
+                verticalArrangement =
+                    Arrangement.spacedBy(
+                        12.dp,
+                    ),
+            ) {
+                if (
+                    isLoading &&
+                    caregiver == null
+                ) {
+                    item {
+                        CircularProgressIndicator()
+
+                        Text(
+                            text =
+                                "간병인 상세 정보를 불러오는 중입니다.",
+                            modifier =
+                                Modifier.padding(
+                                    top = 8.dp,
+                                ),
+                        )
+                    }
+                }
+
+                if (
+                    detailErrorMessage !=
+                    null
+                ) {
+                    item {
+                        Text(
+                            text =
+                                detailErrorMessage,
+                            color =
+                                MaterialTheme
+                                    .colorScheme
+                                    .error,
+                        )
+                    }
+                }
+
+                if (
+                    caregiver != null
+                ) {
+                    item {
+                        CaregiverProfileSection(
+                            caregiver =
+                                caregiver,
+                        )
+                    }
+
+                    item {
+                        HorizontalDivider()
+                    }
+
+                    item {
+                        Text(
+                            text =
+                                "보호자 리뷰",
+
+                            style =
+                                MaterialTheme
+                                    .typography
+                                    .titleMedium,
+
+                            fontWeight =
+                                FontWeight.Bold,
+                        )
+                    }
+
+                    if (
+                        isLoading &&
+                        reviews == null
+                    ) {
+                        item {
+                            CircularProgressIndicator()
+                        }
+                    }
+
+                    if (
+                        reviewErrorMessage !=
+                        null
+                    ) {
+                        item {
+                            Text(
+                                text =
+                                    reviewErrorMessage,
+
+                                color =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .error,
+                            )
+                        }
+                    }
+
+                    if (
+                        reviews != null
+                    ) {
+                        item {
+                            ReviewSummarySection(
+                                reviews =
+                                    reviews,
+                            )
+                        }
+
+                        if (
+                            reviews.reviews
+                                .isEmpty()
+                        ) {
+                            item {
+                                Text(
+                                    text =
+                                        "아직 작성된 리뷰가 없습니다.",
+
+                                    color =
+                                        MaterialTheme
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                )
+                            }
+                        } else {
+                            items(
+                                items =
+                                    reviews.reviews,
+
+                                key = {
+                                    it.id
+                                },
+                            ) {
+                                review ->
+
+                                Card(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth(),
+                                ) {
+                                    Column(
+                                        modifier =
+                                            Modifier.padding(
+                                                14.dp,
+                                            ),
+
+                                        verticalArrangement =
+                                            Arrangement.spacedBy(
+                                                6.dp,
+                                            ),
+                                    ) {
+                                        Text(
+                                            text =
+                                                "★".repeat(
+                                                    review.rating,
+                                                ),
+
+                                            fontWeight =
+                                                FontWeight.Bold,
+                                        )
+
+                                        Text(
+                                            text =
+                                                review.comment
+                                                    ?: "작성된 후기가 없습니다.",
+                                        )
+
+                                        Text(
+                                            text =
+                                                review.createdAt,
+
+                                            style =
+                                                MaterialTheme
+                                                    .typography
+                                                    .bodySmall,
+
+                                            color =
+                                                MaterialTheme
+                                                    .colorScheme
+                                                    .onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+
+        confirmButton = {
+            TextButton(
+                onClick =
+                    onDismiss,
+
+                enabled =
+                    !isLoading,
+            ) {
+                Text(
+                    "닫기",
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun CaregiverProfileSection(
+    caregiver:
+        GuardianAvailableCaregiver,
+) {
+    Column(
+        verticalArrangement =
+            Arrangement.spacedBy(
+                8.dp,
+            ),
+    ) {
+        Text(
+            text =
+                caregiver.introduction
+                    .ifBlank {
+                        "등록된 자기소개가 없습니다."
+                    },
+        )
+
+        Text(
+            text =
+                "경력: ${caregiver.experienceYears}년",
+        )
+
+        Text(
+            text =
+                "성별: ${
+                    caregiver.gender
+                        ?: "미등록"
+                }",
+        )
+
+        Text(
+            text =
+                "서비스: ${
+                    caregiver.services
+                        .displayList()
+                }",
+        )
+
+        Text(
+            text =
+                "활동 지역: ${
+                    caregiver.serviceRegions
+                        .displayList()
+                }",
+        )
+
+        Text(
+            text =
+                "언어: ${
+                    caregiver.languages
+                        .displayList()
+                }",
+        )
+
+        Text(
+            text =
+                "자격증: ${
+                    caregiver.certifications
+                        .displayList()
+                }",
+        )
+
+        Text(
+            text =
+                "선호 근무형태: ${
+                    caregiver.preferredWorkTypes
+                        .displayList()
+                }",
+        )
+
+        Text(
+            text =
+                "기본 시급: ${
+                    caregiver.baseHourlyRate
+                        .toWonText()
+                }",
+            fontWeight =
+                FontWeight.Bold,
+        )
+    }
+}
+
+@Composable
+private fun ReviewSummarySection(
+    reviews:
+        GuardianCaregiverReviews,
+) {
+    Column(
+        verticalArrangement =
+            Arrangement.spacedBy(
+                6.dp,
+            ),
+    ) {
+        Text(
+            text =
+                if (
+                    reviews.reviewCount >
+                    0
+                ) {
+                    "평균 ★ ${reviews.averageRating ?: "-"} · 총 ${reviews.reviewCount}개"
+                } else {
+                    "아직 등록된 리뷰가 없습니다."
+                },
+
+            fontWeight =
+                FontWeight.Bold,
+        )
+
+        if (
+            reviews.ratingCounts
+                .isNotEmpty()
+        ) {
+            reviews.ratingCounts
+                .forEach {
+                    row ->
+
+                    Text(
+                        text =
+                            "${row.rating}점 · ${row.count}개",
+                    )
+                }
+        }
+    }
+}
+
+private fun List<String>
+    .displayList():
+    String {
+
+    return if (
+        isEmpty()
+    ) {
+        "-"
+    } else {
+        joinToString(
+            separator = ", ",
+        )
+    }
+}
+
+private fun String.toWonText():
+    String {
+
+    val amount =
+        toDoubleOrNull()
+
+    return if (
+        amount == null
+    ) {
+        "${this}원"
+    } else {
+        "%,.0f원".format(
+            amount,
+        )
+    }
+}

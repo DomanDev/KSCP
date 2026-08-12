@@ -57,6 +57,8 @@ import com.domandev.kscp.feature.record.CaregiverRecordHubScreen
 import com.domandev.kscp.feature.guardianpatient.GuardianPatientsScreen
 import com.domandev.kscp.data.repository.GuardianPatientRepository
 import com.domandev.kscp.data.repository.GuardianSurveyRepository
+import com.domandev.kscp.data.repository.GuardianCaregiverRepository
+import com.domandev.kscp.feature.guardiancaregiver.GuardianCaregiversScreen
 import com.domandev.kscp.feature.guardianaiplan.GuardianAiScheduleScreen
 
 private data class RoleTab(
@@ -140,6 +142,7 @@ fun GuardianAppShell(
     authRepository: AuthRepository,
     guardianPatientRepository:  GuardianPatientRepository,
     guardianSurveyRepository:    GuardianSurveyRepository,
+    guardianCaregiverRepository: GuardianCaregiverRepository,
     onUserUpdated: (UserDto) -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -188,10 +191,18 @@ fun GuardianAppShell(
                 )
 
             "caregivers" ->
-                FeaturePlaceholderScreen(
-                    description =
-                        "간병인 검색과 배정 현황을 확인하는 화면입니다.",
-                    modifier = modifier,
+                GuardianCaregiversScreen(
+                    repository =
+                        guardianCaregiverRepository,
+
+                    patientRepository =
+                        guardianPatientRepository,
+
+                    surveyRepository =
+                        guardianSurveyRepository,
+
+                    modifier =
+                        modifier,
                 )
 
             "profile" ->

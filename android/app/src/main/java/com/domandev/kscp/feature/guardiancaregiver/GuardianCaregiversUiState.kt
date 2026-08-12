@@ -106,6 +106,22 @@ data class GuardianCaregiversUiState(
 
     val assignmentActionMessage:
         String? = null,
+
+    val completionTarget:
+        GuardianCaregiverAssignment? =
+        null,
+
+    val completionRating:
+        Int = 0,
+
+    val completionComment:
+        String = "",
+
+    val isCompletingAssignment:
+        Boolean = false,
+
+    val completionErrorMessage:
+        String? = null,
 ) {
     val isDetailOpen:
         Boolean
@@ -310,6 +326,24 @@ data class GuardianCaregiversUiState(
                 !isSubmittingAssignment &&
                 assignmentValidationMessage ==
                 null
+
+    val isCompletionDialogOpen:
+        Boolean
+        get() =
+            completionTarget !=
+                null
+
+    val canSubmitCompletion:
+        Boolean
+        get() =
+            completionTarget
+                ?.canCompleteOnGuardianUi ==
+            true &&
+                completionRating in
+                1..5 &&
+                completionComment.length <=
+                1000 &&
+                !isCompletingAssignment
 }
 
 private fun String.toLocalDateOrNull():

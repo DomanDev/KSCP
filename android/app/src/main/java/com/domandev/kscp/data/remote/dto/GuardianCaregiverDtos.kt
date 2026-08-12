@@ -81,3 +81,12 @@ data class GuardianCaregiverAssignmentCreateDto(
 
     val memo: String? = null,
 )
+
+@Serializable
+data class GuardianCaregiverAssignmentCompleteDto(
+    val rating:
+        Int,
+
+    val comment:
+        String? = null,
+)

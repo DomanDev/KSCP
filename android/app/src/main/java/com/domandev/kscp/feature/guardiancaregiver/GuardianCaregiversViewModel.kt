@@ -863,6 +863,260 @@ class GuardianCaregiversViewModel(
         }
     }
 
+    fun openCompletion(
+        assignmentId:
+            String,
+    ) {
+        val assignment =
+            _uiState.value
+                .assignments
+                .firstOrNull {
+                    it.id ==
+                        assignmentId
+                }
+                ?: return
+
+        if (
+            !assignment
+                .canCompleteOnGuardianUi ||
+            _uiState.value
+                .isCompletingAssignment
+        ) {
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                completionTarget =
+                    assignment,
+
+                completionRating =
+                    0,
+
+                completionComment =
+                    "",
+
+                completionErrorMessage =
+                    null,
+
+                assignmentActionMessage =
+                    null,
+            )
+        }
+    }
+
+    fun closeCompletion() {
+        if (
+            _uiState.value
+                .isCompletingAssignment
+        ) {
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                completionTarget =
+                    null,
+
+                completionRating =
+                    0,
+
+                completionComment =
+                    "",
+
+                completionErrorMessage =
+                    null,
+            )
+        }
+    }
+
+    fun selectCompletionRating(
+        rating:
+            Int,
+    ) {
+        if (
+            rating !in
+            1..5 ||
+            _uiState.value
+                .isCompletingAssignment
+        ) {
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                completionRating =
+                    rating,
+
+                completionErrorMessage =
+                    null,
+            )
+        }
+    }
+
+    fun updateCompletionComment(
+        value:
+            String,
+    ) {
+        if (
+            _uiState.value
+                .isCompletingAssignment
+        ) {
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                completionComment =
+                    value.take(
+                        1000,
+                    ),
+
+                completionErrorMessage =
+                    null,
+            )
+        }
+    }
+
+    fun submitCompletion() {
+        val state =
+            _uiState.value
+
+        val assignment =
+            state.completionTarget
+                ?: return
+
+        if (
+            state.isCompletingAssignment
+        ) {
+            return
+        }
+
+        if (
+            !assignment
+                .canCompleteOnGuardianUi
+        ) {
+            _uiState.update {
+                it.copy(
+                    completionErrorMessage =
+                        "현재 배정 상태에서는 돌봄 완료를 확정할 수 없습니다.",
+                )
+            }
+
+            return
+        }
+
+        if (
+            state.completionRating !in
+            1..5
+        ) {
+            _uiState.update {
+                it.copy(
+                    completionErrorMessage =
+                        "별점을 1점 이상 선택해 주세요.",
+                )
+            }
+
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isCompletingAssignment =
+                        true,
+
+                    completionErrorMessage =
+                        null,
+                )
+            }
+
+            try {
+                val completed =
+                    repository
+                        .completeAssignment(
+                            assignmentId =
+                                assignment.id,
+
+                            rating =
+                                state
+                                    .completionRating,
+
+                            comment =
+                                state
+                                    .completionComment,
+                        )
+
+                _uiState.update {
+                    it.copy(
+                        assignments =
+                            it.assignments
+                                .map {
+                                    current ->
+
+                                    if (
+                                        current.id ==
+                                        completed.id
+                                    ) {
+                                        completed
+                                    } else {
+                                        current
+                                    }
+                                },
+
+                        completionTarget =
+                            null,
+
+                        completionRating =
+                            0,
+
+                        completionComment =
+                            "",
+
+                        isCompletingAssignment =
+                            false,
+
+                        completionErrorMessage =
+                            null,
+
+                        assignmentActionMessage =
+                            "돌봄 완료가 확정되었습니다. ${assignment.caregiverName} 간병인에 대한 리뷰가 등록되었습니다.",
+                    )
+                }
+
+                /*
+                * 완료 처리 시 백엔드가
+                * 간병인 평균 별점과 리뷰 수를
+                * 재계산하므로 목록도 다시 조회한다.
+                */
+                loadCaregivers()
+
+            } catch (
+                exception: Exception
+            ) {
+                _uiState.update {
+                    it.copy(
+                        isCompletingAssignment =
+                            false,
+
+                        completionErrorMessage =
+                            exception
+                                .toCompletionMessage(),
+                    )
+                }
+
+                if (
+                    exception is
+                        HttpException &&
+                    exception.code() ==
+                    409
+                ) {
+                    loadAssignments()
+                }
+            }
+        }
+    }
+
     fun updateDailyStartTime(
         value: String,
     ) {
@@ -1226,5 +1480,40 @@ private fun Exception
 
         else ->
             "배정 취소 중 오류가 발생했습니다."
+    }
+}
+
+private fun Exception
+    .toCompletionMessage():
+    String {
+
+    return when (
+        this
+    ) {
+        is IOException ->
+            "돌봄 완료를 처리할 수 없습니다. 인터넷 연결을 확인해 주세요."
+
+        is HttpException ->
+            when (
+                code()
+            ) {
+                400, 422 ->
+                    "별점 또는 후기 내용을 다시 확인해 주세요."
+
+                401, 403 ->
+                    "돌봄 완료 권한이 없거나 로그인 정보가 만료되었습니다."
+
+                404 ->
+                    "완료할 배정 정보를 찾을 수 없습니다."
+
+                409 ->
+                    "이미 완료되었거나 간병인의 완료 요청 상태가 변경되었습니다. 최신 배정 상태를 확인해 주세요."
+
+                else ->
+                    "돌봄 완료 처리에 실패했습니다."
+            }
+
+        else ->
+            "돌봄 완료 처리 중 오류가 발생했습니다."
     }
 }

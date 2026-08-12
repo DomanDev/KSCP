@@ -17,6 +17,7 @@ import com.domandev.kscp.data.remote.dto.GuardianCaregiverReviewListDto
 import com.domandev.kscp.data.remote.dto.CaregiverAssignmentDto
 import com.domandev.kscp.data.remote.dto.GuardianCaregiverAssignmentCreateDto
 import com.domandev.kscp.data.remote.dto.GuardianAiRequestCreateDto
+import com.domandev.kscp.data.remote.dto.GuardianCaregiverAssignmentCompleteDto
 import retrofit2.http.PUT
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -187,5 +188,18 @@ interface GuardianApi {
     suspend fun cancelCaregiverAssignment(
         @Path("assignmentId")
         assignmentId: String,
+    ): CaregiverAssignmentDto
+
+    @POST(
+        "api/caregivers/assignments/{assignmentId}/complete",
+    )
+    suspend fun completeCaregiverAssignment(
+        @Path("assignmentId")
+        assignmentId:
+            String,
+
+        @Body
+        request:
+            GuardianCaregiverAssignmentCompleteDto,
     ): CaregiverAssignmentDto
 }

@@ -5,6 +5,7 @@ import com.domandev.kscp.data.remote.dto.CaregiverProfileDto
 import com.domandev.kscp.data.remote.dto.GuardianCaregiverReviewListDto
 import com.domandev.kscp.data.remote.dto.CaregiverAssignmentDto
 import com.domandev.kscp.data.remote.dto.GuardianCaregiverAssignmentCreateDto
+import com.domandev.kscp.data.remote.dto.GuardianCaregiverAssignmentCompleteDto
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -127,6 +128,14 @@ data class GuardianCaregiverAssignment(
         get() =
             status == "REQUESTED" ||
                 status == "ACCEPTED"
+
+    val canCompleteOnGuardianUi:
+        Boolean
+        get() =
+            status ==
+                "ACTIVE" &&
+                caregiverCompletionRequestedAt !=
+                null
 
     val displayStatus:
         String
@@ -278,6 +287,38 @@ class GuardianCaregiverRepository(
             .cancelCaregiverAssignment(
                 assignmentId =
                     assignmentId,
+            )
+            .toGuardianAssignment()
+    }
+
+    suspend fun completeAssignment(
+        assignmentId:
+            String,
+
+        rating:
+            Int,
+
+        comment:
+            String?,
+    ): GuardianCaregiverAssignment {
+
+        return guardianApi
+            .completeCaregiverAssignment(
+                assignmentId =
+                    assignmentId,
+
+                request =
+                    GuardianCaregiverAssignmentCompleteDto(
+                        rating =
+                            rating,
+
+                        comment =
+                            comment
+                                ?.trim()
+                                ?.takeIf {
+                                    it.isNotBlank()
+                                },
+                    ),
             )
             .toGuardianAssignment()
     }

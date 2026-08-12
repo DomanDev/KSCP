@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -138,6 +139,11 @@ fun GuardianCaregiversScreen(
                 onCancelAssignment =
                     viewModel::
                         cancelAssignment,
+
+                onCompleteAssignment =
+                    viewModel::
+                        openCompletion,
+
                 onReloadAssignments =
                     viewModel::
                         loadAssignments,
@@ -226,6 +232,49 @@ fun GuardianCaregiversScreen(
                     closeAssignment,
         )
     }
+
+    if (
+        uiState
+            .isCompletionDialogOpen
+    ) {
+        GuardianCareCompletionDialog(
+            assignment =
+                uiState
+                    .completionTarget,
+
+            rating =
+                uiState
+                    .completionRating,
+
+            comment =
+                uiState
+                    .completionComment,
+
+            isSubmitting =
+                uiState
+                    .isCompletingAssignment,
+
+            errorMessage =
+                uiState
+                    .completionErrorMessage,
+
+            onRatingSelect =
+                viewModel::
+                    selectCompletionRating,
+
+            onCommentChange =
+                viewModel::
+                    updateCompletionComment,
+
+            onSubmit =
+                viewModel::
+                    submitCompletion,
+
+            onDismiss =
+                viewModel::
+                    closeCompletion,
+        )
+    }
 }
 
 @Composable
@@ -240,6 +289,9 @@ private fun CaregiverListContent(
         (String) -> Unit,
 
     onCancelAssignment:
+        (String) -> Unit,
+
+    onCompleteAssignment:
         (String) -> Unit,
 
     onReloadAssignments:
@@ -486,6 +538,12 @@ private fun CaregiverListContent(
                                 assignment.id,
                             )
                         },
+
+                        onComplete = {
+                            onCompleteAssignment(
+                                assignment.id,
+                            )
+                        },
                     )
                 }
             }
@@ -611,6 +669,9 @@ private fun GuardianAssignmentStatusCard(
 
     onCancel:
         () -> Unit,
+
+    onComplete:
+        () -> Unit,
 ) {
     Card(
         modifier =
@@ -720,48 +781,359 @@ private fun GuardianAssignmentStatusCard(
                 )
             }
 
-            if (
+            when {
                 assignment
-                    .canCancelOnGuardianUi
-            ) {
-                OutlinedButton(
-                    onClick =
-                        onCancel,
+                    .canCompleteOnGuardianUi -> {
 
-                    modifier =
-                        Modifier.fillMaxWidth(),
+                    Button(
+                        onClick =
+                            onComplete,
 
-                    enabled =
-                        !isCancelling,
-                ) {
-                    if (
-                        isCancelling
+                        modifier =
+                            Modifier.fillMaxWidth(),
                     ) {
-                        CircularProgressIndicator()
-                    } else {
                         Text(
-                            "요청 취소",
+                            "돌봄 완료",
                         )
                     }
+
+                    Text(
+                        text =
+                            "별점과 후기를 작성하면 돌봄 완료가 최종 확정됩니다.",
+
+                        style =
+                            MaterialTheme
+                                .typography
+                                .bodySmall,
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .onSurfaceVariant,
+                    )
                 }
-            } else {
+
+                assignment
+                    .canCancelOnGuardianUi -> {
+
+                    OutlinedButton(
+                        onClick =
+                            onCancel,
+
+                        modifier =
+                            Modifier.fillMaxWidth(),
+
+                        enabled =
+                            !isCancelling,
+                    ) {
+                        if (
+                            isCancelling
+                        ) {
+                            CircularProgressIndicator()
+                        } else {
+                            Text(
+                                "요청 취소",
+                            )
+                        }
+                    }
+                }
+
+                assignment.status ==
+                    "COMPLETED" -> {
+
+                    Text(
+                        text =
+                            "돌봄이 완료되었습니다.",
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .primary,
+
+                        fontWeight =
+                            FontWeight.SemiBold,
+                    )
+                }
+
+                else -> {
+                    Text(
+                        text =
+                            "현재 상태에서는 보호자가 처리할 수 있는 작업이 없습니다.",
+
+                        style =
+                            MaterialTheme
+                                .typography
+                                .bodySmall,
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuardianCareCompletionDialog(
+    assignment:
+        GuardianCaregiverAssignment?,
+
+    rating:
+        Int,
+
+    comment:
+        String,
+
+    isSubmitting:
+        Boolean,
+
+    errorMessage:
+        String?,
+
+    onRatingSelect:
+        (Int) -> Unit,
+
+    onCommentChange:
+        (String) -> Unit,
+
+    onSubmit:
+        () -> Unit,
+
+    onDismiss:
+        () -> Unit,
+) {
+    if (
+        assignment ==
+        null
+    ) {
+        return
+    }
+
+    AlertDialog(
+        onDismissRequest = {
+            if (
+                !isSubmitting
+            ) {
+                onDismiss()
+            }
+        },
+
+        title = {
+            Column(
+                verticalArrangement =
+                    Arrangement.spacedBy(
+                        4.dp,
+                    ),
+            ) {
                 Text(
                     text =
-                        "현재 상태에서는 보호자 화면에서 배정을 변경할 수 없습니다.",
-
-                    style =
-                        MaterialTheme
-                            .typography
-                            .bodySmall,
+                        "돌봄 완료",
 
                     color =
                         MaterialTheme
                             .colorScheme
-                            .onSurfaceVariant,
+                            .primary,
+
+                    style =
+                        MaterialTheme
+                            .typography
+                            .bodyMedium,
+
+                    fontWeight =
+                        FontWeight.SemiBold,
+                )
+
+                Text(
+                    text =
+                        "간병인 리뷰 작성",
+
+                    fontWeight =
+                        FontWeight.Bold,
                 )
             }
-        }
-    }
+        },
+
+        text = {
+            Column(
+                verticalArrangement =
+                    Arrangement.spacedBy(
+                        16.dp,
+                    ),
+            ) {
+                Text(
+                    text =
+                        "${assignment.caregiverName} 간병인의 돌봄을 평가해 주세요.",
+                )
+
+                Column(
+                    verticalArrangement =
+                        Arrangement.spacedBy(
+                            6.dp,
+                        ),
+                ) {
+                    Text(
+                        text =
+                            "별점 *",
+
+                        fontWeight =
+                            FontWeight.SemiBold,
+                    )
+
+                    Row {
+                        (
+                            1..5
+                        ).forEach {
+                            score ->
+
+                            TextButton(
+                                onClick = {
+                                    onRatingSelect(
+                                        score,
+                                    )
+                                },
+
+                                enabled =
+                                    !isSubmitting,
+                            ) {
+                                Text(
+                                    text =
+                                        if (
+                                            score <=
+                                            rating
+                                        ) {
+                                            "★"
+                                        } else {
+                                            "☆"
+                                        },
+
+                                    style =
+                                        MaterialTheme
+                                            .typography
+                                            .titleLarge,
+                                )
+                            }
+                        }
+                    }
+
+                    if (
+                        rating >
+                        0
+                    ) {
+                        Text(
+                            text =
+                                "${rating}점",
+
+                            color =
+                                MaterialTheme
+                                    .colorScheme
+                                    .primary,
+
+                            fontWeight =
+                                FontWeight.SemiBold,
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value =
+                        comment,
+
+                    onValueChange =
+                        onCommentChange,
+
+                    modifier =
+                        Modifier.fillMaxWidth(),
+
+                    label = {
+                        Text(
+                            "후기 (선택)",
+                        )
+                    },
+
+                    placeholder = {
+                        Text(
+                            "간병인의 돌봄에 대한 후기를 작성해 주세요.",
+                        )
+                    },
+
+                    supportingText = {
+                        Text(
+                            text =
+                                "${comment.length}/1000",
+                        )
+                    },
+
+                    enabled =
+                        !isSubmitting,
+
+                    minLines =
+                        4,
+
+                    maxLines =
+                        6,
+                )
+
+                errorMessage
+                    ?.let {
+                        message ->
+
+                        Text(
+                            text =
+                                message,
+
+                            color =
+                                MaterialTheme
+                                    .colorScheme
+                                    .error,
+
+                            fontWeight =
+                                FontWeight.SemiBold,
+                        )
+                    }
+            }
+        },
+
+        confirmButton = {
+            Button(
+                onClick =
+                    onSubmit,
+
+                enabled =
+                    rating in
+                        1..5 &&
+                        !isSubmitting,
+            ) {
+                if (
+                    isSubmitting
+                ) {
+                    Text(
+                        "처리 중",
+                    )
+                } else {
+                    Text(
+                        "돌봄 완료 확정",
+                    )
+                }
+            }
+        },
+
+        dismissButton = {
+            TextButton(
+                onClick =
+                    onDismiss,
+
+                enabled =
+                    !isSubmitting,
+            ) {
+                Text(
+                    "취소",
+                )
+            }
+        },
+    )
 }
 
 @Composable

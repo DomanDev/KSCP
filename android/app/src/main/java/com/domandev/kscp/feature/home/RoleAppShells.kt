@@ -266,8 +266,24 @@ fun GuardianAppShell(
         ) {
             "home" ->
                 GuardianHomeScreen(
-                    user = user,
-                    modifier = modifier,
+                    user =
+                        user,
+
+                    patientRepository =
+                        guardianPatientRepository,
+
+                    caregiverRepository =
+                        guardianCaregiverRepository,
+
+                    onNavigate = {
+                        tabId ->
+
+                        selectedTab =
+                            tabId
+                    },
+
+                    modifier =
+                        modifier,
                 )
                 
             "patients" ->
@@ -432,8 +448,24 @@ fun CaregiverAppShell(
         when (selectedTab) {
             "home" ->
                 CaregiverHomeScreen(
-                    user = user,
-                    modifier = modifier,
+                    user =
+                        user,
+
+                    assignmentRepository =
+                        assignmentRepository,
+
+                    careRecordRepository =
+                        careRecordRepository,
+
+                    onNavigate = {
+                        tabId ->
+
+                        selectedTab =
+                            tabId
+                    },
+
+                    modifier =
+                        modifier,
                 )
 
             "requests" ->

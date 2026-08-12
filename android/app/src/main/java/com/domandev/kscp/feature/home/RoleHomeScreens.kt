@@ -1,113 +1,866 @@
 package com.domandev.kscp.feature.home
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.domandev.kscp.data.remote.dto.UserDto
+import com.domandev.kscp.data.repository.CaregiverAssignmentRepository
+import com.domandev.kscp.data.repository.CaregiverCareRecordRepository
+import com.domandev.kscp.data.repository.GuardianCaregiverRepository
+import com.domandev.kscp.data.repository.GuardianPatientRepository
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @Composable
 fun GuardianHomeScreen(
-    user: UserDto,
-    modifier: Modifier = Modifier,
+    user:
+        UserDto,
+
+    patientRepository:
+        GuardianPatientRepository,
+
+    caregiverRepository:
+        GuardianCaregiverRepository,
+
+    onNavigate:
+        (String) -> Unit,
+
+    modifier:
+        Modifier = Modifier,
 ) {
-    RoleHomeContent(
+    val homeViewModel:
+        GuardianHomeViewModel =
+        viewModel(
+            factory =
+                GuardianHomeViewModel
+                    .Factory(
+                        patientRepository =
+                            patientRepository,
+
+                        caregiverRepository =
+                            caregiverRepository,
+                    ),
+        )
+
+    val uiState =
+        homeViewModel
+            .uiState
+            .collectAsStateWithLifecycle()
+            .value
+
+    RoleDashboardContainer(
         title =
             "${user.name ?: "보호자"}님, 안녕하세요",
-        description =
-            "환자 등록과 케어 계획을 모바일에서 관리할 수 있습니다.",
-        modifier = modifier,
-    )
-}
 
-@Composable
-fun CaregiverHomeScreen(
-    user: UserDto,
-    modifier: Modifier = Modifier,
-) {
-    RoleHomeContent(
-        title =
-            "${user.name ?: "간병인"}님, 안녕하세요",
         description =
-            "배정 요청과 오늘의 돌봄 일정을 확인할 수 있습니다.",
-        modifier = modifier,
-    )
-}
+            "${todayLabel()} · 소중한 가족의 돌봄을 함께합니다.",
 
-@Composable
-fun FeaturePlaceholderScreen(
-    description: String,
-    modifier: Modifier = Modifier,
-) {
-    Column(
+        isLoading =
+            uiState.isLoading,
+
+        warningMessage =
+            uiState.warningMessage,
+
+        errorMessage =
+            uiState.errorMessage,
+
+        onRetry =
+            homeViewModel::
+                loadDashboard,
+
         modifier =
-            modifier
-                .fillMaxSize()
-                .padding(24.dp),
-        verticalArrangement =
-            Arrangement.Center,
-        horizontalAlignment =
-            Alignment.CenterHorizontally,
+            modifier,
     ) {
-        Text(
-            text = description,
-            color =
-                MaterialTheme
-                    .colorScheme
-                    .onSurfaceVariant,
-            textAlign =
-                TextAlign.Center,
+        DashboardMetricRow(
+            first = {
+                DashboardMetricCard(
+                    title =
+                        "등록 환자",
+
+                    value =
+                        if (
+                            uiState.hasLoaded
+                        ) {
+                            "${uiState.registeredPatientCount}명"
+                        } else {
+                            "-"
+                        },
+
+                    description =
+                        "등록된 보호 대상자",
+
+                    onClick = {
+                        onNavigate(
+                            "patients",
+                        )
+                    },
+                )
+            },
+
+            second = {
+                DashboardMetricCard(
+                    title =
+                        "진행중 케어",
+
+                    value =
+                        if (
+                            uiState.hasLoaded
+                        ) {
+                            "${uiState.inProgressCareCount}건"
+                        } else {
+                            "-"
+                        },
+
+                    description =
+                        "수락·진행 중",
+
+                    onClick = {
+                        onNavigate(
+                            "care-plan",
+                        )
+                    },
+                )
+            },
         )
+
+        DashboardMetricRow(
+            first = {
+                DashboardMetricCard(
+                    title =
+                        "수락 대기",
+
+                    value =
+                        if (
+                            uiState.hasLoaded
+                        ) {
+                            "${uiState.pendingAssignmentCount}건"
+                        } else {
+                            "-"
+                        },
+
+                    description =
+                        if (
+                            uiState.pendingAssignmentCount >
+                            0
+                        ) {
+                            "확인 필요"
+                        } else {
+                            "대기 없음"
+                        },
+
+                    onClick = {
+                        onNavigate(
+                            "caregivers",
+                        )
+                    },
+                )
+            },
+
+            second = {
+                DashboardMetricCard(
+                    title =
+                        "총 청구액",
+
+                    value =
+                        "미연동",
+
+                    description =
+                        "청구 기능 연동 예정",
+
+                    onClick =
+                        null,
+                )
+            },
+        )
+
+        Text(
+            text =
+                "내 환자 현황",
+
+            style =
+                MaterialTheme
+                    .typography
+                    .titleMedium,
+
+            fontWeight =
+                FontWeight.Bold,
+
+            modifier =
+                Modifier.padding(
+                    top =
+                        8.dp,
+                ),
+        )
+
+        if (
+            uiState.patientSummaries
+                .isEmpty()
+        ) {
+            DashboardEmptyCard(
+                text =
+                    "등록된 환자가 없습니다.",
+            )
+        } else {
+            uiState.patientSummaries
+                .forEach {
+                    patient ->
+
+                    Card(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onNavigate(
+                                        "patients",
+                                    )
+                                },
+                    ) {
+                        Column(
+                            modifier =
+                                Modifier.padding(
+                                    16.dp,
+                                ),
+
+                            verticalArrangement =
+                                Arrangement.spacedBy(
+                                    5.dp,
+                                ),
+                        ) {
+                            Row(
+                                modifier =
+                                    Modifier.fillMaxWidth(),
+
+                                horizontalArrangement =
+                                    Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text =
+                                        patient.name,
+
+                                    fontWeight =
+                                        FontWeight.Bold,
+                                )
+
+                                Text(
+                                    text =
+                                        patient.status,
+
+                                    color =
+                                        MaterialTheme
+                                            .colorScheme
+                                            .primary,
+
+                                    fontWeight =
+                                        FontWeight.SemiBold,
+                                )
+                            }
+
+                            Text(
+                                text =
+                                    patient.diagnosis,
+
+                                style =
+                                    MaterialTheme
+                                        .typography
+                                        .bodySmall,
+
+                                color =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+        }
     }
 }
 
 @Composable
-private fun RoleHomeContent(
-    title: String,
-    description: String,
-    modifier: Modifier,
+fun CaregiverHomeScreen(
+    user:
+        UserDto,
+
+    assignmentRepository:
+        CaregiverAssignmentRepository,
+
+    careRecordRepository:
+        CaregiverCareRecordRepository,
+
+    onNavigate:
+        (String) -> Unit,
+
+    modifier:
+        Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement =
-            Arrangement.Center,
-        horizontalAlignment =
-            Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = title,
-            style =
-                MaterialTheme
-                    .typography
-                    .headlineSmall,
-            fontWeight =
-                FontWeight.Bold,
-            textAlign =
-                TextAlign.Center,
+    val homeViewModel:
+        CaregiverHomeViewModel =
+        viewModel(
+            factory =
+                CaregiverHomeViewModel
+                    .Factory(
+                        assignmentRepository =
+                            assignmentRepository,
+
+                        careRecordRepository =
+                            careRecordRepository,
+                    ),
         )
 
-        Text(
-            text = description,
+    val uiState =
+        homeViewModel
+            .uiState
+            .collectAsStateWithLifecycle()
+            .value
+
+    RoleDashboardContainer(
+        title =
+            "${user.name ?: "간병인"}님, 안녕하세요",
+
+        description =
+            "${todayLabel()} · 오늘도 따뜻한 돌봄 부탁드립니다.",
+
+        isLoading =
+            uiState.isLoading,
+
+        warningMessage =
+            uiState.warningMessage,
+
+        errorMessage =
+            uiState.errorMessage,
+
+        onRetry =
+            homeViewModel::
+                loadDashboard,
+
+        modifier =
+            modifier,
+    ) {
+        DashboardMetricRow(
+            first = {
+                DashboardMetricCard(
+                    title =
+                        "담당 환자",
+
+                    value =
+                        if (
+                            uiState.hasLoaded
+                        ) {
+                            "${uiState.assignedPatientCount}명"
+                        } else {
+                            "-"
+                        },
+
+                    description =
+                        "수락·진행 배정 기준",
+
+                    onClick = {
+                        onNavigate(
+                            "requests",
+                        )
+                    },
+                )
+            },
+
+            second = {
+                DashboardMetricCard(
+                    title =
+                        "오늘 일정",
+
+                    value =
+                        if (
+                            uiState.hasLoaded
+                        ) {
+                            "${uiState.todayTaskCount}개"
+                        } else {
+                            "-"
+                        },
+
+                    description =
+                        "환자 ${uiState.todayPatientCount}명",
+
+                    onClick = {
+                        onNavigate(
+                            "schedule",
+                        )
+                    },
+                )
+            },
+        )
+
+        DashboardMetricRow(
+            first = {
+                DashboardMetricCard(
+                    title =
+                        "체크리스트 완료율",
+
+                    value =
+                        if (
+                            uiState.hasLoaded
+                        ) {
+                            "${uiState.checklistCompletionRate}%"
+                        } else {
+                            "-"
+                        },
+
+                    description =
+                        if (
+                            uiState.checklistTotalCount >
+                            0
+                        ) {
+                            "오늘 ${uiState.checklistTotalCount}개 중 ${uiState.checklistCompletedCount}개"
+                        } else {
+                            "진행 중인 체크리스트 없음"
+                        },
+
+                    onClick = {
+                        onNavigate(
+                            "records",
+                        )
+                    },
+                )
+            },
+
+            second = {
+                DashboardMetricCard(
+                    title =
+                        "금주 근무시간",
+
+                    value =
+                        if (
+                            uiState.hasLoaded
+                        ) {
+                            "${uiState.weeklyPlannedHours.toDisplayHour()}시간"
+                        } else {
+                            "-"
+                        },
+
+                    description =
+                        "최종 승인 케어 계획 기준",
+
+                    onClick = {
+                        onNavigate(
+                            "schedule",
+                        )
+                    },
+                )
+            },
+        )
+
+        Card(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        onNavigate(
+                            "requests",
+                        )
+                    },
+        ) {
+            Column(
+                modifier =
+                    Modifier.padding(
+                        16.dp,
+                    ),
+
+                verticalArrangement =
+                    Arrangement.spacedBy(
+                        5.dp,
+                    ),
+            ) {
+                Text(
+                    text =
+                        "받은 배정 요청",
+
+                    fontWeight =
+                        FontWeight.Bold,
+                )
+
+                Text(
+                    text =
+                        if (
+                            uiState.pendingRequestCount >
+                            0
+                        ) {
+                            "수락 대기 ${uiState.pendingRequestCount}건이 있습니다."
+                        } else {
+                            "현재 수락 대기 중인 요청이 없습니다."
+                        },
+
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoleDashboardContainer(
+    title:
+        String,
+
+    description:
+        String,
+
+    isLoading:
+        Boolean,
+
+    warningMessage:
+        String?,
+
+    errorMessage:
+        String?,
+
+    onRetry:
+        () -> Unit,
+
+    modifier:
+        Modifier,
+
+    content:
+        @Composable () -> Unit,
+) {
+    LazyColumn(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .padding(
+                    horizontal =
+                        20.dp,
+
+                    vertical =
+                        16.dp,
+                ),
+
+        verticalArrangement =
+            Arrangement.spacedBy(
+                12.dp,
+            ),
+    ) {
+        item {
+            Text(
+                text =
+                    title,
+
+                style =
+                    MaterialTheme
+                        .typography
+                        .headlineSmall,
+
+                fontWeight =
+                    FontWeight.Bold,
+            )
+        }
+
+        item {
+            Text(
+                text =
+                    description,
+
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .onSurfaceVariant,
+            )
+        }
+
+        if (
+            isLoading
+        ) {
+            item {
+                Row(
+                    horizontalArrangement =
+                        Arrangement.spacedBy(
+                            10.dp,
+                        ),
+                ) {
+                    CircularProgressIndicator()
+
+                    Text(
+                        "대시보드 정보를 불러오는 중입니다.",
+                    )
+                }
+            }
+        }
+
+        warningMessage
+            ?.let {
+                message ->
+
+                item {
+                    Text(
+                        text =
+                            message,
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .tertiary,
+
+                        fontWeight =
+                            FontWeight.SemiBold,
+                    )
+                }
+            }
+
+        errorMessage
+            ?.let {
+                message ->
+
+                item {
+                    Card(
+                        modifier =
+                            Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier =
+                                Modifier.padding(
+                                    16.dp,
+                                ),
+                        ) {
+                            Text(
+                                text =
+                                    message,
+
+                                color =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .error,
+                            )
+
+                            TextButton(
+                                onClick =
+                                    onRetry,
+                            ) {
+                                Text(
+                                    "다시 불러오기",
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+        item {
+            Column(
+                verticalArrangement =
+                    Arrangement.spacedBy(
+                        12.dp,
+                    ),
+            ) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardMetricRow(
+    first:
+        @Composable () -> Unit,
+
+    second:
+        @Composable () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier.fillMaxWidth(),
+
+        horizontalArrangement =
+            Arrangement.spacedBy(
+                12.dp,
+            ),
+    ) {
+        Column(
+            modifier =
+                Modifier.weight(
+                    1f,
+                ),
+        ) {
+            first()
+        }
+
+        Column(
+            modifier =
+                Modifier.weight(
+                    1f,
+                ),
+        ) {
+            second()
+        }
+    }
+}
+
+@Composable
+private fun DashboardMetricCard(
+    title:
+        String,
+
+    value:
+        String,
+
+    description:
+        String,
+
+    onClick:
+        (() -> Unit)?,
+) {
+    Card(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(
+                    enabled =
+                        onClick !=
+                            null,
+                ) {
+                    onClick
+                        ?.invoke()
+                },
+    ) {
+        Column(
             modifier =
                 Modifier.padding(
-                    top = 12.dp,
+                    16.dp,
                 ),
+
+            verticalArrangement =
+                Arrangement.spacedBy(
+                    7.dp,
+                ),
+        ) {
+            Text(
+                text =
+                    title,
+
+                style =
+                    MaterialTheme
+                        .typography
+                        .bodySmall,
+
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .onSurfaceVariant,
+            )
+
+            Text(
+                text =
+                    value,
+
+                style =
+                    MaterialTheme
+                        .typography
+                        .headlineSmall,
+
+                fontWeight =
+                    FontWeight.Bold,
+            )
+
+            Text(
+                text =
+                    description,
+
+                style =
+                    MaterialTheme
+                        .typography
+                        .bodySmall,
+
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DashboardEmptyCard(
+    text:
+        String,
+) {
+    Card(
+        modifier =
+            Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text =
+                text,
+
+            modifier =
+                Modifier.padding(
+                    20.dp,
+                ),
+
             color =
                 MaterialTheme
                     .colorScheme
                     .onSurfaceVariant,
-            textAlign =
-                TextAlign.Center,
         )
+    }
+}
+
+private fun todayLabel():
+    String {
+
+    return LocalDate
+        .now(
+            ZoneId.of(
+                "Asia/Seoul",
+            ),
+        )
+        .format(
+            DateTimeFormatter
+                .ofPattern(
+                    "M월 d일 EEEE",
+                    Locale.KOREA,
+                ),
+        )
+}
+
+private fun Double.toDisplayHour():
+    String {
+
+    val rounded =
+        kotlin.math
+            .round(
+                this *
+                    10.0,
+            ) /
+            10.0
+
+    return if (
+        rounded %
+        1.0 ==
+        0.0
+    ) {
+        rounded
+            .toInt()
+            .toString()
+    } else {
+        rounded
+            .toString()
     }
 }

@@ -1,0 +1,94 @@
+package com.domandev.kscp.feature.home
+
+data class GuardianHomePatientSummary(
+    val id:
+        String,
+
+    val name:
+        String,
+
+    val diagnosis:
+        String,
+
+    val status:
+        String,
+)
+
+data class GuardianHomeUiState(
+    val registeredPatientCount:
+        Int = 0,
+
+    val inProgressCareCount:
+        Int = 0,
+
+    val pendingAssignmentCount:
+        Int = 0,
+
+    val patientSummaries:
+        List<GuardianHomePatientSummary> =
+        emptyList(),
+
+    val isLoading:
+        Boolean = false,
+
+    val hasLoaded:
+        Boolean = false,
+
+    val warningMessage:
+        String? = null,
+
+    val errorMessage:
+        String? = null,
+)
+
+data class CaregiverHomeUiState(
+    val assignedPatientCount:
+        Int = 0,
+
+    val pendingRequestCount:
+        Int = 0,
+
+    val todayTaskCount:
+        Int = 0,
+
+    val todayPatientCount:
+        Int = 0,
+
+    val checklistCompletedCount:
+        Int = 0,
+
+    val checklistTotalCount:
+        Int = 0,
+
+    val weeklyPlannedHours:
+        Double = 0.0,
+
+    val isLoading:
+        Boolean = false,
+
+    val hasLoaded:
+        Boolean = false,
+
+    val warningMessage:
+        String? = null,
+
+    val errorMessage:
+        String? = null,
+) {
+    val checklistCompletionRate:
+        Int
+        get() =
+            if (
+                checklistTotalCount ==
+                0
+            ) {
+                0
+            } else {
+                (
+                    checklistCompletedCount *
+                        100f /
+                        checklistTotalCount
+                    )
+                    .toInt()
+            }
+}

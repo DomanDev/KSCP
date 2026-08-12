@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -9,6 +9,53 @@ from pydantic import (
     Field,
     model_validator,
 )
+
+VALID_WORK_DAYS = {
+    "MON",
+    "TUE",
+    "WED",
+    "THU",
+    "FRI",
+    "SAT",
+    "SUN",
+}
+
+
+def normalize_work_days(
+    values: list[str] | None,
+) -> list[str]:
+    if not values:
+        return []
+
+    normalized_values: list[str] = []
+
+    for value in values:
+        normalized_value = value.strip().upper()
+
+        if not normalized_value:
+            continue
+
+        if normalized_value not in VALID_WORK_DAYS:
+            raise ValueError(
+                "work_days must contain only "
+                "MON, TUE, WED, THU, FRI, "
+                "SAT, or SUN."
+            )
+
+        if normalized_value not in normalized_values:
+            normalized_values.append(normalized_value)
+
+    return normalized_values
+
+
+def calculate_minutes_between(
+    start_time: time,
+    end_time: time,
+) -> int:
+    start_minutes = start_time.hour * 60 + start_time.minute
+    end_minutes = end_time.hour * 60 + end_time.minute
+
+    return end_minutes - start_minutes
 
 
 class CaregiverSummary(BaseModel):
@@ -70,6 +117,17 @@ class CaregiverAssignmentCreate(BaseModel):
 
     start_date: date
     end_date: date
+    work_days: list[str] = Field(
+        default_factory=list,
+        max_length=7,
+    )
+    daily_start_time: time | None = None
+    daily_end_time: time | None = None
+    daily_work_minutes: int = Field(
+        default=0,
+        ge=0,
+        le=1440,
+    )
 
     memo: str | None = None
 
@@ -83,6 +141,34 @@ class CaregiverAssignmentCreate(BaseModel):
                 "before start date."
             )
 
+        self.work_days = normalize_work_days(
+            self.work_days
+        )
+
+        has_start_time = self.daily_start_time is not None
+        has_end_time = self.daily_end_time is not None
+
+        if has_start_time != has_end_time:
+            raise ValueError(
+                "daily_start_time and daily_end_time "
+                "must be provided together."
+            )
+
+        if self.daily_start_time and self.daily_end_time:
+            calculated_minutes = calculate_minutes_between(
+                self.daily_start_time,
+                self.daily_end_time,
+            )
+
+            if calculated_minutes <= 0:
+                raise ValueError(
+                    "daily_end_time must be after "
+                    "daily_start_time."
+                )
+
+            if self.daily_work_minutes == 0:
+                self.daily_work_minutes = calculated_minutes
+
         return self
 
 
@@ -91,8 +177,45 @@ class CaregiverAssignmentUpdate(BaseModel):
     hourly_rate: Decimal | None = Field(default=None, ge=0)
     start_date: date | None = None
     end_date: date | None = None
+    work_days: list[str] | None = Field(
+        default=None,
+        max_length=7,
+    )
+    daily_start_time: time | None = None
+    daily_end_time: time | None = None
+    daily_work_minutes: int | None = Field(
+        default=None,
+        ge=0,
+        le=1440,
+    )
     status: str | None = Field(default=None, max_length=30)
     memo: str | None = None
+
+    @model_validator(mode="after")
+    def validate_work_schedule(
+        self,
+    ) -> "CaregiverAssignmentUpdate":
+        if self.work_days is not None:
+            self.work_days = normalize_work_days(
+                self.work_days
+            )
+
+        if self.daily_start_time and self.daily_end_time:
+            calculated_minutes = calculate_minutes_between(
+                self.daily_start_time,
+                self.daily_end_time,
+            )
+
+            if calculated_minutes <= 0:
+                raise ValueError(
+                    "daily_end_time must be after "
+                    "daily_start_time."
+                )
+
+            if self.daily_work_minutes == 0:
+                self.daily_work_minutes = calculated_minutes
+
+        return self
 
 
 class CaregiverAssignmentRead(BaseModel):
@@ -110,6 +233,10 @@ class CaregiverAssignmentRead(BaseModel):
     hourly_rate: Decimal | None
     start_date: date
     end_date: date
+    work_days: list[str] = Field(default_factory=list)
+    daily_start_time: time | None = None
+    daily_end_time: time | None = None
+    daily_work_minutes: int = 0
     status: str
     memo: str | None
     requested_by: UUID | None
@@ -182,6 +309,10 @@ class CaregiverAssignedPatientRead(BaseModel):
     assignment_status: str
     assignment_start_date: date
     assignment_end_date: date
+    assignment_work_days: list[str] = Field(default_factory=list)
+    assignment_daily_start_time: time | None = None
+    assignment_daily_end_time: time | None = None
+    assignment_daily_work_minutes: int = 0
     caregiver_completion_requested_at: datetime | None
     hourly_rate: Decimal | None
     assignment_memo: str | None
@@ -213,6 +344,10 @@ class CaregiverAssignmentScheduleRead(BaseModel):
     assignment_status: str
     start_date: date
     end_date: date
+    work_days: list[str] = Field(default_factory=list)
+    daily_start_time: time | None = None
+    daily_end_time: time | None = None
+    daily_work_minutes: int = 0
 
     result: dict[str, Any]
     approved_at: datetime | None

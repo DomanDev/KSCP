@@ -1,10 +1,21 @@
 import enum
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Numeric, String, Text, func
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import (
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    Time,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -38,6 +49,22 @@ class CaregiverAssignment(Base):
             name=(
                 "ck_caregiver_assignments_"
                 "date_range_valid"
+            ),
+        ),
+        CheckConstraint(
+            "daily_work_minutes >= 0",
+            name=(
+                "ck_caregiver_assignments_"
+                "daily_work_minutes_nonnegative"
+            ),
+        ),
+        CheckConstraint(
+            "daily_start_time IS NULL OR "
+            "daily_end_time IS NULL OR "
+            "daily_start_time < daily_end_time",
+            name=(
+                "ck_caregiver_assignments_"
+                "daily_time_range_valid"
             ),
         ),
     )
@@ -78,6 +105,26 @@ class CaregiverAssignment(Base):
     hourly_rate: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     start_date: Mapped[date | None] = mapped_column(Date, nullable=False, index=True)
     end_date: Mapped[date | None] = mapped_column(Date, nullable=False, index=True)
+    work_days: Mapped[list[str]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=list,
+        server_default="[]",
+    )
+    daily_start_time: Mapped[time | None] = mapped_column(
+        Time,
+        nullable=True,
+    )
+    daily_end_time: Mapped[time | None] = mapped_column(
+        Time,
+        nullable=True,
+    )
+    daily_work_minutes: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
     status: Mapped[str] = mapped_column(
         String(30),
         nullable=False,

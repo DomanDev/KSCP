@@ -5,10 +5,12 @@ import com.domandev.kscp.data.remote.dto.CareScheduleDayDto
 import com.domandev.kscp.data.remote.dto.CareScheduleTaskDto
 import com.domandev.kscp.data.remote.dto.CaregiverAssignmentDto
 import com.domandev.kscp.data.remote.dto.CaregiverAssignmentScheduleDto
+import com.domandev.kscp.data.remote.dto.GuardianCompletedCareHistoryDto as CaregiverCompletedCareHistoryDto
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonObject
 
 data class CaregiverAssignment(
     val id: String,
@@ -150,6 +152,102 @@ data class CaregiverAssignedScheduleLoadResult(
         List<CaregiverAssignedSchedule>,
     val assignedPatientCount: Int,
     val missingScheduleCount: Int,
+)
+
+data class CaregiverCompletedCareReview(
+    val rating:
+        Int,
+
+    val comment:
+        String?,
+
+    val createdAt:
+        String,
+)
+
+data class CaregiverCompletedCareRecord(
+    val id:
+        String,
+
+    val careDate:
+        String,
+
+    val workMinutes:
+        Int,
+
+    val nightMinutes:
+        Int,
+
+    val holidayMinutes:
+        Int,
+
+    val checklist:
+        JsonObject,
+
+    val scheduleChecklist:
+        JsonObject,
+
+    val observation:
+        JsonObject,
+
+    val meals:
+        JsonObject,
+
+    val bowelSleep:
+        JsonObject,
+
+    val handover:
+        JsonObject,
+
+    val riskLevel:
+        String,
+
+    val riskCategory:
+        String?,
+
+    val createdAt:
+        String,
+
+    val updatedAt:
+        String,
+)
+
+data class CaregiverCompletedCareHistory(
+    val assignmentId:
+        String,
+
+    val patientId:
+        String,
+
+    val caregiverId:
+        String,
+
+    val patientName:
+        String,
+
+    val caregiverName:
+        String,
+
+    val startDate:
+        String,
+
+    val endDate:
+        String,
+
+    val hourlyRate:
+        String?,
+
+    val assignmentMemo:
+        String?,
+
+    val completedAt:
+        String?,
+
+    val review:
+        CaregiverCompletedCareReview?,
+
+    val careRecords:
+        List<CaregiverCompletedCareRecord>,
 )
 
 class CaregiverAssignmentRepository(
@@ -294,6 +392,19 @@ class CaregiverAssignmentRepository(
             )
             .toDomain()
     }
+
+    suspend fun getCompletedCareHistory(
+        assignmentId:
+            String,
+    ): CaregiverCompletedCareHistory {
+
+        return caregiverApi
+            .getCompletedCareHistory(
+                assignmentId =
+                    assignmentId,
+            )
+            .toCompletedCareHistoryDomain()
+    }
 }
 
 private fun CaregiverAssignmentDto.toDomain():
@@ -348,6 +459,122 @@ private fun CaregiverAssignmentDto.toDomain():
 
         completedAt =
             completedAt,
+    )
+}
+
+private fun CaregiverCompletedCareHistoryDto
+    .toCompletedCareHistoryDomain():
+    CaregiverCompletedCareHistory {
+
+    return CaregiverCompletedCareHistory(
+        assignmentId =
+            assignmentId,
+
+        patientId =
+            patientId,
+
+        caregiverId =
+            caregiverId,
+
+        patientName =
+            patientName,
+
+        caregiverName =
+            caregiverName,
+
+        startDate =
+            startDate,
+
+        endDate =
+            endDate,
+
+        hourlyRate =
+            hourlyRate
+                .toPlainText(),
+
+        assignmentMemo =
+            assignmentMemo
+                ?.trim()
+                ?.takeIf {
+                    it.isNotBlank()
+                },
+
+        completedAt =
+            completedAt,
+
+        review =
+            review
+                ?.let {
+                    row ->
+
+                    CaregiverCompletedCareReview(
+                        rating =
+                            row.rating,
+
+                        comment =
+                            row.comment
+                                ?.trim()
+                                ?.takeIf {
+                                    it.isNotBlank()
+                                },
+
+                        createdAt =
+                            row.createdAt,
+                    )
+                },
+
+        careRecords =
+            careRecords
+                .map {
+                    row ->
+
+                    CaregiverCompletedCareRecord(
+                        id =
+                            row.id,
+
+                        careDate =
+                            row.careDate,
+
+                        workMinutes =
+                            row.workMinutes,
+
+                        nightMinutes =
+                            row.nightMinutes,
+
+                        holidayMinutes =
+                            row.holidayMinutes,
+
+                        checklist =
+                            row.checklist,
+
+                        scheduleChecklist =
+                            row.scheduleChecklist,
+
+                        observation =
+                            row.observation,
+
+                        meals =
+                            row.meals,
+
+                        bowelSleep =
+                            row.bowelSleep,
+
+                        handover =
+                            row.handover,
+
+                        riskLevel =
+                            row.riskLevel,
+
+                        riskCategory =
+                            row.riskCategory,
+
+                        createdAt =
+                            row.createdAt,
+
+                        updatedAt =
+                            row.updatedAt,
+                    )
+                },
     )
 }
 

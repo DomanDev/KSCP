@@ -216,6 +216,125 @@ class CaregiverAssignmentsViewModel(
         }
     }
 
+    fun openCompletedHistory(
+        assignmentId:
+            String,
+    ) {
+        val state =
+            _uiState.value
+
+        val assignment =
+            state.assignments
+                .firstOrNull {
+                    it.id ==
+                        assignmentId
+                }
+                ?: return
+
+        if (
+            assignment.status !=
+                CaregiverAssignment
+                    .STATUS_COMPLETED ||
+            state.isCompletedHistoryLoading
+        ) {
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                selectedAssignmentId =
+                    null,
+
+                completedHistoryAssignmentId =
+                    assignmentId,
+
+                completedHistory =
+                    null,
+
+                isCompletedHistoryLoading =
+                    true,
+
+                completedHistoryErrorMessage =
+                    null,
+            )
+        }
+
+        viewModelScope.launch {
+            try {
+                val history =
+                    assignmentRepository
+                        .getCompletedCareHistory(
+                            assignmentId =
+                                assignmentId,
+                        )
+
+                _uiState.update {
+                    current ->
+
+                    if (
+                        current
+                            .completedHistoryAssignmentId !=
+                        assignmentId
+                    ) {
+                        current
+                    } else {
+                        current.copy(
+                            completedHistory =
+                                history,
+
+                            isCompletedHistoryLoading =
+                                false,
+
+                            completedHistoryErrorMessage =
+                                null,
+                        )
+                    }
+                }
+            } catch (
+                exception: Exception
+            ) {
+                _uiState.update {
+                    current ->
+
+                    if (
+                        current
+                            .completedHistoryAssignmentId !=
+                        assignmentId
+                    ) {
+                        current
+                    } else {
+                        current.copy(
+                            isCompletedHistoryLoading =
+                                false,
+
+                            completedHistoryErrorMessage =
+                                exception
+                                    .toCompletedHistoryMessage(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun closeCompletedHistory() {
+        _uiState.update {
+            it.copy(
+                completedHistoryAssignmentId =
+                    null,
+
+                completedHistory =
+                    null,
+
+                isCompletedHistoryLoading =
+                    false,
+
+                completedHistoryErrorMessage =
+                    null,
+            )
+        }
+    }
+
     private fun replaceAssignment(
         current:
             List<CaregiverAssignment>,
@@ -309,6 +428,35 @@ class CaregiverAssignmentsViewModel(
         }
 
         return "배정 요청을 처리하는 중 오류가 발생했습니다."
+    }
+
+    private fun Exception
+        .toCompletedHistoryMessage():
+        String {
+
+        return when (
+            this
+        ) {
+            is IOException ->
+                "완료된 돌봄 이력을 불러올 수 없습니다. 인터넷 연결을 확인해 주세요."
+
+            is HttpException ->
+                when (
+                    code()
+                ) {
+                    401, 403 ->
+                        "완료된 돌봄 이력을 조회할 권한이 없거나 로그인 정보가 만료되었습니다."
+
+                    404 ->
+                        "완료된 돌봄 이력을 찾을 수 없습니다."
+
+                    else ->
+                        "완료된 돌봄 이력을 불러오지 못했습니다."
+                }
+
+            else ->
+                "완료된 돌봄 이력을 불러오는 중 오류가 발생했습니다."
+        }
     }
 
     class Factory(

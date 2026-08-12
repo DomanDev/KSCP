@@ -9,6 +9,7 @@ import com.domandev.kscp.data.remote.dto.CaregiverSurveySummaryDto
 import com.domandev.kscp.data.remote.dto.CaregiverCareRecordDto
 import com.domandev.kscp.data.remote.dto.ScheduleChecklistUpsertRequestDto
 import com.domandev.kscp.data.remote.dto.DailyCareRecordUpsertRequestDto
+import com.domandev.kscp.data.remote.dto.GuardianCompletedCareHistoryDto as CaregiverCompletedCareHistoryDto
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.PATCH
@@ -120,4 +121,13 @@ interface CaregiverApi {
         @Path("assignmentId")
         assignmentId: String,
     ): CaregiverAssignmentDto
+
+    @GET(
+        "api/caregivers/completed-assignments/{assignmentId}",
+    )
+    suspend fun getCompletedCareHistory(
+        @Path("assignmentId")
+        assignmentId:
+            String,
+    ): CaregiverCompletedCareHistoryDto
 }

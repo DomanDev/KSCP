@@ -1,6 +1,7 @@
 package com.domandev.kscp.feature.assignment
 
 import com.domandev.kscp.data.repository.CaregiverAssignment
+import com.domandev.kscp.data.repository.CaregiverCompletedCareHistory
 
 enum class AssignmentFilter {
     ALL,
@@ -35,8 +36,24 @@ data class CaregiverAssignmentsUiState(
 
     val hasLoaded: Boolean = false,
 
-    val errorMessage: String? = null,
-    val successMessage: String? = null,
+    val errorMessage:
+        String? = null,
+
+    val successMessage:
+        String? = null,
+
+    val completedHistoryAssignmentId:
+        String? = null,
+
+    val completedHistory:
+        CaregiverCompletedCareHistory? =
+        null,
+
+    val isCompletedHistoryLoading:
+        Boolean = false,
+
+    val completedHistoryErrorMessage:
+        String? = null,
 ) {
     val selectedAssignment:
         CaregiverAssignment?
@@ -45,6 +62,12 @@ data class CaregiverAssignmentsUiState(
                 it.id ==
                     selectedAssignmentId
             }
+
+    val isCompletedHistoryDialogOpen:
+        Boolean
+        get() =
+            completedHistoryAssignmentId !=
+                null
 
     val visibleAssignments:
         List<CaregiverAssignment>

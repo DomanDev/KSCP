@@ -30,6 +30,12 @@ data class CaregiverAssignment(
     val requestedAt: String,
     val approvedAt: String?,
     val cancelledAt: String?,
+
+    val caregiverCompletionRequestedAt:
+        String? = null,
+
+    val completedAt:
+        String? = null,
 ) {
     val canAccept: Boolean
         get() =
@@ -42,6 +48,12 @@ data class CaregiverAssignment(
     val canStart: Boolean
         get() =
             status == STATUS_ACCEPTED
+
+    val isCompletionRequested:
+        Boolean
+        get() =
+            caregiverCompletionRequestedAt !=
+                null
 
     val canViewSchedule: Boolean
         get() =
@@ -251,6 +263,17 @@ class CaregiverAssignmentRepository(
             )
             .toDomain()
     }
+
+    suspend fun requestCompletion(
+        assignmentId: String,
+    ): CaregiverAssignment {
+        return caregiverApi
+            .requestAssignmentCompletion(
+                assignmentId =
+                    assignmentId,
+            )
+            .toDomain()
+    }
 }
 
 private fun CaregiverAssignmentDto.toDomain():
@@ -287,9 +310,20 @@ private fun CaregiverAssignmentDto.toDomain():
                 ?.takeIf {
                     it.isNotBlank()
                 },
-        requestedAt = requestedAt,
-        approvedAt = approvedAt,
-        cancelledAt = cancelledAt,
+        requestedAt =
+            requestedAt,
+
+        approvedAt =
+            approvedAt,
+
+        cancelledAt =
+            cancelledAt,
+
+        caregiverCompletionRequestedAt =
+            caregiverCompletionRequestedAt,
+
+        completedAt =
+            completedAt,
     )
 }
 

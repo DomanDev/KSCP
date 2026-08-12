@@ -13,6 +13,7 @@ enum class AssignmentAction {
     ACCEPT,
     REJECT,
     START,
+    REQUEST_COMPLETION,
 }
 
 data class CaregiverAssignmentsUiState(

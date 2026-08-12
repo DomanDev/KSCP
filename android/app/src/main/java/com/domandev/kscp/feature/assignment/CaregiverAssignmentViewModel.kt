@@ -162,6 +162,13 @@ class CaregiverAssignmentsViewModel(
                                 .startAssignment(
                                     assignmentId,
                                 )
+
+                        AssignmentAction.REQUEST_COMPLETION ->
+                            assignmentRepository
+                                .requestCompletion(
+                                    assignmentId =
+                                        assignmentId,
+                                )
                     }
 
                 val refreshedAssignments =
@@ -236,6 +243,9 @@ class CaregiverAssignmentsViewModel(
 
             AssignmentAction.START ->
                 "환자 돌봄을 시작했습니다."
+
+            AssignmentAction.REQUEST_COMPLETION ->
+                "돌봄 완료 확인을 보호자에게 요청했습니다."
         }
     }
 
@@ -288,6 +298,9 @@ class CaregiverAssignmentsViewModel(
 
                         AssignmentAction.START ->
                             "배정 기간이 아니거나 다른 확정 일정과 겹쳐 돌봄을 시작할 수 없습니다."
+                            
+                        AssignmentAction.REQUEST_COMPLETION ->
+                            "돌봄 완료를 요청할 수 없습니다. 배정이 진행 중인지, 배정 종료일이 지났는지 또는 이미 완료 요청을 보냈는지 확인해 주세요."
                     }
 
                 else ->

@@ -112,4 +112,12 @@ interface CaregiverApi {
         @Path("assignmentId")
         assignmentId: String,
     ): CaregiverAssignmentDto
+
+    @PATCH(
+        "api/caregivers/assignments/{assignmentId}/request-completion",
+    )
+    suspend fun requestAssignmentCompletion(
+        @Path("assignmentId")
+        assignmentId: String,
+    ): CaregiverAssignmentDto
 }

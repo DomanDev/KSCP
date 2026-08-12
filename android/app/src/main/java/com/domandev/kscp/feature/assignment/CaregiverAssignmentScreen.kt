@@ -36,6 +36,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChipDefaults
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.domandev.kscp.data.repository.CaregiverAssignment
@@ -43,10 +47,7 @@ import com.domandev.kscp.data.repository.CaregiverAssignmentRepository
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.util.Locale
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChipDefaults
+import java.time.ZoneId
 import com.domandev.kscp.ui.theme.StatusAcceptedContainer
 import com.domandev.kscp.ui.theme.StatusAcceptedContent
 import com.domandev.kscp.ui.theme.StatusActiveContainer
@@ -492,6 +493,10 @@ private fun AssignmentCard(
                 AssignmentStatusBadge(
                     status =
                         assignment.status,
+
+                    completionRequestedAt =
+                        assignment
+                            .caregiverCompletionRequestedAt,
                 )
             }
 
@@ -535,6 +540,64 @@ private fun AssignmentCard(
                     Modifier.height(10.dp),
             )
 
+            if (
+                assignment
+                    .isCompletionRequested
+            ) {
+                Text(
+                    text =
+                        "보호자의 돌봄 완료 확인을 기다리고 있습니다.",
+
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .primary,
+
+                    style =
+                        MaterialTheme
+                            .typography
+                            .bodySmall,
+
+                    fontWeight =
+                        FontWeight.SemiBold,
+                )
+
+                Spacer(
+                    modifier =
+                        Modifier.height(
+                            8.dp,
+                        ),
+                )
+            } else if (
+                assignment
+                    .canRequestCompletionToday()
+            ) {
+                Text(
+                    text =
+                        "돌봄 완료 요청 가능",
+
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .primary,
+
+                    style =
+                        MaterialTheme
+                            .typography
+                            .bodySmall,
+
+                    fontWeight =
+                        FontWeight.SemiBold,
+                )
+
+                Spacer(
+                    modifier =
+                        Modifier.height(
+                            8.dp,
+                        ),
+                )
+            }
+
             Text(
                 text = "상세보기",
                 color =
@@ -563,6 +626,10 @@ private fun AssignmentDetailDialog(
         assignment
             .isTodayWithinPeriod()
 
+    val canRequestCompletion =
+        assignment
+            .canRequestCompletionToday()
+
     AlertDialog(
         onDismissRequest = {
             if (!isProcessing) {
@@ -589,6 +656,10 @@ private fun AssignmentDetailDialog(
                 AssignmentStatusBadge(
                     status =
                         assignment.status,
+
+                    completionRequestedAt =
+                        assignment
+                            .caregiverCompletionRequestedAt,
                 )
 
                 Spacer(
@@ -880,16 +951,168 @@ private fun AssignmentDetailDialog(
 
                         CaregiverAssignment
                             .STATUS_ACTIVE -> {
-                            Text(
-                                text =
-                                    "현재 돌봄이 진행 중입니다.",
-                                color =
-                                    MaterialTheme
-                                        .colorScheme
-                                        .primary,
-                                fontWeight =
-                                    FontWeight.SemiBold,
-                            )
+
+                            when {
+                                assignment
+                                    .isCompletionRequested -> {
+
+                                    Surface(
+                                        modifier =
+                                            Modifier.fillMaxWidth(),
+
+                                        color =
+                                            MaterialTheme
+                                                .colorScheme
+                                                .primaryContainer,
+
+                                        shape =
+                                            MaterialTheme
+                                                .shapes
+                                                .medium,
+                                    ) {
+                                        Column(
+                                            modifier =
+                                                Modifier.padding(
+                                                    14.dp,
+                                                ),
+
+                                            verticalArrangement =
+                                                Arrangement.spacedBy(
+                                                    6.dp,
+                                                ),
+                                        ) {
+                                            Text(
+                                                text =
+                                                    "돌봄 완료 요청 완료",
+
+                                                color =
+                                                    MaterialTheme
+                                                        .colorScheme
+                                                        .onPrimaryContainer,
+
+                                                fontWeight =
+                                                    FontWeight.Bold,
+                                            )
+
+                                            Text(
+                                                text =
+                                                    "보호자가 돌봄 내용을 확인하고 완료를 확정할 때까지 기다려 주세요.",
+
+                                                color =
+                                                    MaterialTheme
+                                                        .colorScheme
+                                                        .onPrimaryContainer,
+                                            )
+
+                                            Text(
+                                                text =
+                                                    "완료 요청 후에는 돌봄 기록을 새로 작성하거나 수정할 수 없습니다.",
+
+                                                color =
+                                                    MaterialTheme
+                                                        .colorScheme
+                                                        .onPrimaryContainer,
+
+                                                style =
+                                                    MaterialTheme
+                                                        .typography
+                                                        .bodySmall,
+                                            )
+                                        }
+                                    }
+                                }
+
+                                canRequestCompletion -> {
+
+                                    Text(
+                                        text =
+                                            "배정 기간이 종료되어 돌봄 완료를 요청할 수 있습니다.",
+
+                                        color =
+                                            MaterialTheme
+                                                .colorScheme
+                                                .primary,
+
+                                        fontWeight =
+                                            FontWeight.SemiBold,
+                                    )
+
+                                    Button(
+                                        onClick = {
+                                            onAction(
+                                                AssignmentAction
+                                                    .REQUEST_COMPLETION,
+                                            )
+                                        },
+
+                                        modifier =
+                                            Modifier.fillMaxWidth(),
+
+                                        enabled =
+                                            !isProcessing,
+
+                                        colors =
+                                            ButtonDefaults
+                                                .buttonColors(
+                                                    containerColor =
+                                                        CareSoftPrimary,
+
+                                                    contentColor =
+                                                        CareOnPrimary,
+                                                ),
+                                    ) {
+                                        Text(
+                                            "돌봄 완료 요청",
+                                        )
+                                    }
+
+                                    Text(
+                                        text =
+                                            "보호자 확인 전까지 배정 상태는 진행 중으로 유지됩니다.",
+
+                                        color =
+                                            MaterialTheme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+
+                                        style =
+                                            MaterialTheme
+                                                .typography
+                                                .bodySmall,
+                                    )
+                                }
+
+                                else -> {
+
+                                    Text(
+                                        text =
+                                            "현재 돌봄이 진행 중입니다.",
+
+                                        color =
+                                            MaterialTheme
+                                                .colorScheme
+                                                .primary,
+
+                                        fontWeight =
+                                            FontWeight.SemiBold,
+                                    )
+
+                                    Text(
+                                        text =
+                                            "돌봄 완료 요청은 배정 종료일인 ${assignment.endDate}부터 가능합니다.",
+
+                                        color =
+                                            MaterialTheme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+
+                                        style =
+                                            MaterialTheme
+                                                .typography
+                                                .bodySmall,
+                                    )
+                                }
+                            }
                         }
 
                         else -> {
@@ -968,6 +1191,9 @@ private fun AssignmentActionConfirmDialog(
 
             AssignmentAction.START ->
                 "돌봄 시작"
+
+            AssignmentAction.REQUEST_COMPLETION ->
+                "돌봄 완료 요청"
         }
 
     val message =
@@ -980,7 +1206,10 @@ private fun AssignmentActionConfirmDialog(
 
             AssignmentAction.START ->
                 "${assignment.patientName} 환자의 돌봄을 시작하시겠습니까?"
-        }
+
+            AssignmentAction.REQUEST_COMPLETION ->
+                "${assignment.patientName} 환자의 돌봄 완료를 보호자에게 요청하시겠습니까?\n\n완료 요청 후에는 돌봄 기록을 새로 작성하거나 수정할 수 없으며, 보호자가 별점과 후기를 작성하고 완료를 확정할 때까지 기다리게 됩니다."
+        }   
 
     AlertDialog(
         onDismissRequest =
@@ -1005,6 +1234,8 @@ private fun AssignmentActionConfirmDialog(
 
                         AssignmentAction.START ->
                             "시작"
+                        AssignmentAction.REQUEST_COMPLETION ->
+                            "완료 요청"
                     },
                 )
             }
@@ -1056,40 +1287,57 @@ private fun AssignmentDetailRow(
 @Composable
 private fun AssignmentStatusBadge(
     status: String,
+
+    completionRequestedAt:
+        String? = null,
 ) {
+    val isCompletionPending =
+    status ==
+        CaregiverAssignment
+            .STATUS_ACTIVE &&
+        completionRequestedAt !=
+        null
+        
     val colors =
-        when (status) {
-            CaregiverAssignment
-                .STATUS_REQUESTED ->
-                StatusPendingContainer to
-                    StatusPendingContent
+        if (
+            isCompletionPending
+        ) {
+            StatusPendingContainer to
+                StatusPendingContent
+        } else {
+            when (status) {
+                CaregiverAssignment
+                    .STATUS_REQUESTED ->
+                    StatusPendingContainer to
+                        StatusPendingContent
 
-            CaregiverAssignment
-                .STATUS_ACCEPTED ->
-                StatusAcceptedContainer to
-                    StatusAcceptedContent
+                CaregiverAssignment
+                    .STATUS_ACCEPTED ->
+                    StatusAcceptedContainer to
+                        StatusAcceptedContent
 
-            CaregiverAssignment
-                .STATUS_ACTIVE ->
-                StatusActiveContainer to
-                    StatusActiveContent
+                CaregiverAssignment
+                    .STATUS_ACTIVE ->
+                    StatusActiveContainer to
+                        StatusActiveContent
 
-            CaregiverAssignment
-                .STATUS_REJECTED,
-            CaregiverAssignment
-                .STATUS_CANCELLED,
-            ->
-                StatusNegativeContainer to
-                    StatusNegativeContent
+                CaregiverAssignment
+                    .STATUS_REJECTED,
+                CaregiverAssignment
+                    .STATUS_CANCELLED,
+                ->
+                    StatusNegativeContainer to
+                        StatusNegativeContent
 
-            CaregiverAssignment
-                .STATUS_COMPLETED ->
-                StatusClosedContainer to
-                    StatusClosedContent
+                CaregiverAssignment
+                    .STATUS_COMPLETED ->
+                    StatusClosedContainer to
+                        StatusClosedContent
 
-            else ->
-                StatusClosedContainer to
-                    StatusClosedContent
+                else ->
+                    StatusClosedContainer to
+                        StatusClosedContent
+            }
         }
 
     Surface(
@@ -1104,7 +1352,13 @@ private fun AssignmentStatusBadge(
     ) {
         Text(
             text =
-                status.toStatusLabel(),
+                if (
+                    isCompletionPending
+                ) {
+                    "보호자 완료 확인 대기"
+                } else {
+                    status.toStatusLabel()
+                },
             modifier =
                 Modifier.padding(
                     horizontal = 10.dp,
@@ -1248,7 +1502,11 @@ private fun CaregiverAssignment
     Boolean {
     return try {
         val today =
-            LocalDate.now()
+            LocalDate.now(
+                ZoneId.of(
+                    "Asia/Seoul",
+                ),
+            )
 
         val start =
             LocalDate.parse(
@@ -1262,6 +1520,44 @@ private fun CaregiverAssignment
 
         !today.isBefore(start) &&
             !today.isAfter(end)
+
+    } catch (
+        _: Exception
+    ) {
+        false
+    }
+}
+
+private fun CaregiverAssignment
+    .canRequestCompletionToday():
+    Boolean {
+
+    if (
+        status !=
+        CaregiverAssignment
+            .STATUS_ACTIVE ||
+        caregiverCompletionRequestedAt !=
+        null
+    ) {
+        return false
+    }
+
+    return try {
+        val today =
+            LocalDate.now(
+                ZoneId.of(
+                    "Asia/Seoul",
+                ),
+            )
+
+        val assignmentEnd =
+            LocalDate.parse(
+                endDate,
+            )
+
+        !today.isBefore(
+            assignmentEnd,
+        )
 
     } catch (
         _: Exception

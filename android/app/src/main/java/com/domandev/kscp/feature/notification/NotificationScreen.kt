@@ -49,9 +49,6 @@ fun NotificationScreen(
     onCloseDetail:
         () -> Unit,
 
-    onBack:
-        () -> Unit,
-
     modifier:
         Modifier = Modifier,
 ) {
@@ -80,12 +77,18 @@ fun NotificationScreen(
                     8.dp,
                 ),
         ) {
-            OutlinedButton(
+            Button(
                 onClick =
-                    onBack,
+                    onMarkAllRead,
+
+                enabled =
+                    uiState.unreadCount >
+                    0 &&
+                        !uiState
+                            .isMarkingAllRead,
             ) {
                 Text(
-                    "돌아가기",
+                    "모두 읽음",
                 )
             }
 
@@ -109,20 +112,7 @@ fun NotificationScreen(
                 )
             }
 
-            Button(
-                onClick =
-                    onMarkAllRead,
 
-                enabled =
-                    uiState.unreadCount >
-                    0 &&
-                        !uiState
-                            .isMarkingAllRead,
-            ) {
-                Text(
-                    "모두 읽음",
-                )
-            }
         }
 
         Text(

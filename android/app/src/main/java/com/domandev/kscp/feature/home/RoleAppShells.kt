@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
@@ -48,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -277,7 +279,7 @@ fun GuardianAppShell(
         unreadNotificationCount = notificationUiState.unreadCount,
         pageTitleOverride =
             if (showNotifications) {
-                "알림"
+                "메시지함"
             } else {
                 null
             },
@@ -324,11 +326,6 @@ fun GuardianAppShell(
                 onCloseDetail =
                     notificationViewModel::
                         closeNotificationDetail,
-
-                onBack = {
-                    showNotifications =
-                        false
-                },
 
                 modifier =
                     modifier,
@@ -431,11 +428,6 @@ fun GuardianAppShell(
                         notificationViewModel::
                             closeNotificationDetail,
 
-                    onBack = {
-                        selectedTab =
-                            "home"
-                    },
-
                     modifier =
                         modifier,
                 )
@@ -504,7 +496,7 @@ fun CaregiverAppShell(
         unreadNotificationCount = notificationUiState.unreadCount,
         pageTitleOverride =
             if (showNotifications) {
-                "알림"
+                "메시지함"
             } else {
                 null
             },
@@ -552,11 +544,6 @@ fun CaregiverAppShell(
                 onCloseDetail =
                     notificationViewModel::
                         closeNotificationDetail,
-
-                onBack = {
-                    showNotifications =
-                        false
-                },
 
                 modifier =
                     modifier,
@@ -640,11 +627,6 @@ fun CaregiverAppShell(
                     onCloseDetail =
                         notificationViewModel::
                             closeNotificationDetail,
-
-                    onBack = {
-                        selectedTab =
-                            "home"
-                    },
 
                     modifier =
                         modifier,
@@ -1123,37 +1105,65 @@ private fun RoleScaffold(
                         IconButton(
                             onClick =
                                 onNotificationClick,
+
+                            modifier =
+                                Modifier.padding(
+                                    end = 6.dp,
+                                ),
                         ) {
-                            BadgedBox(
-                                badge = {
-                                    if (
-                                        unreadNotificationCount >
-                                        0
-                                    ) {
-                                        Badge {
-                                            Text(
-                                                text =
-                                                    if (
-                                                        unreadNotificationCount >
-                                                        99
-                                                    ) {
-                                                        "99+"
-                                                    } else {
-                                                        unreadNotificationCount
-                                                            .toString()
-                                                    },
-                                            )
-                                        }
-                                    }
-                                },
+                            Box(
+                                modifier =
+                                    Modifier.size(
+                                        40.dp,
+                                    ),
                             ) {
                                 Icon(
                                     imageVector =
                                         Icons.Outlined
                                             .Notifications,
+
                                     contentDescription =
-                                        "알림",
+                                        "메시지함",
+
+                                    modifier =
+                                        Modifier
+                                            .size(
+                                                24.dp,
+                                            )
+                                            .align(
+                                                Alignment.Center,
+                                            ),
                                 )
+
+                                if (
+                                    unreadNotificationCount >
+                                    0
+                                ) {
+                                    Badge(
+                                        modifier =
+                                            Modifier
+                                                .align(
+                                                    Alignment.TopEnd,
+                                                )
+                                                .offset(
+                                                    x = (-6).dp,
+                                                    y = 2.dp,
+                                                ),
+                                    ) {
+                                        Text(
+                                            text =
+                                                if (
+                                                    unreadNotificationCount >
+                                                    99
+                                                ) {
+                                                    "99+"
+                                                } else {
+                                                    unreadNotificationCount
+                                                        .toString()
+                                                },
+                                        )
+                                    }
+                                }
                             }
                         }
                     },

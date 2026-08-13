@@ -1,3 +1,4 @@
+from datetime import date, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -9,13 +10,156 @@ from app.models.caregiver import Caregiver
 from app.models.caregiver_assignment import CaregiverAssignment
 from app.models.care_record import CareRecord
 from app.models.patient import Patient
+from app.models.report_revision import ReportRevision
 from app.models.user import User
 from app.schemas.guardian_billing import (
     GuardianBillingCostPreviewRead,
 )
+from app.services.caregiver_service import (
+    extract_weekly_time_slots,
+)
 
 
 router = APIRouter()
+
+WEEKDAY_CODE_BY_INDEX = {
+    0: "MON",
+    1: "TUE",
+    2: "WED",
+    3: "THU",
+    4: "FRI",
+    5: "SAT",
+    6: "SUN",
+}
+
+
+def merge_time_ranges(
+    ranges: list[tuple[int, int]],
+) -> list[tuple[int, int]]:
+    if not ranges:
+        return []
+
+    sorted_ranges = sorted(ranges)
+    merged: list[tuple[int, int]] = []
+
+    for start_minutes, end_minutes in sorted_ranges:
+        if end_minutes <= start_minutes:
+            continue
+
+        if not merged:
+            merged.append((start_minutes, end_minutes))
+            continue
+
+        previous_start, previous_end = merged[-1]
+
+        if start_minutes <= previous_end:
+            merged[-1] = (
+                previous_start,
+                max(previous_end, end_minutes),
+            )
+        else:
+            merged.append((start_minutes, end_minutes))
+
+    return merged
+
+
+def calculate_daily_minutes_from_slots(
+    weekly_slots: dict[int, list[tuple[int, int]]],
+) -> int:
+    daily_minutes: list[int] = []
+
+    for ranges in weekly_slots.values():
+        merged_ranges = merge_time_ranges(ranges)
+        total_minutes = sum(
+            end_minutes - start_minutes
+            for start_minutes, end_minutes in merged_ranges
+        )
+
+        if total_minutes > 0:
+            daily_minutes.append(total_minutes)
+
+    return max(daily_minutes, default=0)
+
+
+def normalize_assignment_work_days(
+    value: object,
+) -> set[str]:
+    if not isinstance(value, list):
+        return set()
+
+    return {
+        str(item).strip().upper()
+        for item in value
+        if str(item).strip()
+    }
+
+
+def count_scheduled_work_days(
+    *,
+    start_date: date,
+    end_date: date,
+    work_days: set[str],
+) -> int:
+    if end_date < start_date or not work_days:
+        return 0
+
+    total_days = (end_date - start_date).days + 1
+    count = 0
+
+    for offset in range(total_days):
+        current_date = start_date + timedelta(days=offset)
+        weekday_code = WEEKDAY_CODE_BY_INDEX[
+            current_date.weekday()
+        ]
+
+        if weekday_code in work_days:
+            count += 1
+
+    return count
+
+
+def calculate_scheduled_minutes(
+    *,
+    assignment: CaregiverAssignment,
+    revised_result: object,
+) -> int | None:
+    work_days = normalize_assignment_work_days(
+        assignment.work_days
+    )
+    daily_work_minutes = int(
+        assignment.daily_work_minutes or 0
+    )
+
+    if not work_days or daily_work_minutes <= 0:
+        weekly_slots = extract_weekly_time_slots(
+            revised_result
+        )
+
+        if not weekly_slots:
+            return None
+
+        work_days = {
+            WEEKDAY_CODE_BY_INDEX[weekday]
+            for weekday in weekly_slots.keys()
+            if weekday in WEEKDAY_CODE_BY_INDEX
+        }
+        daily_work_minutes = calculate_daily_minutes_from_slots(
+            weekly_slots
+        )
+
+    if not work_days or daily_work_minutes <= 0:
+        return None
+
+    scheduled_work_day_count = count_scheduled_work_days(
+        start_date=assignment.start_date,
+        end_date=assignment.end_date,
+        work_days=work_days,
+    )
+
+    if scheduled_work_day_count <= 0:
+        return None
+
+    return scheduled_work_day_count * daily_work_minutes
 
 
 @router.get(
@@ -43,6 +187,7 @@ def list_guardian_billing_cost_previews(
             CaregiverAssignment,
             Patient,
             Caregiver,
+            ReportRevision.revised_result,
             care_record_count_subquery.c.care_record_count,
         )
         .join(
@@ -52,6 +197,11 @@ def list_guardian_billing_cost_previews(
         .join(
             Caregiver,
             Caregiver.id == CaregiverAssignment.caregiver_id,
+        )
+        .outerjoin(
+            ReportRevision,
+            ReportRevision.id
+            == CaregiverAssignment.report_revision_id,
         )
         .outerjoin(
             care_record_count_subquery,
@@ -77,29 +227,39 @@ def list_guardian_billing_cost_previews(
         .all()
     )
 
-    return [
-        GuardianBillingCostPreviewRead(
-            id=assignment.id,
-            assignment_id=assignment.id,
-            patient_id=assignment.patient_id,
-            caregiver_id=assignment.caregiver_id,
-            patient_name=patient.name,
-            caregiver_name=caregiver.name,
-            hourly_rate=assignment.hourly_rate,
-            start_date=assignment.start_date,
-            end_date=assignment.end_date,
-            status=assignment.status,
-            memo=assignment.memo,
-            care_record_count=int(care_record_count or 0),
-            recorded_minutes=None,
-            needs_manual_hours=True,
-            created_at=assignment.created_at,
-            updated_at=assignment.updated_at,
+    result: list[GuardianBillingCostPreviewRead] = []
+
+    for (
+        assignment,
+        patient,
+        caregiver,
+        revised_result,
+        care_record_count,
+    ) in rows:
+        scheduled_minutes = calculate_scheduled_minutes(
+            assignment=assignment,
+            revised_result=revised_result,
         )
-        for (
-            assignment,
-            patient,
-            caregiver,
-            care_record_count,
-        ) in rows
-    ]
+
+        result.append(
+            GuardianBillingCostPreviewRead(
+                id=assignment.id,
+                assignment_id=assignment.id,
+                patient_id=assignment.patient_id,
+                caregiver_id=assignment.caregiver_id,
+                patient_name=patient.name,
+                caregiver_name=caregiver.name,
+                hourly_rate=assignment.hourly_rate,
+                start_date=assignment.start_date,
+                end_date=assignment.end_date,
+                status=assignment.status,
+                memo=assignment.memo,
+                care_record_count=int(care_record_count or 0),
+                recorded_minutes=scheduled_minutes,
+                needs_manual_hours=scheduled_minutes is None,
+                created_at=assignment.created_at,
+                updated_at=assignment.updated_at,
+            )
+        )
+
+    return result

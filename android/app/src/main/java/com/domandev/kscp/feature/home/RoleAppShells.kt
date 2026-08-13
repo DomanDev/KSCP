@@ -8,6 +8,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Card
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.outlined.Notifications
@@ -69,75 +73,155 @@ import kotlinx.coroutines.launch
 private data class RoleTab(
     val id: String,
     val label: String,
-    val shortLabel: String,
     val pageTitle: String,
+    val icon: ImageVector,
 )
 
-private val guardianTabs =
+private val guardianBottomTabs =
     listOf(
         RoleTab(
             id = "home",
             label = "홈",
-            shortLabel = "홈",
             pageTitle = "홈",
+            icon = RoleMenuIcons.Home,
         ),
         RoleTab(
             id = "patients",
             label = "환자",
-            shortLabel = "환",
             pageTitle = "환자 관리",
+            icon = RoleMenuIcons.Patients,
         ),
         RoleTab(
             id = "care-plan",
-            label = "케어계획",
-            shortLabel = "계",
-            pageTitle = "AI 케어 계획",
+            label = "케어 스케줄",
+            pageTitle = "AI 케어 스케줄",
+            icon = RoleMenuIcons.CarePlan,
         ),
         RoleTab(
             id = "caregivers",
             label = "간병인",
-            shortLabel = "간",
             pageTitle = "간병인 배정",
+            icon = RoleMenuIcons.CaregiverMatching,
         ),
         RoleTab(
             id = "profile",
-            label = "내 정보",
-            shortLabel = "나",
-            pageTitle = "내 정보",
+            label = "프로필",
+            pageTitle = "프로필",
+            icon = RoleMenuIcons.Profile,
         ),
     )
 
-private val caregiverTabs =
+private val guardianDrawerTabs =
     listOf(
         RoleTab(
             id = "home",
             label = "홈",
-            shortLabel = "홈",
             pageTitle = "홈",
+            icon = RoleMenuIcons.Home,
+        ),
+        RoleTab(
+            id = "patients",
+            label = "환자 관리",
+            pageTitle = "환자 관리",
+            icon = RoleMenuIcons.Patients,
+        ),
+        RoleTab(
+            id = "care-plan",
+            label = "AI 케어 스케줄",
+            pageTitle = "AI 케어 스케줄",
+            icon = RoleMenuIcons.CarePlan,
+        ),
+        RoleTab(
+            id = "caregivers",
+            label = "간병인 배정",
+            pageTitle = "간병인 배정",
+            icon = RoleMenuIcons.CaregiverMatching,
+        ),
+        RoleTab(
+            id = "billing",
+            label = "청구",
+            pageTitle = "청구",
+            icon = RoleMenuIcons.Billing,
+        ),
+        RoleTab(
+            id = "messages",
+            label = "메시지함",
+            pageTitle = "메시지함",
+            icon = RoleMenuIcons.Messages,
+        ),
+    )
+
+private val caregiverBottomTabs =
+    listOf(
+        RoleTab(
+            id = "home",
+            label = "홈",
+            pageTitle = "홈",
+            icon = RoleMenuIcons.Dashboard,
         ),
         RoleTab(
             id = "requests",
             label = "요청",
-            shortLabel = "요",
             pageTitle = "배정 요청",
+            icon = RoleMenuIcons.AssignmentRequests,
         ),
         RoleTab(
             id = "schedule",
             label = "일정",
-            shortLabel = "일",
-            pageTitle = "내 일정",
+            pageTitle = "내 스케줄",
+            icon = RoleMenuIcons.Schedule,
         ),
         RoleTab(
             id = "records",
             label = "기록",
-            shortLabel = "기",
             pageTitle = "돌봄 기록",
+            icon = RoleMenuIcons.CareRecords,
         ),
         RoleTab(
             id = "profile",
-            label = "내 정보",
-            shortLabel = "나",
-            pageTitle = "내 정보",
+            label = "프로필",
+            pageTitle = "프로필",
+            icon = RoleMenuIcons.Profile,
+        ),
+    )
+
+private val caregiverDrawerTabs =
+    listOf(
+        RoleTab(
+            id = "home",
+            label = "대시보드",
+            pageTitle = "대시보드",
+            icon = RoleMenuIcons.Dashboard,
+        ),
+        RoleTab(
+            id = "requests",
+            label = "배정 요청",
+            pageTitle = "배정 요청",
+            icon = RoleMenuIcons.AssignmentRequests,
+        ),
+        RoleTab(
+            id = "records",
+            label = "돌봄 기록",
+            pageTitle = "돌봄 기록",
+            icon = RoleMenuIcons.CareRecords,
+        ),
+        RoleTab(
+            id = "schedule",
+            label = "내 스케줄",
+            pageTitle = "내 스케줄",
+            icon = RoleMenuIcons.Schedule,
+        ),
+        RoleTab(
+            id = "profile",
+            label = "간병인 프로필",
+            pageTitle = "간병인 프로필",
+            icon = RoleMenuIcons.Profile,
+        ),
+        RoleTab(
+            id = "messages",
+            label = "메시지함",
+            pageTitle = "메시지함",
+            icon = RoleMenuIcons.Messages,
         ),
     )
 
@@ -182,46 +266,34 @@ fun GuardianAppShell(
             .value
 
     RoleScaffold(
-        roleLabel =
-            "보호자",
-
-        tabs =
-            guardianTabs,
-
-        selectedTab =
-            selectedTab,
-
-        unreadNotificationCount =
-            notificationUiState
-                .unreadCount,
-
+        roleLabel = "보호자",
+        drawerTabs = guardianDrawerTabs,
+        bottomTabs = guardianBottomTabs,
+        selectedTab = selectedTab,
+        unreadNotificationCount = notificationUiState.unreadCount,
         pageTitleOverride =
-            if (
-                showNotifications
-            ) {
+            if (showNotifications) {
                 "알림"
             } else {
                 null
             },
-
         onTabSelected = {
-            selectedTab =
-                it
-
-            showNotifications =
-                false
+            selectedTab = it
+            showNotifications = false
         },
-
         onNotificationClick = {
-            showNotifications =
-                true
-
-            notificationViewModel
-                .refresh()
+            showNotifications = true
+            notificationViewModel.refresh()
         },
-    ) {
-        modifier ->
-
+        drawerAccountLabel = "보호자 계정",
+        drawerAccountName = user.name ?: "보호자",
+        drawerAccountDescription = "가족 돌봄 관리 계정",
+        onEditProfileClick = {
+            selectedTab = "profile"
+            showNotifications = false
+        },
+        onLogoutClick = onLogout,
+    ) { modifier ->
         if (
             showNotifications
         ) {
@@ -320,6 +392,50 @@ fun GuardianAppShell(
                         modifier,
                 )
 
+            "billing" ->
+                GuardianBillingScreen(
+                    modifier = modifier,
+                )
+
+            "health-test" ->
+                SeniorHealthTestScreen(
+                    modifier = modifier,
+                )
+
+            "messages" ->
+                NotificationScreen(
+                    uiState =
+                        notificationUiState,
+
+                    onRefresh =
+                        notificationViewModel::
+                            refresh,
+
+                    onFilterSelect =
+                        notificationViewModel::
+                            selectFilter,
+
+                    onNotificationSelect =
+                        notificationViewModel::
+                            selectNotification,
+
+                    onMarkAllRead =
+                        notificationViewModel::
+                            markAllRead,
+
+                    onCloseDetail =
+                        notificationViewModel::
+                            closeNotificationDetail,
+
+                    onBack = {
+                        selectedTab =
+                            "home"
+                    },
+
+                    modifier =
+                        modifier,
+                )
+
             "profile" ->
                 ProfileScreen(
                     user = user,
@@ -378,32 +494,32 @@ fun CaregiverAppShell(
 
     RoleScaffold(
         roleLabel = "간병인",
-        tabs = caregiverTabs,
+        drawerTabs = caregiverDrawerTabs,
+        bottomTabs = caregiverBottomTabs,
         selectedTab = selectedTab,
-        unreadNotificationCount =
-            notificationUiState.unreadCount,
-        onTabSelected = {
-            selectedTab =
-                it
-
-            showNotifications =
-                false
-        },
-        onNotificationClick = {
-            showNotifications =
-                true
-
-            notificationViewModel
-                .refresh()
-        },
+        unreadNotificationCount = notificationUiState.unreadCount,
         pageTitleOverride =
-            if (
-                showNotifications
-            ) {
+            if (showNotifications) {
                 "알림"
             } else {
                 null
             },
+        onTabSelected = {
+            selectedTab = it
+            showNotifications = false
+        },
+        onNotificationClick = {
+            showNotifications = true
+            notificationViewModel.refresh()
+        },
+        drawerAccountLabel = "간병인 계정",
+        drawerAccountName = user.name ?: "간병인",
+        drawerAccountDescription = "비의료 재가 돌봄 담당자",
+        onEditProfileClick = {
+            selectedTab = "profile"
+            showNotifications = false
+        },
+        onLogoutClick = onLogout,
     ) { modifier ->
 
         if (
@@ -496,6 +612,40 @@ fun CaregiverAppShell(
                         modifier,
                 )
 
+            "messages" ->
+                NotificationScreen(
+                    uiState =
+                        notificationUiState,
+
+                    onRefresh =
+                        notificationViewModel::
+                            refresh,
+
+                    onFilterSelect =
+                        notificationViewModel::
+                            selectFilter,
+
+                    onNotificationSelect =
+                        notificationViewModel::
+                            selectNotification,
+
+                    onMarkAllRead =
+                        notificationViewModel::
+                            markAllRead,
+
+                    onCloseDetail =
+                        notificationViewModel::
+                            closeNotificationDetail,
+
+                    onBack = {
+                        selectedTab =
+                            "home"
+                    },
+
+                    modifier =
+                        modifier,
+                )
+
             "profile" ->
                 CaregiverProfileHubScreen(
                     user = user,
@@ -517,20 +667,20 @@ fun CaregiverAppShell(
 )
 @Composable
 private fun RoleScaffold(
-    roleLabel:
-        String,
-    tabs:
-        List<RoleTab>,
-    selectedTab:
-        String,
-    unreadNotificationCount:
-        Int,
-    pageTitleOverride:
-        String? = null,
+    roleLabel: String,
+    drawerTabs: List<RoleTab>,
+    bottomTabs: List<RoleTab>,
+    selectedTab: String,
+    unreadNotificationCount: Int,
+    pageTitleOverride: String? = null,
     onTabSelected: (String) -> Unit,
     onNotificationClick: () -> Unit,
-    content:
-        @Composable (Modifier) -> Unit,
+    drawerAccountLabel: String,
+    drawerAccountName: String,
+    drawerAccountDescription: String,
+    onEditProfileClick: () -> Unit,
+    onLogoutClick: () -> Unit,
+    content: @Composable (Modifier) -> Unit,
 ) {
     val drawerState =
         rememberDrawerState(
@@ -541,12 +691,14 @@ private fun RoleScaffold(
     val coroutineScope =
         rememberCoroutineScope()
 
+    val allTabs =
+        (drawerTabs + bottomTabs)
+            .distinctBy { it.id }
+
     val currentTab =
-        tabs.firstOrNull {
-            it.id ==
-                selectedTab
-        }
-            ?: tabs.first()
+        allTabs.firstOrNull {
+            it.id == selectedTab
+        } ?: bottomTabs.first()
 
     val currentPageTitle =
         pageTitleOverride
@@ -621,27 +773,36 @@ private fun RoleScaffold(
                             .outlineVariant,
                 )
 
-                tabs.forEach {
+                drawerTabs.forEach {
                     tab ->
 
                     NavigationDrawerItem(
                         label = {
                             Text(
                                 text =
-                                    tab.pageTitle,
+                                    tab.label,
                             )
                         },
+
                         icon = {
-                            Text(
-                                text =
-                                    tab.shortLabel,
-                                fontWeight =
-                                    FontWeight.Bold,
+                            Icon(
+                                imageVector =
+                                    tab.icon,
+
+                                contentDescription =
+                                    tab.label,
+
+                                modifier =
+                                    Modifier.size(
+                                        20.dp,
+                                    ),
                             )
                         },
+
                         selected =
                             selectedTab ==
                                 tab.id,
+
                         onClick = {
                             onTabSelected(
                                 tab.id,
@@ -651,6 +812,7 @@ private fun RoleScaffold(
                                 drawerState.close()
                             }
                         },
+
                         colors =
                             NavigationDrawerItemDefaults
                                 .colors(
@@ -658,31 +820,226 @@ private fun RoleScaffold(
                                         MaterialTheme
                                             .colorScheme
                                             .primaryContainer,
+
                                     selectedIconColor =
                                         MaterialTheme
                                             .colorScheme
                                             .primary,
+
                                     selectedTextColor =
                                         MaterialTheme
                                             .colorScheme
                                             .onPrimaryContainer,
+
                                     unselectedContainerColor =
                                         Color.Transparent,
+
                                     unselectedIconColor =
                                         MaterialTheme
                                             .colorScheme
                                             .onSurfaceVariant,
+
                                     unselectedTextColor =
                                         MaterialTheme
                                             .colorScheme
                                             .onSurface,
                                 ),
+
                         modifier =
                             Modifier.padding(
-                                horizontal = 12.dp,
+                                horizontal =
+                                    12.dp,
                             ),
                     )
                 }
+
+                Spacer(
+                    modifier =
+                        Modifier.weight(
+                            1f,
+                        ),
+                )
+
+                HorizontalDivider(
+                    modifier =
+                        Modifier.padding(
+                            top =
+                                12.dp,
+                        ),
+
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .outlineVariant,
+                )
+
+                Card(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal =
+                                    16.dp,
+
+                                vertical =
+                                    16.dp,
+                            ),
+                ) {
+                    Column(
+                        modifier =
+                            Modifier.padding(
+                                18.dp,
+                            ),
+                    ) {
+                        Text(
+                            text =
+                                drawerAccountLabel,
+
+                            style =
+                                MaterialTheme
+                                    .typography
+                                    .bodySmall,
+
+                            color =
+                                MaterialTheme
+                                    .colorScheme
+                                    .primary,
+
+                            fontWeight =
+                                FontWeight.SemiBold,
+                        )
+
+                        Spacer(
+                            modifier =
+                                Modifier.height(
+                                    6.dp,
+                                ),
+                        )
+
+                        Text(
+                            text =
+                                drawerAccountName,
+
+                            style =
+                                MaterialTheme
+                                    .typography
+                                    .titleMedium,
+
+                            fontWeight =
+                                FontWeight.Bold,
+                        )
+
+                        Spacer(
+                            modifier =
+                                Modifier.height(
+                                    4.dp,
+                                ),
+                        )
+
+                        Text(
+                            text =
+                                drawerAccountDescription,
+
+                            style =
+                                MaterialTheme
+                                    .typography
+                                    .bodySmall,
+
+                            color =
+                                MaterialTheme
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                        )
+
+                        Spacer(
+                            modifier =
+                                Modifier.height(
+                                    16.dp,
+                                ),
+                        )
+
+                        OutlinedButton(
+                            onClick = {
+                                onEditProfileClick()
+
+                                coroutineScope.launch {
+                                    drawerState.close()
+                                }
+                            },
+
+                            modifier =
+                                Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(
+                                imageVector =
+                                    RoleMenuIcons.Profile,
+
+                                contentDescription =
+                                    null,
+
+                                modifier =
+                                    Modifier.size(
+                                        18.dp,
+                                    ),
+                            )
+
+                            Spacer(
+                                modifier =
+                                    Modifier.size(
+                                        8.dp,
+                                    ),
+                            )
+
+                            Text(
+                                "프로필 수정",
+                            )
+                        }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick =
+                        onLogoutClick,
+
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal =
+                                    16.dp,
+                            ),
+                ) {
+                    Icon(
+                        imageVector =
+                            RoleMenuIcons.Logout,
+
+                        contentDescription =
+                            null,
+
+                        modifier =
+                            Modifier.size(
+                                18.dp,
+                            ),
+                    )
+
+                    Spacer(
+                        modifier =
+                            Modifier.size(
+                                8.dp,
+                            ),
+                    )
+
+                    Text(
+                        "로그아웃",
+                    )
+                }
+
+                Spacer(
+                    modifier =
+                        Modifier.height(
+                            12.dp,
+                        ),
+                )
             }
         },
     ) {
@@ -778,9 +1135,7 @@ private fun RoleScaffold(
                             .colorScheme
                             .surface,
                 ) {
-                    tabs.forEach {
-                        tab ->
-
+                    bottomTabs.forEach { tab ->
                         NavigationBarItem(
                             selected =
                                 selectedTab ==
@@ -791,11 +1146,17 @@ private fun RoleScaffold(
                                 )
                             },
                             icon = {
-                                Text(
-                                    text =
-                                        tab.shortLabel,
-                                    fontWeight =
-                                        FontWeight.Bold,
+                                Icon(
+                                    imageVector =
+                                        tab.icon,
+
+                                    contentDescription =
+                                        tab.label,
+
+                                    modifier =
+                                        Modifier.size(
+                                            22.dp,
+                                        ),
                                 )
                             },
                             label = {

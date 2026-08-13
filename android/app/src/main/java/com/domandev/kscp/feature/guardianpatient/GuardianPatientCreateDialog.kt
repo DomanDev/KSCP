@@ -72,6 +72,13 @@ fun GuardianPatientCreateDialog(
                 onDismiss()
             }
         },
+        containerColor =
+            MaterialTheme
+                .colorScheme
+                .surface,
+
+        tonalElevation =
+            0.dp,
         title = {
             Text(title)
         },

@@ -100,10 +100,10 @@ val CareSurfaceContainer =
     Color(0xFFF7F4F1)
 
 val CareSurfaceContainerHigh =
-    Color(0xFFF1ECE8)
+    Color(0xFFFFFFFF)
 
 val CareSurfaceContainerHighest =
-    Color(0xFFEBE5E0)
+    Color(0xFFFFFFFF)
 
 val CareOutline =
     Color(0xFFB8ADA5)
@@ -180,7 +180,7 @@ val CareSoftPrimary =
     Color(0xFFB45A3E)
 
 val CareDialogSurface =
-    Color(0xFFFFFDFC)
+    Color(0xFFFFFFFF)
 
 val CareScheduleHeader =
     Color(0xFFFAF7F4)

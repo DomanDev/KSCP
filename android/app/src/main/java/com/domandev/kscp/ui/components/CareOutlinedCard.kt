@@ -15,45 +15,94 @@ fun CareOutlinedCard(
     modifier:
         Modifier = Modifier,
 
+    onClick:
+        (() -> Unit)? = null,
+
+    enabled:
+        Boolean = true,
+
     content:
         @Composable
         ColumnScope.() -> Unit,
 ) {
-    Card(
-        modifier =
-            modifier,
+    val shape =
+        RoundedCornerShape(
+            20.dp,
+        )
 
-        shape =
-            RoundedCornerShape(
-                20.dp,
-            ),
+    val colors =
+        CardDefaults.cardColors(
+            containerColor =
+                MaterialTheme
+                    .colorScheme
+                    .surface,
+        )
 
-        colors =
-            CardDefaults.cardColors(
-                containerColor =
-                    MaterialTheme
-                        .colorScheme
-                        .surface,
-            ),
+    val elevation =
+        CardDefaults.cardElevation(
+            defaultElevation =
+                0.dp,
+        )
 
-        elevation =
-            CardDefaults.cardElevation(
-                defaultElevation =
-                    0.dp,
-            ),
+    val border =
+        BorderStroke(
+            width =
+                1.dp,
 
-        border =
-            BorderStroke(
-                width =
-                    1.dp,
+            color =
+                MaterialTheme
+                    .colorScheme
+                    .outlineVariant,
+        )
 
-                color =
-                    MaterialTheme
-                        .colorScheme
-                        .outlineVariant,
-            ),
+    if (
+        onClick ==
+        null
+    ) {
+        Card(
+            modifier =
+                modifier,
 
-        content =
-            content,
-    )
+            shape =
+                shape,
+
+            colors =
+                colors,
+
+            elevation =
+                elevation,
+
+            border =
+                border,
+
+            content =
+                content,
+        )
+    } else {
+        Card(
+            onClick =
+                onClick,
+
+            modifier =
+                modifier,
+
+            enabled =
+                enabled,
+
+            shape =
+                shape,
+
+            colors =
+                colors,
+
+            elevation =
+                elevation,
+
+            border =
+                border,
+
+            content =
+                content,
+        )
+    }
 }

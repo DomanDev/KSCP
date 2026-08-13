@@ -82,6 +82,13 @@ fun GuardianSurveyDialog(
                 }
             }
         },
+        containerColor =
+            MaterialTheme
+                .colorScheme
+                .surface,
+
+        tonalElevation =
+            0.dp,
         title = {
             Text(
                 text =
@@ -418,22 +425,6 @@ private fun NewSurveyContent(
                     !uiState.isSubmitting,
             )
         }
-
-        uiState.errorMessage
-            ?.let {
-                message ->
-
-                item {
-                    Text(
-                        text = message,
-                        color =
-                            MaterialTheme
-                                .colorScheme
-                                .error,
-                    )
-                }
-            }
-
         uiState.errorMessage
             ?.let {
                 message ->
@@ -449,7 +440,6 @@ private fun NewSurveyContent(
                     )
                 }
             }
-
         uiState.successMessage
             ?.let {
                 message ->

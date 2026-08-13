@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +22,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
+import com.domandev.kscp.ui.components.CareOutlinedCard
 import com.domandev.kscp.data.repository.InAppNotification
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -258,7 +259,7 @@ private fun NotificationCard(
     onClick:
         () -> Unit,
 ) {
-    Card(
+    CareOutlinedCard(
         onClick =
             onClick,
 
@@ -273,7 +274,7 @@ private fun NotificationCard(
 
             verticalArrangement =
                 Arrangement.spacedBy(
-                    6.dp,
+                    8.dp,
                 ),
         ) {
             Row(
@@ -281,11 +282,24 @@ private fun NotificationCard(
                     Modifier.fillMaxWidth(),
 
                 horizontalArrangement =
-                    Arrangement.SpaceBetween,
+                    Arrangement.spacedBy(
+                        10.dp,
+                    ),
+
+                verticalAlignment =
+                    Alignment.Top,
             ) {
                 Text(
                     text =
                         notification.title,
+
+                    modifier =
+                        Modifier.weight(
+                            1f,
+                        ),
+
+                    maxLines =
+                        2,
 
                     fontWeight =
                         if (
@@ -304,6 +318,9 @@ private fun NotificationCard(
                     Text(
                         text =
                             "미확인",
+
+                        maxLines =
+                            1,
 
                         color =
                             MaterialTheme
@@ -359,6 +376,14 @@ private fun NotificationDetailDialog(
         onDismissRequest =
             onDismiss,
 
+        containerColor =
+            MaterialTheme
+                .colorScheme
+                .surface,
+
+        tonalElevation =
+            0.dp,
+            
         title = {
             Text(
                 text =

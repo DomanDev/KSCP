@@ -20,6 +20,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -320,7 +321,7 @@ fun GuardianPatientDetailScreen(
                             )
                         }
 
-                        TextButton(
+                        OutlinedButton(
                             onClick =
                                 detailViewModel::
                                     requestDeletePatient,
@@ -329,15 +330,38 @@ fun GuardianPatientDetailScreen(
                                 Modifier.weight(
                                     1f,
                                 ),
+
+                            border =
+                                BorderStroke(
+                                    width =
+                                        1.dp,
+
+                                    color =
+                                        MaterialTheme
+                                            .colorScheme
+                                            .error
+                                            .copy(
+                                                alpha =
+                                                    0.6f,
+                                            ),
+                                ),
+
+                            colors =
+                                ButtonDefaults
+                                    .outlinedButtonColors(
+                                        containerColor =
+                                            MaterialTheme
+                                                .colorScheme
+                                                .surface,
+
+                                        contentColor =
+                                            MaterialTheme
+                                                .colorScheme
+                                                .error,
+                                    ),
                         ) {
                             Text(
-                                text =
-                                    "환자 삭제",
-
-                                color =
-                                    MaterialTheme
-                                        .colorScheme
-                                        .error,
+                                "환자 삭제",
                             )
                         }
                     }
@@ -721,7 +745,13 @@ fun GuardianPatientDetailScreen(
                         .cancelDeletePatient()
                 }
             },
+            containerColor =
+                MaterialTheme
+                    .colorScheme
+                    .surface,
 
+            tonalElevation =
+                0.dp,
             title = {
                 Text(
                     text =

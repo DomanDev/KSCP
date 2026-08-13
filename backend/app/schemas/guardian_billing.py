@@ -24,6 +24,8 @@ class GuardianBillingCostPreviewRead(BaseModel):
 
     care_record_count: int
     recorded_minutes: int | None
+    night_minutes: int = 0
+    holiday_minutes: int = 0
     needs_manual_hours: bool
 
     created_at: datetime

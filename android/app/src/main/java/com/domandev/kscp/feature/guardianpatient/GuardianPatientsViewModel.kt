@@ -966,7 +966,7 @@ class GuardianPatientsViewModel(
     }
 }
 
-private fun GuardianPatient.toFormState():
+internal fun GuardianPatient.toFormState():
     GuardianPatientCreateFormState {
     return GuardianPatientCreateFormState(
         name = name,
@@ -991,10 +991,9 @@ private fun GuardianPatient.toFormState():
     )
 }
 
-private fun GuardianPatientCreateFormState
+internal fun GuardianPatientCreateFormState
     .validate():
     String? {
-
     val trimmedName =
         name.trim()
 

@@ -256,6 +256,13 @@ fun GuardianAppShell(
             )
         }
 
+    var patientListRefreshKey
+        by rememberSaveable {
+            mutableStateOf(
+                0,
+            )
+        }
+
     var showNotifications
         by rememberSaveable {
             mutableStateOf(
@@ -375,6 +382,20 @@ fun GuardianAppShell(
                     onBack = {
                         selectedPatientDetailId =
                             null
+
+                        patientListRefreshKey +=
+                            1
+                    },
+
+                    onDeleted = {
+                        selectedPatientDetailId =
+                            null
+
+                        selectedTab =
+                            "patients"
+
+                        patientListRefreshKey +=
+                            1
                     },
 
                     modifier =
@@ -423,9 +444,19 @@ fun GuardianAppShell(
                 GuardianPatientsScreen(
                     patientRepository =
                         guardianPatientRepository,
-                    surveyRepository =
-                        guardianSurveyRepository,
-                    modifier = modifier,
+
+                    onPatientDetail = {
+                        patientId ->
+
+                        selectedPatientDetailId =
+                            patientId
+                    },
+
+                    refreshKey =
+                        patientListRefreshKey,
+
+                    modifier =
+                        modifier,
                 )
 
             "care-plan" ->

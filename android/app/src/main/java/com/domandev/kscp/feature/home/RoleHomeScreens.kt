@@ -208,7 +208,7 @@ fun GuardianHomeScreen(
 
                             uiState.unresolvedBillingCount >
                                 0 ->
-                                "자동 산정 예상액 · ${uiState.unresolvedBillingCount}건 확인 필요"
+                                "자동 산정 예상액"
 
                             else ->
                                 "자동 산정 예상액"

@@ -17,6 +17,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -46,6 +50,9 @@ fun GuardianPatientDetailScreen(
         GuardianCaregiverRepository,
 
     onBack:
+        () -> Unit,
+
+    onDeleted:
         () -> Unit,
 
     modifier:
@@ -79,6 +86,20 @@ fun GuardianPatientDetailScreen(
             .uiState
             .collectAsStateWithLifecycle()
             .value
+
+    LaunchedEffect(
+        uiState.deletedPatientId,
+    ) {
+        if (
+            uiState.deletedPatientId !=
+            null
+        ) {
+            detailViewModel
+                .consumeDeletedPatient()
+
+            onDeleted()
+        }
+    }
 
     if (
         uiState.isLoading &&
@@ -256,6 +277,75 @@ fun GuardianPatientDetailScreen(
                                         .onSurfaceVariant,
                             )
                         }
+
+                    uiState.successMessage
+                        ?.let {
+                            message ->
+
+                            Text(
+                                text =
+                                    message,
+
+                                color =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .primary,
+
+                                style =
+                                    MaterialTheme
+                                        .typography
+                                        .bodySmall,
+
+                                fontWeight =
+                                    FontWeight.SemiBold,
+                            )
+                        }
+
+                    Row(
+                        modifier =
+                            Modifier.fillMaxWidth(),
+
+                        horizontalArrangement =
+                            Arrangement.spacedBy(
+                                8.dp,
+                            ),
+                    ) {
+                        OutlinedButton(
+                            onClick =
+                                detailViewModel::
+                                    openEditDialog,
+
+                            modifier =
+                                Modifier.weight(
+                                    1f,
+                                ),
+                        ) {
+                            Text(
+                                "정보 수정",
+                            )
+                        }
+
+                        TextButton(
+                            onClick =
+                                detailViewModel::
+                                    requestDeletePatient,
+
+                            modifier =
+                                Modifier.weight(
+                                    1f,
+                                ),
+                        ) {
+                            Text(
+                                text =
+                                    "환자 삭제",
+
+                                color =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .error,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -585,6 +675,142 @@ fun GuardianPatientDetailScreen(
             onDismiss =
                 detailViewModel::
                     closeSurvey,
+        )
+    }
+
+    if (
+        uiState.isEditDialogOpen
+    ) {
+        GuardianPatientCreateDialog(
+            form =
+                uiState.editForm,
+
+            isSaving =
+                uiState.isUpdating,
+
+            errorMessage =
+                uiState.editErrorMessage,
+
+            onFormChange =
+                detailViewModel::
+                    updateEditForm,
+
+            onConfirm =
+                detailViewModel::
+                    updatePatient,
+
+            onDismiss =
+                detailViewModel::
+                    closeEditDialog,
+
+            title =
+                "환자 정보 수정",
+
+            description =
+                "변경할 환자 정보를 수정한 뒤 저장해 주세요.",
+
+            confirmLabel =
+                "수정",
+        )
+    }
+
+    if (
+        uiState.isDeleteDialogOpen
+    ) {
+        AlertDialog(
+            onDismissRequest = {
+                if (
+                    !uiState.isDeleting
+                ) {
+                    detailViewModel
+                        .cancelDeletePatient()
+                }
+            },
+
+            title = {
+                Text(
+                    text =
+                        "환자 삭제",
+
+                    fontWeight =
+                        FontWeight.Bold,
+                )
+            },
+
+            text = {
+                Column(
+                    verticalArrangement =
+                        Arrangement.spacedBy(
+                            10.dp,
+                        ),
+                ) {
+                    Text(
+                        text =
+                            "${patient.name} 환자를 삭제하시겠습니까?",
+                    )
+
+                    Text(
+                        text =
+                            "삭제한 환자 정보는 되돌릴 수 없습니다.",
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .onSurfaceVariant,
+                    )
+
+                    uiState.deleteErrorMessage
+                        ?.let {
+                            message ->
+
+                            Text(
+                                text =
+                                    message,
+
+                                color =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .error,
+                            )
+                        }
+                }
+            },
+
+            confirmButton = {
+                Button(
+                    onClick =
+                        detailViewModel::
+                            confirmDeletePatient,
+
+                    enabled =
+                        !uiState.isDeleting,
+                ) {
+                    if (
+                        uiState.isDeleting
+                    ) {
+                        CircularProgressIndicator()
+                    } else {
+                        Text(
+                            "삭제",
+                        )
+                    }
+                }
+            },
+
+            dismissButton = {
+                TextButton(
+                    onClick =
+                        detailViewModel::
+                            cancelDeletePatient,
+
+                    enabled =
+                        !uiState.isDeleting,
+                ) {
+                    Text(
+                        "취소",
+                    )
+                }
+            },
         )
     }
 }

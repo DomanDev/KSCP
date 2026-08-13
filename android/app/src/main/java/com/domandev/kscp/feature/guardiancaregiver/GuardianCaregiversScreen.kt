@@ -33,6 +33,7 @@ import com.domandev.kscp.data.repository.GuardianSurveyRepository
 import com.domandev.kscp.data.repository.GuardianCaregiverAssignment
 import com.domandev.kscp.data.repository.GuardianCompletedCareHistory
 import com.domandev.kscp.data.repository.GuardianCompletedCareRecord
+import com.domandev.kscp.ui.components.CareOutlinedCard
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -604,7 +605,7 @@ private fun CaregiverListCard(
     onAssignClick:
         () -> Unit,
 ) {
-    Card(
+    CareOutlinedCard(
         modifier =
             Modifier.fillMaxWidth(),
     ) {
@@ -718,7 +719,7 @@ private fun GuardianAssignmentStatusCard(
     onHistory:
         () -> Unit,
 ) {
-    Card(
+    CareOutlinedCard(
         modifier =
             Modifier.fillMaxWidth(),
     ) {

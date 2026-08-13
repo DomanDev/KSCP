@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.domandev.kscp.data.repository.GuardianPatient
 import com.domandev.kscp.data.repository.GuardianPatientRepository
+import com.domandev.kscp.ui.components.CareOutlinedCard
 
 @Composable
 fun GuardianPatientsScreen(
@@ -47,7 +48,7 @@ fun GuardianPatientsScreen(
                         patientRepository,
                     ),
         )
-        
+
     val uiState =
         viewModel
             .uiState
@@ -372,7 +373,7 @@ private fun GuardianPatientCard(
     patient: GuardianPatient,
     onDetailClick: () -> Unit,
 ) {
-    Card(
+    CareOutlinedCard(
         modifier =
             Modifier.fillMaxWidth(),
     ) {

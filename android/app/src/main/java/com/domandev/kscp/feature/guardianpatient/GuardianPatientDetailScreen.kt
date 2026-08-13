@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.domandev.kscp.ui.components.CareOutlinedCard
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.domandev.kscp.data.repository.GuardianCaregiverAssignment
@@ -215,15 +216,9 @@ fun GuardianPatientDetailScreen(
         }
 
         item {
-            Card(
+            CareOutlinedCard(
                 modifier =
-                    Modifier
-                        .fillMaxWidth(),
-
-                shape =
-                    RoundedCornerShape(
-                        22.dp,
-                    ),
+                    Modifier.fillMaxWidth(),
             ) {
                 Column(
                     modifier =
@@ -620,7 +615,7 @@ fun GuardianPatientDetailScreen(
                 .isEmpty()
         ) {
             item {
-                Card(
+                CareOutlinedCard(
                     modifier =
                         Modifier.fillMaxWidth(),
                 ) {
@@ -823,30 +818,9 @@ private fun PatientDetailSection(
     content:
         @Composable () -> Unit,
 ) {
-    Card(
+    CareOutlinedCard(
         modifier =
             Modifier.fillMaxWidth(),
-
-        shape =
-            RoundedCornerShape(
-                22.dp,
-            ),
-
-        colors =
-            CardDefaults.cardColors(
-                containerColor =
-                    MaterialTheme
-                        .colorScheme
-                        .surface,
-            ),
-
-        border =
-            BorderStroke(
-                1.dp,
-                MaterialTheme
-                    .colorScheme
-                    .outlineVariant,
-            ),
     ) {
         Column(
             modifier =
@@ -926,17 +900,9 @@ private fun PatientAssignmentHistoryCard(
     assignment:
         GuardianCaregiverAssignment,
 ) {
-    Card(
+    CareOutlinedCard(
         modifier =
             Modifier.fillMaxWidth(),
-
-        border =
-            BorderStroke(
-                1.dp,
-                MaterialTheme
-                    .colorScheme
-                    .outlineVariant,
-            ),
     ) {
         Column(
             modifier =

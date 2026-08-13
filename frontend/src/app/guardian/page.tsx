@@ -92,6 +92,28 @@ type UserResultApiResponse = {
 };
 
 
+type BillingCostPreviewRow = {
+  id: string;
+  assignment_id: string;
+  patient_id: string;
+  caregiver_id: string;
+  patient_name: string;
+  caregiver_name: string;
+  hourly_rate: string | number | null;
+  start_date: string;
+  end_date: string;
+  status: string;
+  memo: string | null;
+  care_record_count: number;
+  recorded_minutes: number | null;
+  night_minutes: number;
+  holiday_minutes: number;
+  needs_manual_hours: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+
 type DashboardPatient = {
   id: string;
   name: string;
@@ -128,9 +150,6 @@ type GuardianSummaryCard = {
   bg: string;
   icon: AppIconName;
 };
-
-// 청구 backend 재연동 전까지 실제 금액처럼 보이는 값을 만들지 않습니다.
-const TEMP_TOTAL_BILLING_AMOUNT: number | null = null;
 
 const patientActions: Array<{
   label: string;
@@ -211,6 +230,11 @@ export default function GuardianPage() {
   >([]);
 
   const [
+    totalBillingAmount,
+    setTotalBillingAmount,
+  ] = useState<number | null>(null);
+
+  const [
     guardianName,
     setGuardianName,
   ] = useState("보호자");
@@ -254,6 +278,7 @@ export default function GuardianPage() {
           patientResult,
           assignmentResult,
           finalResultRows,
+          billingPreviewRows,
         ] = await Promise.allSettled([
           apiClient<UserMeResponse>(
             "/api/auth/me"
@@ -271,6 +296,12 @@ export default function GuardianPage() {
             UserResultApiResponse[]
           >(
             "/api/results/me"
+          ),
+
+          apiClient<
+            BillingCostPreviewRow[]
+          >(
+            "/api/guardian/billing/cost-previews"
           ),
         ]);
 
@@ -297,6 +328,10 @@ export default function GuardianPage() {
           finalResultRows.status === "fulfilled"
             ? finalResultRows.value
             : [];
+        const billingRows =
+          billingPreviewRows.status === "fulfilled"
+            ? billingPreviewRows.value
+            : null;
 
         setGuardianName(
           me.name?.trim() ||
@@ -317,12 +352,21 @@ export default function GuardianPage() {
           approvedResultRows
         );
 
+        setTotalBillingAmount(
+          billingRows === null
+            ? null
+            : calculateTotalBillingAmount(
+                billingRows
+              )
+        );
+
         if (
           assignmentResult.status === "rejected" ||
-          finalResultRows.status === "rejected"
+          finalResultRows.status === "rejected" ||
+          billingPreviewRows.status === "rejected"
         ) {
           setWarningMessage(
-            "일부 배정 또는 승인 결과 정보를 불러오지 못했습니다. 다른 대시보드 정보는 정상적으로 표시합니다."
+            "일부 배정, 승인 결과 또는 청구 금액 정보를 불러오지 못했습니다. 다른 대시보드 정보는 정상적으로 표시합니다."
           );
         }
 
@@ -333,6 +377,7 @@ export default function GuardianPage() {
           return;
         }
 
+        setTotalBillingAmount(null);
         setErrorMessage(
           "대시보드 정보를 불러오지 못했습니다. 로그인 상태와 백엔드 서버를 확인해 주세요."
         );
@@ -466,8 +511,15 @@ export default function GuardianPage() {
         },
         {
           title: "총 청구액",
-          value: formatBillingAmount(TEMP_TOTAL_BILLING_AMOUNT),
-          description: "",
+          value: isLoading
+            ? "-"
+            : formatBillingAmount(
+                totalBillingAmount
+              ),
+          description:
+            totalBillingAmount === null
+              ? "연동 대기"
+              : "예상 비용",
           href: "/guardian/billing",
           bg: "bg-violet-500",
           icon: "billing",
@@ -478,6 +530,7 @@ export default function GuardianPage() {
         isLoading,
         patientRows.length,
         pendingCount,
+        totalBillingAmount,
       ]
     );
 
@@ -1395,6 +1448,46 @@ function getPatientInitial(
   return (
     patientName.trim()[0] ||
     "환"
+  );
+}
+
+function calculateTotalBillingAmount(
+  rows: BillingCostPreviewRow[]
+): number {
+  return rows.reduce(
+    (totalAmount, row) =>
+      totalAmount + calculateBillingRowAmount(row),
+    0
+  );
+}
+
+function calculateBillingRowAmount(
+  row: BillingCostPreviewRow
+): number {
+  const hourlyRate = Number(row.hourly_rate ?? 0);
+
+  if (!Number.isFinite(hourlyRate) || hourlyRate <= 0) {
+    return 0;
+  }
+
+  const recordedMinutes = row.recorded_minutes ?? 0;
+  const nightMinutes = row.night_minutes ?? 0;
+  const holidayMinutes = row.holiday_minutes ?? 0;
+
+  const baseAmount = Math.round(
+    (recordedMinutes / 60) * hourlyRate
+  );
+  const nightExtraAmount = Math.round(
+    (nightMinutes / 60) * hourlyRate * 0.5
+  );
+  const holidayExtraAmount = Math.round(
+    (holidayMinutes / 60) * hourlyRate * 0.5
+  );
+
+  return (
+    baseAmount +
+    nightExtraAmount +
+    holidayExtraAmount
   );
 }
 

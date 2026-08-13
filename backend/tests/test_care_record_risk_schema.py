@@ -37,8 +37,26 @@ def test_high_risk_care_record_accepts_category_without_free_text_reason() -> No
     assert record.risk_category == "FALL"
 
 
-def test_care_record_rejects_negative_work_minutes() -> None:
+def test_care_record_time_fields_default_to_zero() -> None:
+    record = CareRecordUpsert.model_validate(build_payload())
+
+    assert record.work_minutes == 0
+    assert record.night_minutes == 0
+    assert record.holiday_minutes == 0
+
+
+@pytest.mark.parametrize(
+    "field_name",
+    [
+        "work_minutes",
+        "night_minutes",
+        "holiday_minutes",
+    ],
+)
+def test_care_record_rejects_negative_time_fields(
+    field_name: str,
+) -> None:
     with pytest.raises(ValidationError):
         CareRecordUpsert.model_validate(
-            build_payload(work_minutes=-1)
+            build_payload(**{field_name: -1})
         )

@@ -262,7 +262,12 @@ def test_ai_care_schedule_full_flow(
             f"{survey_response.id}"
         ),
         headers=guardian_headers,
-        json={"schedule_type_ids": ["comprehensive"]},
+        json={
+            "schedule_type_ids": [
+                "cognitive",
+                "functional",
+            ]
+        },
     )
 
     assert request_response.status_code == 201
@@ -277,6 +282,10 @@ def test_ai_care_schedule_full_flow(
         request_data["status"]
         == AIRequestStatus.REQUESTED.value
     )
+    assert request_data["schedule_type_ids"] == [
+        "cognitive",
+        "functional",
+    ]
 
     db.expire_all()
 
@@ -290,6 +299,13 @@ def test_ai_care_schedule_full_flow(
         pending_report.generation_status
         == AIReportGenerationStatus.PENDING.value
     )
+    assert pending_report.prompt_input_summary is not None
+    assert pending_report.prompt_input_summary[
+        "schedule_type_ids"
+    ] == [
+        "cognitive",
+        "functional",
+    ]
 
     # 아직 승인되지 않았으므로 보호자 결과는 없습니다.
     before_generation_results = client.get(
@@ -327,6 +343,12 @@ def test_ai_care_schedule_full_flow(
         generate_data["ai_request"]["status"]
         == AIRequestStatus.APPROVED.value
     )
+    assert generate_data["ai_request"][
+        "schedule_type_ids"
+    ] == [
+        "cognitive",
+        "functional",
+    ]
     assert (
         generate_data["ai_report"][
             "generation_status"
@@ -343,6 +365,13 @@ def test_ai_care_schedule_full_flow(
 
     assert report is not None
     assert report.original_result is not None
+    assert report.prompt_input_summary is not None
+    assert report.prompt_input_summary[
+        "schedule_type_ids"
+    ] == [
+        "cognitive",
+        "functional",
+    ]
 
     revisions = (
         db.query(ReportRevision)

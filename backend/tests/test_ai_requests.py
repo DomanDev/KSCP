@@ -131,6 +131,7 @@ def test_guardian_can_create_and_list_own_ai_request(ai_request_context) -> None
     assert data["user_id"] == str(context["owner"].id)
     assert data["survey_response_id"] == str(context["survey_response"].id)
     assert data["status"] == AIRequestStatus.REQUESTED.value
+    assert data["schedule_type_ids"] == ["comprehensive"]
 
     db = context["db"]
     db.expire_all()
@@ -158,6 +159,44 @@ def test_guardian_can_create_and_list_own_ai_request(ai_request_context) -> None
     assert audit_log is not None
     assert audit_log.target_user_id == context["owner"].id
     assert "answers" not in str(audit_log.event_metadata)
+
+
+def test_guardian_ai_request_validates_and_deduplicates_schedule_types(
+    ai_request_context,
+) -> None:
+    context = ai_request_context
+    url = f"/api/ai-requests/from-response/{context['survey_response'].id}"
+
+    response = client.post(
+        url,
+        headers=context["owner_headers"],
+        json={
+            "schedule_type_ids": [
+                "cognitive",
+                "functional",
+                "cognitive",
+            ]
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["schedule_type_ids"] == [
+        "cognitive",
+        "functional",
+    ]
+
+
+def test_guardian_ai_request_rejects_unknown_schedule_type(
+    ai_request_context,
+) -> None:
+    context = ai_request_context
+    response = client.post(
+        f"/api/ai-requests/from-response/{context['survey_response'].id}",
+        headers=context["owner_headers"],
+        json={"schedule_type_ids": ["unknown"]},
+    )
+
+    assert response.status_code == 422
 
 
 def test_active_ai_request_blocks_duplicate(ai_request_context) -> None:

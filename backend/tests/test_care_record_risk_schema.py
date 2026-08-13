@@ -35,3 +35,10 @@ def test_high_risk_care_record_accepts_category_without_free_text_reason() -> No
 
     assert record.risk_level == "HIGH"
     assert record.risk_category == "FALL"
+
+
+def test_care_record_rejects_negative_work_minutes() -> None:
+    with pytest.raises(ValidationError):
+        CareRecordUpsert.model_validate(
+            build_payload(work_minutes=-1)
+        )

@@ -431,6 +431,9 @@ def test_assignment_request_accept_and_admin_cancel_flow(
             "hourly_rate": "23000.00",
             "start_date": today,
             "end_date": today,
+            "work_days": ["MON", "WED", "FRI"],
+            "daily_start_time": "08:00:00",
+            "daily_end_time": "12:30:00",
             "memo": "복약 시간 확인을 부탁드립니다.",
         },
     )
@@ -467,6 +470,10 @@ def test_assignment_request_accept_and_admin_cancel_flow(
     assert created["hourly_rate"] == "23000.00"
     assert created["start_date"] == today
     assert created["end_date"] == today
+    assert created["work_days"] == ["MON", "WED", "FRI"]
+    assert created["daily_start_time"] == "08:00:00"
+    assert created["daily_end_time"] == "12:30:00"
+    assert created["daily_work_minutes"] == 270
     assert created["memo"] == (
         "복약 시간 확인을 부탁드립니다."
     )
@@ -548,6 +555,10 @@ def test_assignment_request_accept_and_admin_cancel_flow(
     assert schedule["assignment_status"] == "REQUESTED"
     assert schedule["start_date"] == today
     assert schedule["end_date"] == today
+    assert schedule["work_days"] == ["MON", "WED", "FRI"]
+    assert schedule["daily_start_time"] == "08:00:00"
+    assert schedule["daily_end_time"] == "12:30:00"
+    assert schedule["daily_work_minutes"] == 270
     assert schedule["result"] == context["approved_result"]
     assert schedule["approved_at"] is not None
     assert "original_result" not in schedule

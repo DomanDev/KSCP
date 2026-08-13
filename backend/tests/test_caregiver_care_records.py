@@ -407,6 +407,13 @@ def test_active_assignment_record_upsert_and_read(
         assignment_id,
         care_date=today,
     )
+    first_payload.update(
+        {
+            "work_minutes": 480,
+            "night_minutes": 60,
+            "holiday_minutes": 0,
+        }
+    )
     first_response = client.put(
         "/api/caregivers/care-records/daily",
         headers=context["caregiver_headers"],
@@ -429,6 +436,9 @@ def test_active_assignment_record_upsert_and_read(
         context["caregiver"].id
     )
     assert first_record["care_date"] == today.isoformat()
+    assert first_record["work_minutes"] == 480
+    assert first_record["night_minutes"] == 60
+    assert first_record["holiday_minutes"] == 0
     assert first_record["checklist"] == (
         first_payload["checklist"]
     )
@@ -469,6 +479,13 @@ def test_active_assignment_record_upsert_and_read(
         care_date=today,
         observation_memo="수정된 관찰 내용입니다.",
     )
+    second_payload.update(
+        {
+            "work_minutes": 420,
+            "night_minutes": 0,
+            "holiday_minutes": 30,
+        }
+    )
     second_payload["checklist"]["physical-care"][
         "note"
     ] = "수정된 수행 내용입니다."
@@ -484,6 +501,9 @@ def test_active_assignment_record_upsert_and_read(
 
     updated_record = second_response.json()
     assert updated_record["id"] == record_id
+    assert updated_record["work_minutes"] == 420
+    assert updated_record["night_minutes"] == 0
+    assert updated_record["holiday_minutes"] == 30
     assert updated_record["handover"][
         "observationMemo"
     ] == "수정된 관찰 내용입니다."

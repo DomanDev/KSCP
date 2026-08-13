@@ -305,7 +305,10 @@ def test_generate_report_with_provider_stores_success_result(ai_report_context) 
     assert generated.generated_at is not None
 
 
-def test_generate_report_with_provider_stores_safe_failure(ai_report_context) -> None:
+def test_generate_report_with_provider_stores_safe_failure(
+    ai_report_context,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     db, _, survey_response = ai_report_context
     report = AIReportService.create_pending_report_from_response(db, survey_response.id)
     db.commit()
@@ -328,6 +331,9 @@ def test_generate_report_with_provider_stores_safe_failure(ai_report_context) ->
     assert failed.error_message == "AI generation provider failed."
     assert "sk-" not in failed.error_message
     assert "sk-test-secret-value" not in failed.error_message
+    captured = capsys.readouterr()
+    assert "sk-test-secret-value" not in captured.out
+    assert "sk-test-secret-value" not in captured.err
 
 
 def test_generate_report_with_provider_stores_failed_for_invalid_output(

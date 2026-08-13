@@ -262,6 +262,7 @@ def test_ai_care_schedule_full_flow(
             f"{survey_response.id}"
         ),
         headers=guardian_headers,
+        json={"schedule_type_ids": ["comprehensive"]},
     )
 
     assert request_response.status_code == 201

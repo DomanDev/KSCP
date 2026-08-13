@@ -108,9 +108,7 @@ class AIReportService:
             result = provider_response.result_dict()
             token_usage = provider_response.token_usage_dict()
         except Exception as exc:
-            # 원본 에러 메시지를 터미널에 강제로 출력해서 확인합니다.
-            print(f"=== [AI GENERATION ERROR DETAILS] ===: {repr(exc)}")
-            
+            # Provider details can contain secrets; persist only a safe summary.
             AIReportService.store_failed_result(report, str(exc))
             return report
 
@@ -126,7 +124,7 @@ class AIReportService:
         db: Session,
         survey_response_id: UUID,
         *,
-        schedule_type_ids: list[str] | None = None, # 인자 추가
+        schedule_type_ids: list[str] | None = None,
         provider: str = DEFAULT_PROVIDER,
         model_name: str | None = DEFAULT_MODEL_NAME,
         prompt_version: str = DEFAULT_PROMPT_VERSION,
@@ -141,12 +139,10 @@ class AIReportService:
         if survey_response.patient and hasattr(survey_response.patient, "name"):
             patient_name = survey_response.patient.name
 
-        # 입력 데이터 요약 생성
         input_summary = prompt_builder.build_input_summary(
             survey_response, 
             patient_name=patient_name
         )
-        #선택한 스케줄 유형이 있으면 데이터에 포함
         if schedule_type_ids:
             input_summary["schedule_type_ids"] = schedule_type_ids
 

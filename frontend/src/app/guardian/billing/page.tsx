@@ -28,6 +28,7 @@ type BillingCostPreviewRow = {
   memo: string | null;
   care_record_count: number;
   recorded_minutes: number | null;
+  needs_manual_hours: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -533,8 +534,8 @@ function AssignmentDetailDrawer({
             <h3 className="font-bold text-blue-900">연동 상태</h3>
             <p className="mt-2 text-sm leading-6 text-blue-700">
               환자명, 간병인명, 배정 기간, 시급, 돌봄 기록 수는 백엔드에서
-              조회합니다. 근무 시간이 연동되기 전까지 비용 계산 화면에서 시간을
-              직접 입력할 수 있습니다.
+              조회합니다. 계산 가능한 근무 시간은 최종 승인 AI 케어 스케줄의
+              weeklySchedule과 배정 기간을 기준으로 자동 산정합니다.
             </p>
           </section>
         </div>
@@ -684,9 +685,10 @@ function AssignmentCostDrawer({
           <section className="cost-print-card mt-5 rounded-2xl border border-[#ead7c8] bg-[#fffaf6] p-5">
             <h3 className="font-bold text-slate-800">계산 기준</h3>
             <p className="mt-2 text-sm leading-6 text-slate-500">
-              시급은 백엔드의 배정 정보에서 가져옵니다. 기록된 근무 시간이
-              있으면 해당 시간을 우선 사용하고, 없으면 돌봄 일수와 1일 기본
-              돌봄 시간을 직접 입력해 계산합니다.
+              시급은 백엔드의 배정 정보에서 가져옵니다. 최종 승인 AI 케어
+              스케줄에서 예정 근무 시간이 산정되면 해당 시간을 우선 사용하고,
+              산정할 수 없을 때만 돌봄 일수와 1일 기본 돌봄 시간을 직접
+              입력해 계산합니다.
             </p>
           </section>
 
@@ -783,8 +785,9 @@ function AssignmentCostDrawer({
             <h3 className="font-bold text-blue-900">연동 기준</h3>
             <p className="mt-2 text-sm leading-6 text-blue-700">
               환자, 간병인, 배정 기간, 시급, 돌봄 기록 수는 백엔드에서
-              조회합니다. 근무 시간 자동 계산은 돌봄 기록의 근무 시간 필드가
-              비용 계산 API에 반영된 뒤 정확하게 적용됩니다.
+              조회합니다. 계산 시간은 최종 승인 AI 케어 스케줄 weeklySchedule의
+              요일·시간과 배정 기간을 기준으로 자동 계산됩니다. 자동 산정이
+              불가능한 배정은 수동 입력값을 사용합니다.
             </p>
           </section>
 
@@ -906,7 +909,7 @@ function NumberInput({
           value={value}
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
-          placeholder={disabled ? "기록 시간 자동 적용" : "0"}
+          placeholder={disabled ? "예정 시간 자동 적용" : "0"}
           className="min-w-0 flex-1 bg-transparent py-3 text-sm font-semibold text-slate-800 outline-none disabled:text-slate-300"
         />
         <span className="ml-2 text-xs font-semibold text-slate-400">

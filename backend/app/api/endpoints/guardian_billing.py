@@ -32,6 +32,12 @@ WEEKDAY_CODE_BY_INDEX = {
     6: "SUN",
 }
 
+WEEKEND_WEEKDAYS = {5, 6}
+NIGHT_RANGES = (
+    (0, 6 * 60),
+    (22 * 60, 24 * 60),
+)
+
 
 def merge_time_ranges(
     ranges: list[tuple[int, int]],
@@ -63,16 +69,48 @@ def merge_time_ranges(
     return merged
 
 
+def calculate_overlap_minutes(
+    first: tuple[int, int],
+    second: tuple[int, int],
+) -> int:
+    start_minutes = max(first[0], second[0])
+    end_minutes = min(first[1], second[1])
+
+    return max(end_minutes - start_minutes, 0)
+
+
+def calculate_night_minutes_from_ranges(
+    ranges: list[tuple[int, int]],
+) -> int:
+    total_minutes = 0
+
+    for time_range in merge_time_ranges(ranges):
+        for night_range in NIGHT_RANGES:
+            total_minutes += calculate_overlap_minutes(
+                time_range,
+                night_range,
+            )
+
+    return total_minutes
+
+
+def calculate_total_minutes_from_ranges(
+    ranges: list[tuple[int, int]],
+) -> int:
+    return sum(
+        end_minutes - start_minutes
+        for start_minutes, end_minutes in merge_time_ranges(ranges)
+    )
+
+
 def calculate_daily_minutes_from_slots(
     weekly_slots: dict[int, list[tuple[int, int]]],
 ) -> int:
     daily_minutes: list[int] = []
 
     for ranges in weekly_slots.values():
-        merged_ranges = merge_time_ranges(ranges)
-        total_minutes = sum(
-            end_minutes - start_minutes
-            for start_minutes, end_minutes in merged_ranges
+        total_minutes = calculate_total_minutes_from_ranges(
+            ranges
         )
 
         if total_minutes > 0:
@@ -92,6 +130,30 @@ def normalize_assignment_work_days(
         for item in value
         if str(item).strip()
     }
+
+
+def get_assignment_daily_range(
+    assignment: CaregiverAssignment,
+) -> tuple[int, int] | None:
+    if (
+        assignment.daily_start_time is None
+        or assignment.daily_end_time is None
+    ):
+        return None
+
+    start_minutes = (
+        assignment.daily_start_time.hour * 60
+        + assignment.daily_start_time.minute
+    )
+    end_minutes = (
+        assignment.daily_end_time.hour * 60
+        + assignment.daily_end_time.minute
+    )
+
+    if end_minutes <= start_minutes:
+        return None
+
+    return (start_minutes, end_minutes)
 
 
 def count_scheduled_work_days(
@@ -160,6 +222,116 @@ def calculate_scheduled_minutes(
         return None
 
     return scheduled_work_day_count * daily_work_minutes
+
+
+def calculate_assignment_premium_minutes(
+    *,
+    assignment: CaregiverAssignment,
+    revised_result: object,
+) -> tuple[int, int]:
+    work_days = normalize_assignment_work_days(
+        assignment.work_days
+    )
+    daily_range = get_assignment_daily_range(
+        assignment
+    )
+    daily_work_minutes = int(
+        assignment.daily_work_minutes or 0
+    )
+
+    if (
+        work_days
+        and daily_range is not None
+        and daily_work_minutes > 0
+    ):
+        return calculate_uniform_premium_minutes(
+            start_date=assignment.start_date,
+            end_date=assignment.end_date,
+            work_days=work_days,
+            daily_range=daily_range,
+            daily_work_minutes=daily_work_minutes,
+        )
+
+    weekly_slots = extract_weekly_time_slots(
+        revised_result
+    )
+
+    if not weekly_slots:
+        return (0, 0)
+
+    return calculate_weekly_slot_premium_minutes(
+        start_date=assignment.start_date,
+        end_date=assignment.end_date,
+        weekly_slots=weekly_slots,
+    )
+
+
+def calculate_uniform_premium_minutes(
+    *,
+    start_date: date,
+    end_date: date,
+    work_days: set[str],
+    daily_range: tuple[int, int],
+    daily_work_minutes: int,
+) -> tuple[int, int]:
+    if end_date < start_date:
+        return (0, 0)
+
+    night_minutes_per_day = calculate_night_minutes_from_ranges(
+        [daily_range]
+    )
+    night_minutes = 0
+    holiday_minutes = 0
+    total_days = (end_date - start_date).days + 1
+
+    for offset in range(total_days):
+        current_date = start_date + timedelta(days=offset)
+        weekday = current_date.weekday()
+        weekday_code = WEEKDAY_CODE_BY_INDEX[weekday]
+
+        if weekday_code not in work_days:
+            continue
+
+        night_minutes += night_minutes_per_day
+
+        if weekday in WEEKEND_WEEKDAYS:
+            holiday_minutes += daily_work_minutes
+
+    return (night_minutes, holiday_minutes)
+
+
+def calculate_weekly_slot_premium_minutes(
+    *,
+    start_date: date,
+    end_date: date,
+    weekly_slots: dict[int, list[tuple[int, int]]],
+) -> tuple[int, int]:
+    if end_date < start_date:
+        return (0, 0)
+
+    night_minutes = 0
+    holiday_minutes = 0
+    total_days = (end_date - start_date).days + 1
+
+    for offset in range(total_days):
+        current_date = start_date + timedelta(days=offset)
+        weekday = current_date.weekday()
+        ranges = weekly_slots.get(weekday, [])
+
+        if not ranges:
+            continue
+
+        total_minutes = calculate_total_minutes_from_ranges(
+            ranges
+        )
+        night_minutes += calculate_night_minutes_from_ranges(
+            ranges
+        )
+
+        if weekday in WEEKEND_WEEKDAYS:
+            holiday_minutes += total_minutes
+
+    return (night_minutes, holiday_minutes)
 
 
 @router.get(
@@ -240,6 +412,12 @@ def list_guardian_billing_cost_previews(
             assignment=assignment,
             revised_result=revised_result,
         )
+        night_minutes, holiday_minutes = (
+            calculate_assignment_premium_minutes(
+                assignment=assignment,
+                revised_result=revised_result,
+            )
+        )
 
         result.append(
             GuardianBillingCostPreviewRead(
@@ -256,6 +434,8 @@ def list_guardian_billing_cost_previews(
                 memo=assignment.memo,
                 care_record_count=int(care_record_count or 0),
                 recorded_minutes=scheduled_minutes,
+                night_minutes=night_minutes,
+                holiday_minutes=holiday_minutes,
                 needs_manual_hours=scheduled_minutes is None,
                 created_at=assignment.created_at,
                 updated_at=assignment.updated_at,

@@ -1039,7 +1039,11 @@ function ScheduleDetail({
         {selectedView === "vip" ? (
           <VipCarePlan schedule={schedule} />
         ) : (
-          <WeeklySchedule schedule={schedule} displayContext={displayContext} />
+          <WeeklySchedule
+            key={schedule.id}
+            schedule={schedule}
+            displayContext={displayContext}
+          />
         )}
       </div>
     </>
@@ -1103,42 +1107,87 @@ function WeeklySchedule({
   schedule: AiScheduleVersion;
   displayContext: ScheduleDisplayContext;
 }) {
+  const [expandedDays, setExpandedDays] = useState<Set<number>>(
+    () => new Set(schedule.weeklySchedule.map((_, index) => index)),
+  );
+
+  function toggleDay(index: number) {
+    setExpandedDays((current) => {
+      const next = new Set(current);
+
+      if (next.has(index)) {
+        next.delete(index);
+      } else {
+        next.add(index);
+      }
+
+      return next;
+    });
+  }
+
   return (
     <div className="space-y-4">
       {schedule.weeklySchedule.length === 0 ? (
         <EmptySectionMessage />
       ) : (
-        schedule.weeklySchedule.map((day) => (
-          <section key={day.day} className="overflow-hidden rounded-3xl border border-[#ead7c8] bg-white">
-            <div className="border-b border-[#ead7c8] bg-[#fffaf6] px-5 py-4">
-              <h3 className="font-bold text-slate-800">{day.day}</h3>
-            </div>
+        schedule.weeklySchedule.map((day, dayIndex) => {
+          const isExpanded = expandedDays.has(dayIndex);
+          const contentId = `weekly-schedule-${schedule.id}-${dayIndex}`;
 
-            <div className="divide-y divide-[#f0e2d6]">
-              {day.tasks.map((task, index) => (
-                <article key={`${day.day}-${task.time}-${task.title}-${index}`} className="grid gap-4 px-5 py-4 lg:grid-cols-[120px_1fr_90px]">
-                  <div>
-                    <p className="font-bold text-[#1f3b2d]">{task.time}</p>
-                    <p className="mt-1 text-xs font-semibold text-slate-400">{task.category}</p>
-                  </div>
+          return (
+            <section
+              key={`${day.day}-${dayIndex}`}
+              className="overflow-hidden rounded-3xl border border-[#ead7c8] bg-white"
+            >
+              <button
+                type="button"
+                aria-expanded={isExpanded}
+                aria-controls={contentId}
+                onClick={() => toggleDay(dayIndex)}
+                className={`flex w-full items-center justify-between gap-4 bg-[#fffaf6] px-5 py-4 text-left transition hover:bg-[#fff4eb] ${
+                  isExpanded ? "border-b border-[#ead7c8]" : ""
+                }`}
+              >
+                <span className="font-bold text-slate-800">{day.day}</span>
+                <span className="flex items-center gap-3 text-xs font-semibold text-slate-500">
+                  {day.tasks.length}개 일정
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex size-7 items-center justify-center rounded-full border border-[#dfc7b5] bg-white text-base text-[#1f3b2d]"
+                  >
+                    {isExpanded ? "−" : "+"}
+                  </span>
+                </span>
+              </button>
 
-                  <div>
-                    <h4 className="font-bold text-slate-800">{task.title}</h4>
-                    <p className="mt-2 text-sm leading-6 text-slate-600">{task.detail}</p>
-                    <p className="mt-2 text-xs leading-5 text-slate-400">근거: {task.reason}</p>
-                    <DisplayContextInlineNote task={task} context={displayContext} />
-                  </div>
+              {isExpanded && (
+                <div id={contentId} className="divide-y divide-[#f0e2d6]">
+                  {day.tasks.map((task, index) => (
+                    <article key={`${day.day}-${task.time}-${task.title}-${index}`} className="grid gap-4 px-5 py-4 lg:grid-cols-[120px_1fr_90px]">
+                      <div>
+                        <p className="font-bold text-[#1f3b2d]">{task.time}</p>
+                        <p className="mt-1 text-xs font-semibold text-slate-400">{task.category}</p>
+                      </div>
 
-                  <div className="flex items-start justify-end">
-                    <span className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-600">
-                      {task.priority || "권장"}
-                    </span>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
-        ))
+                      <div>
+                        <h4 className="font-bold text-slate-800">{task.title}</h4>
+                        <p className="mt-2 text-sm leading-6 text-slate-600">{task.detail}</p>
+                        <p className="mt-2 text-xs leading-5 text-slate-400">근거: {task.reason}</p>
+                        <DisplayContextInlineNote task={task} context={displayContext} />
+                      </div>
+
+                      <div className="flex items-start justify-end">
+                        <span className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-600">
+                          {task.priority || "권장"}
+                        </span>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+          );
+        })
       )}
     </div>
   );

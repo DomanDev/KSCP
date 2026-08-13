@@ -23,6 +23,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import com.domandev.kscp.feature.guardianpatient.GuardianCareProgress
 import com.domandev.kscp.data.remote.dto.UserDto
 import com.domandev.kscp.data.repository.CaregiverAssignmentRepository
 import com.domandev.kscp.data.repository.CaregiverCareRecordRepository
@@ -46,6 +49,9 @@ fun GuardianHomeScreen(
         GuardianCaregiverRepository,
 
     onNavigate:
+        (String) -> Unit,
+
+    onPatientDetail:
         (String) -> Unit,
 
     modifier:
@@ -217,24 +223,51 @@ fun GuardianHomeScreen(
             },
         )
 
-        Text(
-            text =
-                "내 환자 현황",
-
-            style =
-                MaterialTheme
-                    .typography
-                    .titleMedium,
-
-            fontWeight =
-                FontWeight.Bold,
-
+        Row(
             modifier =
-                Modifier.padding(
-                    top =
-                        8.dp,
-                ),
-        )
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        top =
+                            8.dp,
+                    ),
+
+            horizontalArrangement =
+                Arrangement.SpaceBetween,
+
+            verticalAlignment =
+                androidx.compose.ui.Alignment
+                    .CenterVertically,
+        ) {
+            Text(
+                text =
+                    "내 환자 현황",
+
+                style =
+                    MaterialTheme
+                        .typography
+                        .titleMedium,
+
+                fontWeight =
+                    FontWeight.Bold,
+            )
+
+            TextButton(
+                onClick = {
+                    onNavigate(
+                        "patients",
+                    )
+                },
+            ) {
+                Text(
+                    text =
+                        "전체 관리 ›",
+
+                    fontWeight =
+                        FontWeight.SemiBold,
+                )
+            }
+        }
 
         if (
             uiState.patientSummaries
@@ -252,32 +285,36 @@ fun GuardianHomeScreen(
                     Card(
                         modifier =
                             Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onNavigate(
-                                        "patients",
-                                    )
-                                },
+                                .fillMaxWidth(),
+
                         shape =
                             RoundedCornerShape(
                                 22.dp,
                             ),
+
                         colors =
                             CardDefaults.cardColors(
                                 containerColor =
                                     Color.White,
                             ),
+
                         elevation =
                             CardDefaults.cardElevation(
-                                defaultElevation = 2.dp,
+                                defaultElevation =
+                                    2.dp,
                             ),
+
                         border =
                             BorderStroke(
                                 1.dp,
+
                                 MaterialTheme
                                     .colorScheme
                                     .outlineVariant
-                                    .copy(alpha = 0.5f),
+                                    .copy(
+                                        alpha =
+                                            0.5f,
+                                    ),
                             ),
                     ) {
                         Column(
@@ -288,41 +325,80 @@ fun GuardianHomeScreen(
 
                             verticalArrangement =
                                 Arrangement.spacedBy(
-                                    5.dp,
+                                    12.dp,
                                 ),
                         ) {
                             Row(
                                 modifier =
-                                    Modifier.fillMaxWidth(),
+                                    Modifier
+                                        .fillMaxWidth(),
 
                                 horizontalArrangement =
-                                    Arrangement.SpaceBetween,
+                                    Arrangement
+                                        .SpaceBetween,
+
+                                verticalAlignment =
+                                    androidx.compose.ui.Alignment
+                                        .CenterVertically,
                             ) {
-                                Text(
-                                    text =
-                                        patient.name,
+                                Column(
+                                    modifier =
+                                        Modifier.weight(
+                                            1f,
+                                        ),
+                                ) {
+                                    Text(
+                                        text =
+                                            patient.name,
 
-                                    fontWeight =
-                                        FontWeight.Bold,
-                                )
+                                        style =
+                                            MaterialTheme
+                                                .typography
+                                                .titleMedium,
 
-                                Text(
-                                    text =
-                                        patient.status,
+                                        fontWeight =
+                                            FontWeight.Bold,
+                                    )
 
-                                    color =
-                                        MaterialTheme
-                                            .colorScheme
-                                            .primary,
+                                    Text(
+                                        text =
+                                            patient.status,
 
-                                    fontWeight =
-                                        FontWeight.SemiBold,
-                                )
+                                        style =
+                                            MaterialTheme
+                                                .typography
+                                                .labelMedium,
+
+                                        color =
+                                            MaterialTheme
+                                                .colorScheme
+                                                .primary,
+
+                                        fontWeight =
+                                            FontWeight.SemiBold,
+                                    )
+                                }
+
+                                TextButton(
+                                    onClick = {
+                                        onPatientDetail(
+                                            patient.id,
+                                        )
+                                    },
+                                ) {
+                                    Text(
+                                        text =
+                                            "상세보기 ›",
+
+                                        fontWeight =
+                                            FontWeight.Bold,
+                                    )
+                                }
                             }
 
                             Text(
                                 text =
-                                    patient.diagnosis,
+                                    "${patient.age} · ${patient.gender} · ${patient.diagnosis}",
 
                                 style =
                                     MaterialTheme
@@ -334,6 +410,127 @@ fun GuardianHomeScreen(
                                         .colorScheme
                                         .onSurfaceVariant,
                             )
+
+                            GuardianCareProgress(
+                                status =
+                                    patient.careStatus,
+                            )
+
+                            patient
+                                .currentAssignment
+                                ?.let {
+                                    assignment ->
+
+                                    Card(
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth(),
+
+                                        colors =
+                                            CardDefaults
+                                                .cardColors(
+                                                    containerColor =
+                                                        MaterialTheme
+                                                            .colorScheme
+                                                            .surfaceVariant
+                                                            .copy(
+                                                                alpha =
+                                                                    0.25f,
+                                                            ),
+                                                ),
+                                    ) {
+                                        Column(
+                                            modifier =
+                                                Modifier.padding(
+                                                    14.dp,
+                                                ),
+
+                                            verticalArrangement =
+                                                Arrangement
+                                                    .spacedBy(
+                                                        5.dp,
+                                                    ),
+                                        ) {
+                                            Text(
+                                                text =
+                                                    assignment
+                                                        .caregiverName,
+
+                                                fontWeight =
+                                                    FontWeight.Bold,
+                                            )
+
+                                            Text(
+                                                text =
+                                                    assignment
+                                                        .hourlyRate
+                                                        .toHomeHourlyRateText(),
+
+                                                style =
+                                                    MaterialTheme
+                                                        .typography
+                                                        .bodySmall,
+
+                                                color =
+                                                    MaterialTheme
+                                                        .colorScheme
+                                                        .onSurfaceVariant,
+                                            )
+
+                                            Text(
+                                                text =
+                                                    "${assignment.startDate} ~ ${assignment.endDate}",
+
+                                                style =
+                                                    MaterialTheme
+                                                        .typography
+                                                        .bodySmall,
+
+                                                color =
+                                                    MaterialTheme
+                                                        .colorScheme
+                                                        .onSurfaceVariant,
+                                            )
+
+                                            if (
+                                                patient.pendingRequestCount >
+                                                1
+                                            ) {
+                                                Text(
+                                                    text =
+                                                        "현재 수락 대기 요청 ${patient.pendingRequestCount}건",
+
+                                                    style =
+                                                        MaterialTheme
+                                                            .typography
+                                                            .labelSmall,
+
+                                                    color =
+                                                        MaterialTheme
+                                                            .colorScheme
+                                                            .tertiary,
+
+                                                    fontWeight =
+                                                        FontWeight.SemiBold,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                ?: Text(
+                                    text =
+                                        "현재 배정된 간병인이 없습니다.",
+
+                                    style =
+                                        MaterialTheme
+                                            .typography
+                                            .bodySmall,
+
+                                    color =
+                                        MaterialTheme
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                )
                         }
                     }
                 }
@@ -977,4 +1174,27 @@ private fun Long.toWonText():
     String {
 
     return "${NumberFormat.getNumberInstance(Locale.KOREA).format(this)}원"
+}
+
+private fun String?.toHomeHourlyRateText():
+    String {
+
+    val amount =
+        this
+            ?.toDoubleOrNull()
+            ?.takeIf {
+                it >
+                    0.0
+            }
+            ?: return "시급 미입력"
+
+    return "시급 ${
+        NumberFormat
+            .getNumberInstance(
+                Locale.KOREA,
+            )
+            .format(
+                amount,
+            )
+    }원"
 }

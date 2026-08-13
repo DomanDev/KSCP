@@ -1,5 +1,7 @@
 package com.domandev.kscp.feature.home
 
+import com.domandev.kscp.data.repository.GuardianCaregiverAssignment
+
 data class GuardianHomePatientSummary(
     val id:
         String,
@@ -7,11 +9,27 @@ data class GuardianHomePatientSummary(
     val name:
         String,
 
+    val age:
+        String,
+
+    val gender:
+        String,
+
     val diagnosis:
+        String,
+
+    val careStatus:
         String,
 
     val status:
         String,
+
+    val currentAssignment:
+        GuardianCaregiverAssignment? =
+        null,
+
+    val pendingRequestCount:
+        Int = 0,
 )
 
 data class GuardianHomeUiState(

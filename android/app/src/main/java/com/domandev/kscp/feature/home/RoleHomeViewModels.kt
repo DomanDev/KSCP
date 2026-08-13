@@ -13,6 +13,10 @@ import com.domandev.kscp.data.repository.GuardianCaregiverRepository
 import com.domandev.kscp.data.repository.GuardianPatient
 import com.domandev.kscp.data.repository.GuardianPatientRepository
 import com.domandev.kscp.feature.record.buildCaregiverChecklistPatients
+import com.domandev.kscp.feature.guardianpatient.findCurrentGuardianAssignment
+import com.domandev.kscp.feature.guardianpatient.resolveGuardianCareStatus
+import com.domandev.kscp.feature.guardianpatient.toGuardianCareStatusLabel
+import java.time.Period
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
@@ -159,6 +163,34 @@ class GuardianHomeViewModel(
                     .map {
                         patient ->
 
+                        val patientAssignments =
+                            assignments
+                                .filter {
+                                    it.patientId ==
+                                        patient.id
+                                }
+
+                        val currentAssignment =
+                            findCurrentGuardianAssignment(
+                                assignments =
+                                    assignments,
+
+                                patientId =
+                                    patient.id,
+                            )
+
+                        val careStatus =
+                            resolveGuardianCareStatus(
+                                assignments =
+                                    assignments,
+
+                                patientId =
+                                    patient.id,
+
+                                fallbackStatus =
+                                    patient.careStatus,
+                            )
+
                         GuardianHomePatientSummary(
                             id =
                                 patient.id,
@@ -166,20 +198,41 @@ class GuardianHomeViewModel(
                             name =
                                 patient.name,
 
+                            age =
+                                patient
+                                    .birthDate
+                                    .toGuardianAgeText(),
+
+                            gender =
+                                patient
+                                    .gender
+                                    .toGuardianGenderText(),
+
                             diagnosis =
-                                patient.diagnosis
+                                patient
+                                    .diagnosis
                                     ?.trim()
                                     ?.takeIf {
                                         it.isNotBlank()
                                     }
                                     ?: "진단 정보 없음",
 
+                            careStatus =
+                                careStatus,
+
                             status =
-                                patient
-                                    .toDashboardStatus(
-                                        assignments =
-                                            assignments,
-                                    ),
+                                careStatus
+                                    .toGuardianCareStatusLabel(),
+
+                            currentAssignment =
+                                currentAssignment,
+
+                            pendingRequestCount =
+                                patientAssignments
+                                    .count {
+                                        it.status ==
+                                            "REQUESTED"
+                                    },
                         )
                     }
 
@@ -673,67 +726,6 @@ class CaregiverHomeViewModel(
     }
 }
 
-private fun GuardianPatient.toDashboardStatus(
-    assignments:
-        List<GuardianCaregiverAssignment>,
-): String {
-
-    val statuses =
-        assignments
-            .filter {
-                it.patientId ==
-                    id
-            }
-            .map {
-                it.status
-            }
-
-    return when {
-        "ACTIVE" in
-            statuses ->
-            "돌봄 진행"
-
-        "ACCEPTED" in
-            statuses ->
-            "수락 완료"
-
-        "REQUESTED" in
-            statuses ->
-            "수락 대기"
-
-        "COMPLETED" in
-            statuses ->
-            "돌봄 완료"
-
-        else ->
-            careStatus
-                .toGuardianCareStatusLabel()
-    }
-}
-
-private fun String.toGuardianCareStatusLabel():
-    String {
-
-    return when (
-        uppercase()
-    ) {
-        "REQUESTED" ->
-            "수락 대기"
-
-        "ACCEPTED" ->
-            "수락 완료"
-
-        "ACTIVE" ->
-            "돌봄 진행"
-
-        "COMPLETED" ->
-            "돌봄 완료"
-
-        else ->
-            "미배정"
-    }
-}
-
 private fun CaregiverAssignedSchedule.tasksForDate(
     date:
         LocalDate,
@@ -1060,5 +1052,72 @@ private fun String.toLocalDateOrNull():
         _: Exception
     ) {
         null
+    }
+}
+
+private fun String?.toGuardianAgeText():
+    String {
+
+    val birthDate =
+        this
+            ?.let {
+                value ->
+
+                runCatching {
+                    LocalDate.parse(
+                        value,
+                    )
+                }
+                    .getOrNull()
+            }
+            ?: return "나이 미등록"
+
+    val today =
+        LocalDate.now(
+            koreaZone,
+        )
+
+    if (
+        birthDate.isAfter(
+            today,
+        )
+    ) {
+        return "나이 미등록"
+    }
+
+    return "${
+        Period.between(
+            birthDate,
+            today,
+        ).years
+    }세"
+}
+
+private fun String?.toGuardianGenderText():
+    String {
+
+    return when (
+        this
+            ?.trim()
+            ?.uppercase()
+    ) {
+        "MALE",
+        "M",
+        "남",
+        "남자" ->
+            "남자"
+
+        "FEMALE",
+        "F",
+        "여",
+        "여자" ->
+            "여자"
+
+        null,
+        "" ->
+            "성별 미등록"
+
+        else ->
+            this
     }
 }

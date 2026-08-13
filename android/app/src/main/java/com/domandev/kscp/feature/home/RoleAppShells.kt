@@ -59,22 +59,23 @@ import com.domandev.kscp.data.repository.AuthRepository
 import com.domandev.kscp.data.repository.CaregiverAssignmentRepository
 import com.domandev.kscp.data.repository.CaregiverRepository
 import com.domandev.kscp.data.repository.CaregiverCareRecordRepository
+import com.domandev.kscp.data.repository.CaregiverPatientRepository
+import com.domandev.kscp.data.repository.GuardianPatientRepository
+import com.domandev.kscp.data.repository.GuardianSurveyRepository
+import com.domandev.kscp.data.repository.GuardianCaregiverRepository
+import com.domandev.kscp.data.repository.NotificationRepository
 import com.domandev.kscp.feature.assignment.CaregiverAssignmentsScreen
 import com.domandev.kscp.feature.profile.CaregiverProfileHubScreen
 import com.domandev.kscp.feature.profile.ProfileScreen
 import com.domandev.kscp.feature.schedule.CaregiverScheduleScreen
-import com.domandev.kscp.data.repository.CaregiverPatientRepository
 import com.domandev.kscp.feature.record.CaregiverRecordHubScreen
 import com.domandev.kscp.feature.guardianpatient.GuardianPatientsScreen
-import com.domandev.kscp.data.repository.GuardianPatientRepository
-import com.domandev.kscp.data.repository.GuardianSurveyRepository
-import com.domandev.kscp.data.repository.GuardianCaregiverRepository
 import com.domandev.kscp.feature.guardiancaregiver.GuardianCaregiversScreen
 import com.domandev.kscp.feature.guardianaiplan.GuardianAiScheduleScreen
-import com.domandev.kscp.data.repository.NotificationRepository
 import com.domandev.kscp.feature.notification.NotificationScreen
 import com.domandev.kscp.feature.notification.NotificationViewModel
 import com.domandev.kscp.feature.guardianbilling.GuardianBillingScreen
+import com.domandev.kscp.feature.guardianpatient.GuardianPatientDetailScreen
 import kotlinx.coroutines.launch
 
 private data class RoleTab(
@@ -248,6 +249,13 @@ fun GuardianAppShell(
             mutableStateOf("home")
         }
 
+    var selectedPatientDetailId
+        by rememberSaveable {
+            mutableStateOf<String?>(
+                null,
+            )
+        }
+
     var showNotifications
         by rememberSaveable {
             mutableStateOf(
@@ -279,14 +287,26 @@ fun GuardianAppShell(
         selectedTab = selectedTab,
         unreadNotificationCount = notificationUiState.unreadCount,
         pageTitleOverride =
-            if (showNotifications) {
-                "메시지함"
-            } else {
-                null
+            when {
+                showNotifications ->
+                    "메시지함"
+
+                selectedPatientDetailId !=
+                    null ->
+                    "환자 상세"
+
+                else ->
+                    null
             },
         onTabSelected = {
-            selectedTab = it
-            showNotifications = false
+            selectedTab =
+                it
+
+            selectedPatientDetailId =
+                null
+
+            showNotifications =
+                false
         },
         onNotificationClick = {
             showNotifications = true
@@ -335,6 +355,35 @@ fun GuardianAppShell(
             return@RoleScaffold
         }
 
+        selectedPatientDetailId
+            ?.let {
+                patientId ->
+
+                GuardianPatientDetailScreen(
+                    patientId =
+                        patientId,
+
+                    patientRepository =
+                        guardianPatientRepository,
+
+                    surveyRepository =
+                        guardianSurveyRepository,
+
+                    caregiverRepository =
+                        guardianCaregiverRepository,
+
+                    onBack = {
+                        selectedPatientDetailId =
+                            null
+                    },
+
+                    modifier =
+                        modifier,
+                )
+
+                return@RoleScaffold
+            }
+
         when (
             selectedTab
         ) {
@@ -352,8 +401,18 @@ fun GuardianAppShell(
                     onNavigate = {
                         tabId ->
 
+                        selectedPatientDetailId =
+                            null
+
                         selectedTab =
                             tabId
+                    },
+
+                    onPatientDetail = {
+                        patientId ->
+
+                        selectedPatientDetailId =
+                            patientId
                     },
 
                     modifier =

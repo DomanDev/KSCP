@@ -1,0 +1,840 @@
+package com.domandev.kscp.feature.guardianpatient
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.domandev.kscp.data.repository.GuardianCaregiverAssignment
+import com.domandev.kscp.data.repository.GuardianCaregiverRepository
+import com.domandev.kscp.data.repository.GuardianPatientRepository
+import com.domandev.kscp.data.repository.GuardianSurveyRepository
+import com.domandev.kscp.feature.guardiansurvey.GuardianSurveyDialog
+import java.text.NumberFormat
+import java.util.Locale
+
+@Composable
+fun GuardianPatientDetailScreen(
+    patientId:
+        String,
+
+    patientRepository:
+        GuardianPatientRepository,
+
+    surveyRepository:
+        GuardianSurveyRepository,
+
+    caregiverRepository:
+        GuardianCaregiverRepository,
+
+    onBack:
+        () -> Unit,
+
+    modifier:
+        Modifier = Modifier,
+) {
+    val detailViewModel:
+        GuardianPatientDetailViewModel =
+        viewModel(
+            key =
+                "guardian-patient-detail-$patientId",
+
+            factory =
+                GuardianPatientDetailViewModel
+                    .Factory(
+                        patientId =
+                            patientId,
+
+                        patientRepository =
+                            patientRepository,
+
+                        surveyRepository =
+                            surveyRepository,
+
+                        caregiverRepository =
+                            caregiverRepository,
+                    ),
+        )
+
+    val uiState =
+        detailViewModel
+            .uiState
+            .collectAsStateWithLifecycle()
+            .value
+
+    if (
+        uiState.isLoading &&
+        !uiState.hasLoaded
+    ) {
+        Column(
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .padding(
+                        24.dp,
+                    ),
+
+            verticalArrangement =
+                Arrangement.Center,
+        ) {
+            CircularProgressIndicator()
+
+            Text(
+                text =
+                    "환자 상세 정보를 불러오는 중입니다.",
+
+                modifier =
+                    Modifier.padding(
+                        top =
+                            12.dp,
+                    ),
+            )
+        }
+
+        return
+    }
+
+    uiState.errorMessage
+        ?.let {
+            message ->
+
+            Column(
+                modifier =
+                    modifier
+                        .fillMaxSize()
+                        .padding(
+                            24.dp,
+                        ),
+
+                verticalArrangement =
+                    Arrangement.spacedBy(
+                        12.dp,
+                    ),
+            ) {
+                Text(
+                    text =
+                        message,
+
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .error,
+                )
+
+                TextButton(
+                    onClick =
+                        detailViewModel::load,
+                ) {
+                    Text(
+                        "다시 불러오기",
+                    )
+                }
+
+                TextButton(
+                    onClick =
+                        onBack,
+                ) {
+                    Text(
+                        "뒤로가기",
+                    )
+                }
+            }
+
+            return
+        }
+
+    val patient =
+        uiState.patient
+            ?: return
+
+    LazyColumn(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .padding(
+                    horizontal =
+                        16.dp,
+
+                    vertical =
+                        12.dp,
+                ),
+
+        verticalArrangement =
+            Arrangement.spacedBy(
+                14.dp,
+            ),
+    ) {
+        item {
+            TextButton(
+                onClick =
+                    onBack,
+            ) {
+                Text(
+                    "‹ 돌아가기",
+                )
+            }
+        }
+
+        item {
+            Card(
+                modifier =
+                    Modifier
+                        .fillMaxWidth(),
+
+                shape =
+                    RoundedCornerShape(
+                        22.dp,
+                    ),
+            ) {
+                Column(
+                    modifier =
+                        Modifier.padding(
+                            18.dp,
+                        ),
+
+                    verticalArrangement =
+                        Arrangement.spacedBy(
+                            8.dp,
+                        ),
+                ) {
+                    Text(
+                        text =
+                            patient.name,
+
+                        style =
+                            MaterialTheme
+                                .typography
+                                .headlineSmall,
+
+                        fontWeight =
+                            FontWeight.Bold,
+                    )
+
+                    Text(
+                        text =
+                            uiState
+                                .careStatus
+                                .toGuardianCareStatusLabel(),
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .primary,
+
+                        fontWeight =
+                            FontWeight.SemiBold,
+                    )
+
+                    patient
+                        .diagnosis
+                        ?.let {
+                            Text(
+                                text =
+                                    it,
+
+                                color =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                            )
+                        }
+                }
+            }
+        }
+
+        item {
+            GuardianCareProgress(
+                status =
+                    uiState.careStatus,
+            )
+        }
+
+        uiState.warningMessage
+            ?.let {
+                warning ->
+
+                item {
+                    Text(
+                        text =
+                            warning,
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .tertiary,
+                    )
+                }
+            }
+
+        item {
+            PatientDetailSection(
+                title =
+                    "기본 정보",
+            ) {
+                PatientDetailRow(
+                    "생년월일",
+                    patient.birthDate
+                        ?: "미등록",
+                )
+
+                PatientDetailRow(
+                    "성별",
+                    patient.gender
+                        ?: "미등록",
+                )
+
+                PatientDetailRow(
+                    "보호자와 관계",
+                    patient.relation
+                        ?: "미등록",
+                )
+
+                PatientDetailRow(
+                    "연락처",
+                    patient.phone
+                        ?: "미등록",
+                )
+
+                PatientDetailRow(
+                    "진단",
+                    patient.diagnosis
+                        ?: "미등록",
+                )
+
+                PatientDetailRow(
+                    "인지 상태",
+                    patient.cognitiveStatus
+                        ?: "미등록",
+                )
+
+                PatientDetailRow(
+                    "거동 상태",
+                    patient.mobilityStatus
+                        ?: "미등록",
+                )
+
+                PatientDetailRow(
+                    "주소",
+                    patient.address
+                        ?: "미등록",
+                )
+
+                PatientDetailRow(
+                    "메모",
+                    patient.memo
+                        ?: "없음",
+                )
+            }
+        }
+
+        item {
+            PatientDetailSection(
+                title =
+                    "설문 정보",
+            ) {
+                val survey =
+                    uiState.survey
+
+                if (
+                    survey ==
+                    null
+                ) {
+                    Text(
+                        text =
+                            "아직 작성된 설문이 없습니다.",
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .onSurfaceVariant,
+                    )
+                } else {
+                    PatientDetailRow(
+                        label =
+                            "설문 상태",
+
+                        value =
+                            survey.response
+                                .status
+                                .toSurveyStatusLabel(),
+                    )
+
+                    PatientDetailRow(
+                        label =
+                            "제출일",
+
+                        value =
+                            survey.response
+                                .submittedAt
+                                ?.substringBefore(
+                                    "T",
+                                )
+                                ?: "미제출",
+                    )
+
+                    PatientDetailRow(
+                        label =
+                            "응답 항목",
+
+                        value =
+                            "${survey.response.answers.size}개",
+                    )
+
+                    PatientDetailRow(
+                        label =
+                            "수정 가능",
+
+                        value =
+                            if (
+                                survey.canEdit
+                            ) {
+                                "가능"
+                            } else {
+                                "불가"
+                            },
+                    )
+                }
+
+                TextButton(
+                    onClick =
+                        detailViewModel::
+                            openSurvey,
+                ) {
+                    Text(
+                        if (
+                            uiState.survey ==
+                            null
+                        ) {
+                            "설문 작성 ›"
+                        } else {
+                            "설문 상세 보기 ›"
+                        },
+                    )
+                }
+            }
+        }
+
+        item {
+            PatientDetailSection(
+                title =
+                    "돌봄 현황",
+            ) {
+                PatientDetailRow(
+                    label =
+                        "현재 단계",
+
+                    value =
+                        uiState
+                            .careStatus
+                            .toGuardianCareStatusLabel(),
+                )
+
+                uiState
+                    .currentAssignment
+                    ?.let {
+                        assignment ->
+
+                        PatientDetailRow(
+                            label =
+                                "담당 간병인",
+
+                            value =
+                                assignment
+                                    .caregiverName,
+                        )
+
+                        PatientDetailRow(
+                            label =
+                                "배정 기간",
+
+                            value =
+                                "${assignment.startDate} ~ ${assignment.endDate}",
+                        )
+
+                        PatientDetailRow(
+                            label =
+                                "시급",
+
+                            value =
+                                assignment
+                                    .hourlyRate
+                                    .toPatientRateText(),
+                        )
+
+                        if (
+                            assignment
+                                .caregiverCompletionRequestedAt !=
+                            null
+                        ) {
+                            Text(
+                                text =
+                                    "간병인이 돌봄 완료 확인을 요청했습니다.",
+
+                                color =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .tertiary,
+
+                                fontWeight =
+                                    FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                    ?: Text(
+                        text =
+                            "현재 진행 중인 간병인 배정이 없습니다.",
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .onSurfaceVariant,
+                    )
+            }
+        }
+
+        item {
+            Text(
+                text =
+                    "배정 현황",
+
+                style =
+                    MaterialTheme
+                        .typography
+                        .titleMedium,
+
+                fontWeight =
+                    FontWeight.Bold,
+            )
+        }
+
+        if (
+            uiState.assignments
+                .isEmpty()
+        ) {
+            item {
+                Card(
+                    modifier =
+                        Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text =
+                            "배정 요청 이력이 없습니다.",
+
+                        modifier =
+                            Modifier.padding(
+                                16.dp,
+                            ),
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .onSurfaceVariant,
+                    )
+                }
+            }
+        } else {
+            items(
+                items =
+                    uiState.assignments,
+
+                key = {
+                    it.id
+                },
+            ) {
+                assignment ->
+
+                PatientAssignmentHistoryCard(
+                    assignment =
+                        assignment,
+                )
+            }
+        }
+    }
+
+    if (
+        uiState.isSurveyDialogOpen
+    ) {
+        GuardianSurveyDialog(
+            patientId =
+                patient.id,
+
+            patientName =
+                patient.name,
+
+            surveyRepository =
+                surveyRepository,
+
+            onDismiss =
+                detailViewModel::
+                    closeSurvey,
+        )
+    }
+}
+
+@Composable
+private fun PatientDetailSection(
+    title:
+        String,
+
+    content:
+        @Composable () -> Unit,
+) {
+    Card(
+        modifier =
+            Modifier.fillMaxWidth(),
+
+        shape =
+            RoundedCornerShape(
+                22.dp,
+            ),
+
+        colors =
+            CardDefaults.cardColors(
+                containerColor =
+                    MaterialTheme
+                        .colorScheme
+                        .surface,
+            ),
+
+        border =
+            BorderStroke(
+                1.dp,
+                MaterialTheme
+                    .colorScheme
+                    .outlineVariant,
+            ),
+    ) {
+        Column(
+            modifier =
+                Modifier.padding(
+                    18.dp,
+                ),
+
+            verticalArrangement =
+                Arrangement.spacedBy(
+                    10.dp,
+                ),
+        ) {
+            Text(
+                text =
+                    title,
+
+                style =
+                    MaterialTheme
+                        .typography
+                        .titleMedium,
+
+                fontWeight =
+                    FontWeight.Bold,
+            )
+
+            HorizontalDivider()
+
+            content()
+        }
+    }
+}
+
+@Composable
+private fun PatientDetailRow(
+    label:
+        String,
+
+    value:
+        String,
+) {
+    Column(
+        modifier =
+            Modifier.fillMaxWidth(),
+
+        verticalArrangement =
+            Arrangement.spacedBy(
+                3.dp,
+            ),
+    ) {
+        Text(
+            text =
+                label,
+
+            style =
+                MaterialTheme
+                    .typography
+                    .labelMedium,
+
+            color =
+                MaterialTheme
+                    .colorScheme
+                    .onSurfaceVariant,
+        )
+
+        Text(
+            text =
+                value,
+
+            fontWeight =
+                FontWeight.Medium,
+        )
+    }
+}
+
+@Composable
+private fun PatientAssignmentHistoryCard(
+    assignment:
+        GuardianCaregiverAssignment,
+) {
+    Card(
+        modifier =
+            Modifier.fillMaxWidth(),
+
+        border =
+            BorderStroke(
+                1.dp,
+                MaterialTheme
+                    .colorScheme
+                    .outlineVariant,
+            ),
+    ) {
+        Column(
+            modifier =
+                Modifier.padding(
+                    16.dp,
+                ),
+
+            verticalArrangement =
+                Arrangement.spacedBy(
+                    6.dp,
+                ),
+        ) {
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth(),
+
+                horizontalArrangement =
+                    Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text =
+                        assignment
+                            .caregiverName,
+
+                    fontWeight =
+                        FontWeight.Bold,
+                )
+
+                Text(
+                    text =
+                        assignment
+                            .displayStatus,
+
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .primary,
+
+                    fontWeight =
+                        FontWeight.SemiBold,
+                )
+            }
+
+            Text(
+                text =
+                    assignment
+                        .hourlyRate
+                        .toPatientRateText(),
+
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .onSurfaceVariant,
+            )
+
+            Text(
+                text =
+                    "${assignment.startDate} ~ ${assignment.endDate}",
+
+                style =
+                    MaterialTheme
+                        .typography
+                        .bodySmall,
+
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .onSurfaceVariant,
+            )
+
+            assignment
+                .memo
+                ?.let {
+                    Text(
+                        text =
+                            "메모: $it",
+
+                        style =
+                            MaterialTheme
+                                .typography
+                                .bodySmall,
+                    )
+                }
+        }
+    }
+}
+
+private fun String.toSurveyStatusLabel():
+    String {
+
+    return when (
+        trim()
+            .uppercase()
+    ) {
+        "SUBMITTED" ->
+            "제출 완료"
+
+        "DRAFT" ->
+            "작성 중"
+
+        else ->
+            this
+    }
+}
+
+private fun String?.toPatientRateText():
+    String {
+
+    val amount =
+        this
+            ?.toDoubleOrNull()
+            ?.takeIf {
+                it >
+                    0.0
+            }
+            ?: return "시급 미입력"
+
+    return "${
+        NumberFormat
+            .getNumberInstance(
+                Locale.KOREA,
+            )
+            .format(
+                amount,
+            )
+    }원"
+}

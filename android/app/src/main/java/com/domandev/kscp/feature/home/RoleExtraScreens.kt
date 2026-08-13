@@ -14,17 +14,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun GuardianBillingScreen(
-    modifier: Modifier = Modifier,
-) {
-    RoleSimplePlaceholderScreen(
-        title = "청구",
-        description = "모바일 청구 기능은 현재 구현 중입니다. 추후 웹과 동일한 청구 내역 조회 기능을 연결할 예정입니다.",
-        modifier = modifier,
-    )
-}
-
-@Composable
 fun MessageInboxScreen(
     title: String,
     modifier: Modifier = Modifier,

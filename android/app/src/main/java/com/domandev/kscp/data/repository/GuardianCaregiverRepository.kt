@@ -7,6 +7,8 @@ import com.domandev.kscp.data.remote.dto.CaregiverAssignmentDto
 import com.domandev.kscp.data.remote.dto.GuardianCaregiverAssignmentCreateDto
 import com.domandev.kscp.data.remote.dto.GuardianCaregiverAssignmentCompleteDto
 import com.domandev.kscp.data.remote.dto.GuardianCompletedCareHistoryDto
+import com.domandev.kscp.data.remote.dto.GuardianBillingCostPreviewDto
+import kotlin.math.round
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -271,6 +273,140 @@ data class GuardianCompletedCareHistory(
         List<GuardianCompletedCareRecord>,
 )
 
+data class GuardianBillingCostPreview(
+    val id:
+        String,
+
+    val assignmentId:
+        String,
+
+    val patientId:
+        String,
+
+    val caregiverId:
+        String,
+
+    val patientName:
+        String,
+
+    val caregiverName:
+        String,
+
+    val hourlyRate:
+        Double?,
+
+    val startDate:
+        String,
+
+    val endDate:
+        String,
+
+    val status:
+        String,
+
+    val memo:
+        String?,
+
+    val careRecordCount:
+        Int,
+
+    /*
+     * API 필드명은 recorded_minutes지만
+     * 최신 backend에서는 실제 돌봄 기록 합산 시간이 아니라
+     * 배정 근무요일/시간 또는 승인 스케줄을 이용해
+     * 계산한 예정 근무시간을 반환한다.
+     */
+    val scheduledMinutes:
+        Int?,
+
+    val needsManualHours:
+        Boolean,
+
+    val createdAt:
+        String,
+
+    val updatedAt:
+        String,
+) {
+    val hasHourlyRate:
+        Boolean
+        get() =
+            (
+                hourlyRate
+                    ?: 0.0
+                ) >
+                0.0
+
+    val automaticBaseAmount:
+        Long?
+        get() {
+            val rate =
+                hourlyRate
+                    ?.takeIf {
+                        it >
+                            0.0
+                    }
+                    ?: return null
+
+            val minutes =
+                scheduledMinutes
+                    ?.takeIf {
+                        it >=
+                            0
+                    }
+                    ?: return null
+
+            return round(
+                (
+                    minutes /
+                        60.0
+                    ) *
+                    rate,
+            )
+                .toLong()
+        }
+
+    val isDashboardBillable:
+        Boolean
+        get() =
+            status in
+                setOf(
+                    "ACCEPTED",
+                    "ACTIVE",
+                    "COMPLETED",
+                )
+}
+
+data class GuardianBillingSummary(
+    val assignmentCount:
+        Int = 0,
+
+    val careRecordCount:
+        Int = 0,
+
+    val hourlyRateSetCount:
+        Int = 0,
+
+    val completedCount:
+        Int = 0,
+
+    val automaticEstimatedAmount:
+        Long = 0L,
+
+    val unresolvedBillableCount:
+        Int = 0,
+)
+
+data class GuardianBillingOverview(
+    val rows:
+        List<GuardianBillingCostPreview> =
+        emptyList(),
+
+    val summary:
+        GuardianBillingSummary =
+        GuardianBillingSummary(),
+)
+
 class GuardianCaregiverRepository(
     private val guardianApi:
         GuardianApi,
@@ -374,6 +510,33 @@ class GuardianCaregiverRepository(
             .map {
                 it.toGuardianAssignment()
             }
+    }
+
+    suspend fun getBillingOverview(
+        patientId:
+            String? = null,
+    ): GuardianBillingOverview {
+
+        val rows =
+            guardianApi
+                .getGuardianBillingCostPreviews(
+                    patientId =
+                        patientId,
+
+                    limit =
+                        200,
+                )
+                .map {
+                    it.toBillingDomain()
+                }
+
+        return GuardianBillingOverview(
+            rows =
+                rows,
+
+            summary =
+                rows.toBillingSummary(),
+        )
     }
 
     suspend fun cancelAssignment(
@@ -638,6 +801,126 @@ private fun JsonElement?.toPlainText():
         ?.takeIf {
             it.isNotBlank()
         }
+}
+
+private fun GuardianBillingCostPreviewDto
+    .toBillingDomain():
+    GuardianBillingCostPreview {
+
+    return GuardianBillingCostPreview(
+        id =
+            id,
+
+        assignmentId =
+            assignmentId,
+
+        patientId =
+            patientId,
+
+        caregiverId =
+            caregiverId,
+
+        patientName =
+            patientName
+                .trim()
+                .ifBlank {
+                    "이름 미등록 환자"
+                },
+
+        caregiverName =
+            caregiverName
+                .trim()
+                .ifBlank {
+                    "이름 미등록 간병인"
+                },
+
+        hourlyRate =
+            hourlyRate
+                .toPlainText()
+                ?.toDoubleOrNull()
+                ?.takeIf {
+                    it >=
+                        0.0
+                },
+
+        startDate =
+            startDate,
+
+        endDate =
+            endDate,
+
+        status =
+            status
+                .trim()
+                .uppercase(),
+
+        memo =
+            memo
+                ?.trim()
+                ?.takeIf {
+                    it.isNotBlank()
+                },
+
+        careRecordCount =
+            careRecordCount,
+
+        scheduledMinutes =
+            recordedMinutes,
+
+        needsManualHours =
+            needsManualHours,
+
+        createdAt =
+            createdAt,
+
+        updatedAt =
+            updatedAt,
+    )
+}
+
+private fun List<GuardianBillingCostPreview>
+    .toBillingSummary():
+    GuardianBillingSummary {
+
+    val billableRows =
+        filter {
+            it.isDashboardBillable
+        }
+
+    return GuardianBillingSummary(
+        assignmentCount =
+            size,
+
+        careRecordCount =
+            sumOf {
+                it.careRecordCount
+            },
+
+        hourlyRateSetCount =
+            count {
+                it.hasHourlyRate
+            },
+
+        completedCount =
+            count {
+                it.status ==
+                    "COMPLETED"
+            },
+
+        automaticEstimatedAmount =
+            billableRows
+                .mapNotNull {
+                    it.automaticBaseAmount
+                }
+                .sum(),
+
+        unresolvedBillableCount =
+            billableRows
+                .count {
+                    it.automaticBaseAmount ==
+                        null
+                },
+    )
 }
 
 private fun CaregiverAssignmentDto

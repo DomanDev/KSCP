@@ -24,6 +24,15 @@ data class GuardianHomeUiState(
     val pendingAssignmentCount:
         Int = 0,
 
+    val estimatedBillingAmount:
+        Long = 0L,
+
+    val unresolvedBillingCount:
+        Int = 0,
+
+    val hasBillingLoaded:
+        Boolean = false,
+
     val patientSummaries:
         List<GuardianHomePatientSummary> =
         emptyList(),

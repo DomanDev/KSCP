@@ -19,6 +19,7 @@ import com.domandev.kscp.data.remote.dto.GuardianCaregiverAssignmentCreateDto
 import com.domandev.kscp.data.remote.dto.GuardianAiRequestCreateDto
 import com.domandev.kscp.data.remote.dto.GuardianCaregiverAssignmentCompleteDto
 import com.domandev.kscp.data.remote.dto.GuardianCompletedCareHistoryDto
+import com.domandev.kscp.data.remote.dto.GuardianBillingCostPreviewDto
 import retrofit2.http.PUT
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -212,5 +213,22 @@ interface GuardianApi {
         assignmentId:
             String,
     ): GuardianCompletedCareHistoryDto
+
+    @GET(
+        "api/guardian/billing/cost-previews",
+    )
+    suspend fun getGuardianBillingCostPreviews(
+        @Query("patient_id")
+        patientId:
+            String? = null,
+
+        @Query("skip")
+        skip:
+            Int = 0,
+
+        @Query("limit")
+        limit:
+            Int = 200,
+    ): List<GuardianBillingCostPreviewDto>
 
 }

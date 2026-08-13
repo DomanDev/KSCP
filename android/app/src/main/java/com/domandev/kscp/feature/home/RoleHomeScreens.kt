@@ -32,6 +32,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.text.NumberFormat
 
 @Composable
 fun GuardianHomeScreen(
@@ -184,13 +185,34 @@ fun GuardianHomeScreen(
                         "총 청구액",
 
                     value =
-                        "미연동",
+                        if (
+                            !uiState.hasBillingLoaded
+                        ) {
+                            "-"
+                        } else {
+                            uiState
+                                .estimatedBillingAmount
+                                .toWonText()
+                        },
 
                     description =
-                        "청구 기능 연동 예정",
+                        when {
+                            !uiState.hasBillingLoaded ->
+                                "청구 정보를 불러오지 못했습니다."
 
-                    onClick =
-                        null,
+                            uiState.unresolvedBillingCount >
+                                0 ->
+                                "자동 산정 예상액 · ${uiState.unresolvedBillingCount}건 확인 필요"
+
+                            else ->
+                                "자동 산정 예상액"
+                        },
+
+                    onClick = {
+                        onNavigate(
+                            "billing",
+                        )
+                    },
                 )
             },
         )
@@ -949,4 +971,10 @@ private fun Double.toDisplayHour():
         rounded
             .toString()
     }
+}
+
+private fun Long.toWonText():
+    String {
+
+    return "${NumberFormat.getNumberInstance(Locale.KOREA).format(this)}원"
 }

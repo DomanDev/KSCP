@@ -74,6 +74,7 @@ import com.domandev.kscp.feature.guardianaiplan.GuardianAiScheduleScreen
 import com.domandev.kscp.data.repository.NotificationRepository
 import com.domandev.kscp.feature.notification.NotificationScreen
 import com.domandev.kscp.feature.notification.NotificationViewModel
+import com.domandev.kscp.feature.guardianbilling.GuardianBillingScreen
 import kotlinx.coroutines.launch
 
 private data class RoleTab(
@@ -395,7 +396,11 @@ fun GuardianAppShell(
 
             "billing" ->
                 GuardianBillingScreen(
-                    modifier = modifier,
+                    repository =
+                        guardianCaregiverRepository,
+
+                    modifier =
+                        modifier,
                 )
 
             "health-test" ->

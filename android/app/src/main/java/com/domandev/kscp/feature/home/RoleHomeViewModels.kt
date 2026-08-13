@@ -84,6 +84,12 @@ class GuardianHomeViewModel(
                         .getMyAssignments()
                 }
 
+            val billingResult =
+                runCatching {
+                    caregiverRepository
+                        .getBillingOverview()
+                }
+
             if (
                 patientsResult.isFailure &&
                 assignmentsResult.isFailure
@@ -115,6 +121,11 @@ class GuardianHomeViewModel(
                     .getOrDefault(
                         emptyList(),
                     )
+
+            val billingSummary =
+                billingResult
+                    .getOrNull()
+                    ?.summary
 
             val inProgressPatientIds =
                 assignments
@@ -173,18 +184,41 @@ class GuardianHomeViewModel(
                     }
 
             val warning =
-                when {
-                    patientsResult.isFailure &&
-                        assignmentsResult.isSuccess ->
-                        "환자 정보를 일부 불러오지 못했습니다."
+                buildList {
+                    if (
+                        patientsResult.isFailure
+                    ) {
+                        add(
+                            "환자",
+                        )
+                    }
 
-                    patientsResult.isSuccess &&
-                        assignmentsResult.isFailure ->
-                        "배정 정보를 일부 불러오지 못했습니다."
+                    if (
+                        assignmentsResult.isFailure
+                    ) {
+                        add(
+                            "배정",
+                        )
+                    }
 
-                    else ->
-                        null
+                    if (
+                        billingResult.isFailure
+                    ) {
+                        add(
+                            "청구",
+                        )
+                    }
                 }
+                    .takeIf {
+                        it.isNotEmpty()
+                    }
+                    ?.joinToString(
+                        separator =
+                            "·",
+
+                        postfix =
+                            " 정보를 일부 불러오지 못했습니다.",
+                    )
 
             _uiState.update {
                 it.copy(
@@ -196,6 +230,20 @@ class GuardianHomeViewModel(
 
                     pendingAssignmentCount =
                         pendingPatientIds.size,
+
+                    estimatedBillingAmount =
+                        billingSummary
+                            ?.automaticEstimatedAmount
+                            ?: 0L,
+
+                    unresolvedBillingCount =
+                        billingSummary
+                            ?.unresolvedBillableCount
+                            ?: 0,
+
+                    hasBillingLoaded =
+                        billingResult
+                            .isSuccess,
 
                     patientSummaries =
                         summaries,

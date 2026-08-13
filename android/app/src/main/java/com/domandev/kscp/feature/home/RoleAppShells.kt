@@ -9,9 +9,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.outlined.Notifications
@@ -40,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -93,7 +97,7 @@ private val guardianBottomTabs =
         ),
         RoleTab(
             id = "care-plan",
-            label = "케어 스케줄",
+            label = "스케줄",
             pageTitle = "AI 케어 스케줄",
             icon = RoleMenuIcons.CarePlan,
         ),
@@ -863,10 +867,8 @@ private fun RoleScaffold(
                 HorizontalDivider(
                     modifier =
                         Modifier.padding(
-                            top =
-                                12.dp,
+                            top = 12.dp,
                         ),
-
                     color =
                         MaterialTheme
                             .colorScheme
@@ -878,12 +880,27 @@ private fun RoleScaffold(
                         Modifier
                             .fillMaxWidth()
                             .padding(
-                                horizontal =
-                                    16.dp,
-
-                                vertical =
-                                    16.dp,
+                                horizontal = 16.dp,
+                                vertical = 16.dp,
                             ),
+                    shape =
+                        RoundedCornerShape(
+                            22.dp,
+                        ),
+                    colors =
+                        CardDefaults.cardColors(
+                            containerColor =
+                                Color.White,
+                        ),
+                    border =
+                        BorderStroke(
+                            width = 1.dp,
+                            color =
+                                MaterialTheme
+                                    .colorScheme
+                                    .outlineVariant
+                                    .copy(alpha = 0.55f),
+                        ),
                 ) {
                     Column(
                         modifier =
@@ -894,17 +911,14 @@ private fun RoleScaffold(
                         Text(
                             text =
                                 drawerAccountLabel,
-
                             style =
                                 MaterialTheme
                                     .typography
                                     .bodySmall,
-
                             color =
                                 MaterialTheme
                                     .colorScheme
                                     .primary,
-
                             fontWeight =
                                 FontWeight.SemiBold,
                         )
@@ -912,19 +926,17 @@ private fun RoleScaffold(
                         Spacer(
                             modifier =
                                 Modifier.height(
-                                    6.dp,
+                                    8.dp,
                                 ),
                         )
 
                         Text(
                             text =
                                 drawerAccountName,
-
                             style =
                                 MaterialTheme
                                     .typography
-                                    .titleMedium,
-
+                                    .titleLarge,
                             fontWeight =
                                 FontWeight.Bold,
                         )
@@ -939,12 +951,10 @@ private fun RoleScaffold(
                         Text(
                             text =
                                 drawerAccountDescription,
-
                             style =
                                 MaterialTheme
                                     .typography
-                                    .bodySmall,
-
+                                    .bodyMedium,
                             color =
                                 MaterialTheme
                                     .colorScheme
@@ -954,7 +964,7 @@ private fun RoleScaffold(
                         Spacer(
                             modifier =
                                 Modifier.height(
-                                    16.dp,
+                                    18.dp,
                                 ),
                         )
 
@@ -966,17 +976,32 @@ private fun RoleScaffold(
                                     drawerState.close()
                                 }
                             },
-
                             modifier =
                                 Modifier.fillMaxWidth(),
+                            shape =
+                                RoundedCornerShape(
+                                    18.dp,
+                                ),
+                            colors =
+                                ButtonDefaults.outlinedButtonColors(
+                                    containerColor =
+                                        Color.White,
+                                ),
+                            border =
+                                BorderStroke(
+                                    width = 1.dp,
+                                    color =
+                                        MaterialTheme
+                                            .colorScheme
+                                            .outlineVariant
+                                            .copy(alpha = 0.65f),
+                                ),
                         ) {
                             Icon(
                                 imageVector =
                                     RoleMenuIcons.Profile,
-
                                 contentDescription =
                                     null,
-
                                 modifier =
                                     Modifier.size(
                                         18.dp,
@@ -1000,22 +1025,36 @@ private fun RoleScaffold(
                 OutlinedButton(
                     onClick =
                         onLogoutClick,
-
                     modifier =
                         Modifier
                             .fillMaxWidth()
                             .padding(
-                                horizontal =
-                                    16.dp,
+                                horizontal = 16.dp,
                             ),
+                    shape =
+                        RoundedCornerShape(
+                            18.dp,
+                        ),
+                    colors =
+                        ButtonDefaults.outlinedButtonColors(
+                            containerColor =
+                                Color.White,
+                        ),
+                    border =
+                        BorderStroke(
+                            width = 1.dp,
+                            color =
+                                MaterialTheme
+                                    .colorScheme
+                                    .outlineVariant
+                                    .copy(alpha = 0.65f),
+                        ),
                 ) {
                     Icon(
                         imageVector =
                             RoleMenuIcons.Logout,
-
                         contentDescription =
                             null,
-
                         modifier =
                             Modifier.size(
                                 18.dp,

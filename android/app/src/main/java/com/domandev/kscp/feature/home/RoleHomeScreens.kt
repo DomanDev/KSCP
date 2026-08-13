@@ -8,6 +8,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CardDefaults
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -232,6 +236,27 @@ fun GuardianHomeScreen(
                                         "patients",
                                     )
                                 },
+                        shape =
+                            RoundedCornerShape(
+                                22.dp,
+                            ),
+                        colors =
+                            CardDefaults.cardColors(
+                                containerColor =
+                                    Color.White,
+                            ),
+                        elevation =
+                            CardDefaults.cardElevation(
+                                defaultElevation = 2.dp,
+                            ),
+                        border =
+                            BorderStroke(
+                                1.dp,
+                                MaterialTheme
+                                    .colorScheme
+                                    .outlineVariant
+                                    .copy(alpha = 0.5f),
+                            ),
                     ) {
                         Column(
                             modifier =
@@ -474,6 +499,27 @@ fun CaregiverHomeScreen(
                             "requests",
                         )
                     },
+            shape =
+                RoundedCornerShape(
+                    22.dp,
+                ),
+            colors =
+                CardDefaults.cardColors(
+                    containerColor =
+                        Color.White,
+                ),
+            elevation =
+                CardDefaults.cardElevation(
+                    defaultElevation = 2.dp,
+                ),
+            border =
+                BorderStroke(
+                    1.dp,
+                    MaterialTheme
+                        .colorScheme
+                        .outlineVariant
+                        .copy(alpha = 0.5f),
+                ),
         ) {
             Column(
                 modifier =
@@ -732,12 +778,31 @@ private fun DashboardMetricCard(
                 .fillMaxWidth()
                 .clickable(
                     enabled =
-                        onClick !=
-                            null,
+                        onClick != null,
                 ) {
-                    onClick
-                        ?.invoke()
+                    onClick?.invoke()
                 },
+        shape =
+            RoundedCornerShape(
+                22.dp,
+            ),
+        colors =
+            CardDefaults.cardColors(
+                containerColor =
+                    Color.White,
+            ),
+        elevation =
+            CardDefaults.cardElevation(
+                defaultElevation = 3.dp,
+            ),
+        border =
+            BorderStroke(
+                1.dp,
+                MaterialTheme
+                    .colorScheme
+                    .outlineVariant
+                    .copy(alpha = 0.5f),
+            ),
     ) {
         Column(
             modifier =
@@ -804,6 +869,27 @@ private fun DashboardEmptyCard(
     Card(
         modifier =
             Modifier.fillMaxWidth(),
+        shape =
+            RoundedCornerShape(
+                22.dp,
+            ),
+        colors =
+            CardDefaults.cardColors(
+                containerColor =
+                    Color.White,
+            ),
+        elevation =
+            CardDefaults.cardElevation(
+                defaultElevation = 2.dp,
+            ),
+        border =
+            BorderStroke(
+                1.dp,
+                MaterialTheme
+                    .colorScheme
+                    .outlineVariant
+                    .copy(alpha = 0.5f),
+            ),
     ) {
         Text(
             text =

@@ -27,11 +27,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.domandev.kscp.data.repository.GuardianPatient
 import com.domandev.kscp.data.repository.GuardianPatientRepository
 import com.domandev.kscp.ui.components.CareOutlinedCard
+import com.domandev.kscp.data.repository.GuardianSurveyRepository
 
 @Composable
 fun GuardianPatientsScreen(
     patientRepository:
         GuardianPatientRepository,
+    surveyRepository:
+        GuardianSurveyRepository,
     onPatientDetail:
         (String) -> Unit,
     refreshKey:
@@ -45,7 +48,11 @@ fun GuardianPatientsScreen(
             factory =
                 GuardianPatientsViewModel
                     .Factory(
-                        patientRepository,
+                        patientRepository =
+                            patientRepository,
+
+                        surveyRepository =
+                            surveyRepository,
                     ),
         )
 
@@ -78,23 +85,24 @@ fun GuardianPatientsScreen(
         modifier = modifier,
     )
 
-    if (uiState.isCreateDialogOpen) {
-        GuardianPatientCreateDialog(
+    if (
+        uiState.isCreateDialogOpen
+    ) {
+        GuardianPatientRegistrationDialog(
             form =
                 uiState.createForm,
+
+            currentStep =
+                uiState.registrationStep,
+
+            stepErrors =
+                uiState.registrationErrors,
+
             isSaving =
                 uiState.isCreating,
+
             errorMessage =
                 uiState.createErrorMessage,
-            onFormChange =
-                viewModel::updateCreateForm,
-            onConfirm =
-                viewModel::createPatient,
-            onDismiss =
-                viewModel::closeCreateDialog,
-
-            showDraftActions =
-                true,
 
             isDraftLoading =
                 uiState.isDraftLoading,
@@ -111,6 +119,18 @@ fun GuardianPatientsScreen(
             draftStatusMessage =
                 uiState.draftStatusMessage,
 
+            onFormChange =
+                viewModel::
+                    updateCreateForm,
+
+            onPrevious =
+                viewModel::
+                    previousRegistrationStep,
+
+            onNext =
+                viewModel::
+                    nextRegistrationStep,
+
             onSaveDraft =
                 viewModel::
                     saveRegistrationDraft,
@@ -118,6 +138,10 @@ fun GuardianPatientsScreen(
             onDeleteDraft =
                 viewModel::
                     deleteRegistrationDraft,
+
+            onDismiss =
+                viewModel::
+                    closeCreateDialog,
         )
     }
 

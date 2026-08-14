@@ -7,6 +7,8 @@ import com.domandev.kscp.data.repository.GuardianPatient
 import com.domandev.kscp.data.repository.GuardianPatientCreateInput
 import com.domandev.kscp.data.repository.GuardianPatientRepository
 import com.domandev.kscp.data.repository.GuardianPatientUpdateInput
+import com.domandev.kscp.data.repository.GuardianPatientRegistrationDraftInput
+import com.domandev.kscp.data.repository.GuardianSurveyRepository
 import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -16,11 +18,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import retrofit2.HttpException
-import com.domandev.kscp.data.repository.GuardianPatientRegistrationDraftInput
+
 
 class GuardianPatientsViewModel(
     private val patientRepository:
         GuardianPatientRepository,
+
+    private val surveyRepository:
+        GuardianSurveyRepository,
 ) : ViewModel() {
 
     private val _uiState =
@@ -165,23 +170,45 @@ class GuardianPatientsViewModel(
 
     fun openCreateDialog() {
         if (
-            _uiState.value.isDraftLoading ||
-            _uiState.value.isCreating
+            _uiState.value
+                .isDraftLoading ||
+            _uiState.value
+                .isCreating
         ) {
             return
         }
 
         _uiState.update {
             it.copy(
-                isCreateDialogOpen = true,
+                isCreateDialogOpen =
+                    true,
+
                 createForm =
-                    GuardianPatientCreateFormState(),
-                createErrorMessage = null,
-                draftStatusMessage = null,
-                hasRegistrationDraft = false,
-                draftUpdatedAt = null,
-                successMessage = null,
-                isDraftLoading = true,
+                    GuardianPatientRegistrationFormState(),
+
+                registrationStep =
+                    0,
+
+                registrationErrors =
+                    emptyList(),
+
+                createErrorMessage =
+                    null,
+
+                draftStatusMessage =
+                    null,
+
+                hasRegistrationDraft =
+                    false,
+
+                draftUpdatedAt =
+                    null,
+
+                successMessage =
+                    null,
+
+                isDraftLoading =
+                    true,
             )
         }
 
@@ -191,10 +218,14 @@ class GuardianPatientsViewModel(
                     patientRepository
                         .getRegistrationDraft()
 
-                if (draft == null) {
+                if (
+                    draft ==
+                    null
+                ) {
                     _uiState.update {
                         it.copy(
-                            isDraftLoading = false,
+                            isDraftLoading =
+                                false,
                         )
                     }
 
@@ -204,38 +235,33 @@ class GuardianPatientsViewModel(
                 _uiState.update {
                     it.copy(
                         createForm =
-                            GuardianPatientCreateFormState(
-                                name =
-                                    draft.name,
-                                birthDate =
-                                    draft.birthDate,
-                                gender =
-                                    draft.gender,
-                                relation =
-                                    draft.relation,
-                                phone =
-                                    draft.phone,
-                                diagnosis =
-                                    draft.diagnosis,
-                                cognitiveStatus =
-                                    draft
-                                        .cognitiveStatus,
-                                mobilityStatus =
-                                    draft
-                                        .mobilityStatus,
-                                address =
-                                    draft.address,
-                                memo =
-                                    draft.memo,
-                            ),
+                            draft
+                                .formData
+                                .toRegistrationFormState(),
+
+                        registrationStep =
+                            draft
+                                .currentStep
+                                .coerceIn(
+                                    0,
+                                    guardianPatientRegistrationSteps
+                                        .lastIndex,
+                                ),
+
+                        registrationErrors =
+                            emptyList(),
+
                         isDraftLoading =
                             false,
+
                         hasRegistrationDraft =
                             true,
+
                         draftUpdatedAt =
                             draft.updatedAt,
+
                         draftStatusMessage =
-                            "임시 저장된 작성 내용을 불러왔습니다.",
+                            "임시 저장된 환자 등록 내용을 불러왔습니다.",
                     )
                 }
             } catch (
@@ -243,7 +269,9 @@ class GuardianPatientsViewModel(
             ) {
                 _uiState.update {
                     it.copy(
-                        isDraftLoading = false,
+                        isDraftLoading =
+                            false,
+
                         createErrorMessage =
                             exception
                                 .toDraftLoadMessage(),
@@ -255,21 +283,37 @@ class GuardianPatientsViewModel(
 
     fun closeCreateDialog() {
         if (
-            _uiState.value.isCreating ||
-            _uiState.value.isDraftLoading ||
-            _uiState.value.isDraftSaving ||
-            _uiState.value.isDraftDeleting
+            _uiState.value
+                .isCreating ||
+            _uiState.value
+                .isDraftLoading ||
+            _uiState.value
+                .isDraftSaving ||
+            _uiState.value
+                .isDraftDeleting
         ) {
             return
         }
 
         _uiState.update {
             it.copy(
-                isCreateDialogOpen = false,
+                isCreateDialogOpen =
+                    false,
+
                 createForm =
-                    GuardianPatientCreateFormState(),
-                createErrorMessage = null,
-                draftStatusMessage = null,
+                    GuardianPatientRegistrationFormState(),
+
+                registrationStep =
+                    0,
+
+                registrationErrors =
+                    emptyList(),
+
+                createErrorMessage =
+                    null,
+
+                draftStatusMessage =
+                    null,
             )
         }
     }
@@ -277,10 +321,13 @@ class GuardianPatientsViewModel(
     fun updateCreateForm(
         transform:
             (
-                GuardianPatientCreateFormState,
-            ) -> GuardianPatientCreateFormState,
+                GuardianPatientRegistrationFormState,
+            ) -> GuardianPatientRegistrationFormState,
     ) {
-        if (_uiState.value.isCreating) {
+        if (
+            _uiState.value
+                .isCreating
+        ) {
             return
         }
 
@@ -290,24 +337,138 @@ class GuardianPatientsViewModel(
                     transform(
                         it.createForm,
                     ),
-                createErrorMessage = null,
+
+                registrationErrors =
+                    emptyList(),
+
+                createErrorMessage =
+                    null,
             )
         }
     }
 
-    fun saveRegistrationDraft() {
+    fun previousRegistrationStep() {
+        val state =
+            _uiState.value
+
         if (
-            _uiState.value.isCreating ||
-            _uiState.value.isDraftSaving ||
-            _uiState.value.isDraftDeleting
+            state.registrationStep <=
+            0 ||
+            state.isCreating ||
+            state.isDraftLoading ||
+            state.isDraftSaving
+        ) {
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                registrationStep =
+                    (
+                        it.registrationStep -
+                            1
+                    )
+                        .coerceAtLeast(
+                            0,
+                        ),
+
+                registrationErrors =
+                    emptyList(),
+
+                createErrorMessage =
+                    null,
+            )
+        }
+    }
+
+    fun nextRegistrationStep() {
+        val state =
+            _uiState.value
+
+        if (
+            state.isCreating ||
+            state.isDraftLoading ||
+            state.isDraftSaving ||
+            state.isDraftDeleting
+        ) {
+            return
+        }
+
+        val step =
+            guardianPatientRegistrationSteps[
+                state.registrationStep
+                    .coerceIn(
+                        0,
+                        guardianPatientRegistrationSteps
+                            .lastIndex,
+                    )
+            ]
+
+        val errors =
+            state.createForm
+                .validateRegistrationStep(
+                    step,
+                )
+
+        if (
+            errors.isNotEmpty()
+        ) {
+            _uiState.update {
+                it.copy(
+                    registrationErrors =
+                        errors,
+
+                    createErrorMessage =
+                        null,
+                )
+            }
+
+            return
+        }
+
+        if (
+            state.registrationStep <
+            guardianPatientRegistrationSteps
+                .lastIndex
+        ) {
+            _uiState.update {
+                it.copy(
+                    registrationStep =
+                        it.registrationStep +
+                            1,
+
+                    registrationErrors =
+                        emptyList(),
+
+                    createErrorMessage =
+                        null,
+                )
+            }
+
+            return
+        }
+
+        createPatientWithSurvey()
+    }
+
+    fun saveRegistrationDraft() {
+        val state =
+            _uiState.value
+
+        if (
+            state.isCreating ||
+            state.isDraftSaving ||
+            state.isDraftDeleting
         ) {
             return
         }
 
         val form =
-            _uiState.value.createForm
+            state.createForm
 
-        if (!form.hasAnyInput()) {
+        if (
+            !form.hasAnyRegistrationInput()
+        ) {
             _uiState.update {
                 it.copy(
                     createErrorMessage =
@@ -321,9 +482,14 @@ class GuardianPatientsViewModel(
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
-                    isDraftSaving = true,
-                    createErrorMessage = null,
-                    draftStatusMessage = null,
+                    isDraftSaving =
+                        true,
+
+                    createErrorMessage =
+                        null,
+
+                    draftStatusMessage =
+                        null,
                 )
             }
 
@@ -332,38 +498,27 @@ class GuardianPatientsViewModel(
                     patientRepository
                         .saveRegistrationDraft(
                             GuardianPatientRegistrationDraftInput(
-                                name =
-                                    form.name,
-                                birthDate =
-                                    form.birthDate,
-                                gender =
-                                    form.gender,
-                                relation =
-                                    form.relation,
-                                phone =
-                                    form.phone,
-                                diagnosis =
-                                    form.diagnosis,
-                                cognitiveStatus =
-                                    form.cognitiveStatus,
-                                mobilityStatus =
-                                    form.mobilityStatus,
-                                address =
-                                    form.address,
-                                memo =
-                                    form.memo,
+                                formData =
+                                    form.toRegistrationJson(),
+
+                                currentStep =
+                                    state.registrationStep,
                             ),
                         )
 
                 _uiState.update {
                     it.copy(
-                        isDraftSaving = false,
+                        isDraftSaving =
+                            false,
+
                         hasRegistrationDraft =
                             true,
+
                         draftUpdatedAt =
                             draft.updatedAt,
+
                         draftStatusMessage =
-                            "작성 중인 환자 정보를 임시 저장했습니다.",
+                            "현재 단계까지의 환자 등록 내용을 임시 저장했습니다.",
                     )
                 }
             } catch (
@@ -371,7 +526,9 @@ class GuardianPatientsViewModel(
             ) {
                 _uiState.update {
                     it.copy(
-                        isDraftSaving = false,
+                        isDraftSaving =
+                            false,
+
                         createErrorMessage =
                             exception
                                 .toDraftSaveMessage(),
@@ -382,10 +539,13 @@ class GuardianPatientsViewModel(
     }
 
     fun deleteRegistrationDraft() {
+        val state =
+            _uiState.value
+
         if (
-            _uiState.value.isCreating ||
-            _uiState.value.isDraftSaving ||
-            _uiState.value.isDraftDeleting
+            state.isCreating ||
+            state.isDraftSaving ||
+            state.isDraftDeleting
         ) {
             return
         }
@@ -393,9 +553,14 @@ class GuardianPatientsViewModel(
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
-                    isDraftDeleting = true,
-                    createErrorMessage = null,
-                    draftStatusMessage = null,
+                    isDraftDeleting =
+                        true,
+
+                    createErrorMessage =
+                        null,
+
+                    draftStatusMessage =
+                        null,
                 )
             }
 
@@ -405,12 +570,24 @@ class GuardianPatientsViewModel(
 
                 _uiState.update {
                     it.copy(
-                        isDraftDeleting = false,
+                        isDraftDeleting =
+                            false,
+
                         hasRegistrationDraft =
                             false,
-                        draftUpdatedAt = null,
+
+                        draftUpdatedAt =
+                            null,
+
                         createForm =
-                            GuardianPatientCreateFormState(),
+                            GuardianPatientRegistrationFormState(),
+
+                        registrationStep =
+                            0,
+
+                        registrationErrors =
+                            emptyList(),
+
                         draftStatusMessage =
                             "임시 저장 내용을 삭제했습니다.",
                     )
@@ -420,7 +597,9 @@ class GuardianPatientsViewModel(
             ) {
                 _uiState.update {
                     it.copy(
-                        isDraftDeleting = false,
+                        isDraftDeleting =
+                            false,
+
                         createErrorMessage =
                             exception
                                 .toDraftDeleteMessage(),
@@ -430,63 +609,114 @@ class GuardianPatientsViewModel(
         }
     }
 
-    fun createPatient() {
-        if (_uiState.value.isCreating) {
+    private fun createPatientWithSurvey() {
+        val state =
+            _uiState.value
+
+        if (
+            state.isCreating
+        ) {
             return
         }
 
         val form =
-            _uiState.value.createForm
+            state.createForm
 
-        val validationMessage =
-            form.validate()
+        val firstInvalidStep =
+            guardianPatientRegistrationSteps
+                .indexOfFirst {
+                    step ->
 
-        if (validationMessage != null) {
+                    form
+                        .validateRegistrationStep(
+                            step,
+                        )
+                        .isNotEmpty()
+                }
+
+        if (
+            firstInvalidStep >=
+            0
+        ) {
+            val errors =
+                form.validateRegistrationStep(
+                    guardianPatientRegistrationSteps[
+                        firstInvalidStep
+                    ],
+                )
+
             _uiState.update {
                 it.copy(
+                    registrationStep =
+                        firstInvalidStep,
+
+                    registrationErrors =
+                        errors,
+
                     createErrorMessage =
-                        validationMessage,
+                        "필수 입력값을 다시 확인해 주세요.",
                 )
             }
+
             return
         }
 
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
-                    isCreating = true,
-                    createErrorMessage = null,
-                    successMessage = null,
+                    isCreating =
+                        true,
+
+                    registrationErrors =
+                        emptyList(),
+
+                    createErrorMessage =
+                        null,
+
+                    successMessage =
+                        null,
                 )
             }
 
+            var createdPatient:
+                GuardianPatient? =
+                null
+
             try {
-                val createdPatient =
+                /*
+                * 1. 환자 생성
+                */
+                createdPatient =
                     patientRepository
                         .createPatient(
-                            GuardianPatientCreateInput(
-                                name = form.name,
-                                birthDate =
-                                    form.birthDate,
-                                gender =
-                                    form.gender,
-                                relation =
-                                    form.relation,
-                                phone =
-                                    form.phone,
-                                diagnosis =
-                                    form.diagnosis,
-                                cognitiveStatus =
-                                    form.cognitiveStatus,
-                                mobilityStatus =
-                                    form.mobilityStatus,
-                                address =
-                                    form.address,
-                                memo =
-                                    form.memo,
-                            ),
+                            form.toPatientCreateInput(),
                         )
-                
+
+                /*
+                * 2. 현재 활성 설문 조회
+                */
+                val activeSurvey =
+                    surveyRepository
+                        .getActiveSurvey()
+
+                /*
+                * 3. 같은 등록 Form에서 만든 설문 답변 제출
+                */
+                surveyRepository
+                    .submitSurvey(
+                        surveyId =
+                            activeSurvey.id,
+
+                        patientId =
+                            createdPatient.id,
+
+                        answers =
+                            form.toSurveyAnswers(),
+                    )
+
+                /*
+                * 4. 등록 성공 후 임시저장 정리
+                */
                 val draftCleanupFailed =
                     try {
                         patientRepository
@@ -498,7 +728,7 @@ class GuardianPatientsViewModel(
                     ) {
                         true
                     }
-    
+
                 val refreshedPatients =
                     try {
                         patientRepository
@@ -522,11 +752,22 @@ class GuardianPatientsViewModel(
                     it.copy(
                         patients =
                             refreshedPatients,
-                        isCreating = false,
+
+                        isCreating =
+                            false,
+
                         isCreateDialogOpen =
                             false,
+
                         createForm =
-                            GuardianPatientCreateFormState(),
+                            GuardianPatientRegistrationFormState(),
+
+                        registrationStep =
+                            0,
+
+                        registrationErrors =
+                            emptyList(),
+
                         hasRegistrationDraft =
                             draftCleanupFailed,
 
@@ -537,23 +778,58 @@ class GuardianPatientsViewModel(
                             null,
 
                         successMessage =
-                            if (draftCleanupFailed) {
-                                "${createdPatient.name} 환자를 등록했습니다. 다만 임시 저장 데이터 정리에 실패했습니다."
+                            if (
+                                draftCleanupFailed
+                            ) {
+                                "${createdPatient.name} 환자 등록과 설문 저장은 완료되었지만 임시 저장 데이터 정리에 실패했습니다."
                             } else {
-                                "${createdPatient.name} 환자를 등록했습니다."
+                                "${createdPatient.name} 환자 등록과 설문 저장이 완료되었습니다."
                             },
-                        hasLoaded = true,
+
+                        hasLoaded =
+                            true,
                     )
                 }
             } catch (
                 exception: Exception
             ) {
+                /*
+                * Web과 동일한 롤백 정책:
+                * 환자 생성까지 성공했는데 설문 저장 단계에서 실패한 경우
+                * 설문 없는 고아 환자가 남지 않도록 생성 환자를 삭제한다.
+                */
+                var rollbackFailed =
+                    false
+
+                createdPatient
+                    ?.let {
+                        patient ->
+
+                        try {
+                            patientRepository
+                                .deletePatient(
+                                    patientId =
+                                        patient.id,
+                                )
+                        } catch (
+                            _: Exception
+                        ) {
+                            rollbackFailed =
+                                true
+                        }
+                    }
+
                 _uiState.update {
                     it.copy(
-                        isCreating = false,
+                        isCreating =
+                            false,
+
                         createErrorMessage =
                             exception
-                                .toCreateMessage(),
+                                .toRegistrationSubmitMessage(
+                                    rollbackFailed =
+                                        rollbackFailed,
+                                ),
                     )
                 }
             }
@@ -940,6 +1216,9 @@ class GuardianPatientsViewModel(
     class Factory(
         private val patientRepository:
             GuardianPatientRepository,
+
+        private val surveyRepository:
+            GuardianSurveyRepository,
     ) : ViewModelProvider.Factory {
 
         @Suppress("UNCHECKED_CAST")
@@ -955,7 +1234,11 @@ class GuardianPatientsViewModel(
                     )
             ) {
                 return GuardianPatientsViewModel(
-                    patientRepository,
+                    patientRepository =
+                        patientRepository,
+
+                    surveyRepository =
+                        surveyRepository,
                 ) as T
             }
 
@@ -1162,5 +1445,51 @@ private fun Exception.toDraftDeleteMessage():
 
         else ->
             "임시 저장 내용을 삭제하는 중 오류가 발생했습니다."
+    }
+}
+
+private fun Exception
+    .toRegistrationSubmitMessage(
+        rollbackFailed:
+            Boolean,
+    ): String {
+
+    val baseMessage =
+        when (
+            this
+        ) {
+            is IOException ->
+                "환자 등록 또는 설문 저장 중 서버에 연결할 수 없습니다."
+
+            is HttpException ->
+                when (
+                    code()
+                ) {
+                    401, 403 ->
+                        "환자를 등록할 권한이 없거나 로그인 정보가 만료되었습니다."
+
+                    404 ->
+                        "현재 활성화된 환자 설문을 찾을 수 없습니다."
+
+                    409 ->
+                        "현재 상태에서는 환자 설문을 저장할 수 없습니다."
+
+                    422 ->
+                        "입력한 환자 또는 설문 정보의 형식을 확인해 주세요."
+
+                    else ->
+                        "환자 등록 또는 설문 저장에 실패했습니다."
+                }
+
+            else ->
+                "환자 등록 또는 설문 저장 중 오류가 발생했습니다."
+        }
+
+    return if (
+        rollbackFailed
+    ) {
+        "$baseMessage 생성된 환자의 자동 정리에도 실패했으므로 환자 목록을 확인해 주세요."
+    } else {
+        "$baseMessage 입력 내용을 확인한 뒤 다시 시도해 주세요."
     }
 }

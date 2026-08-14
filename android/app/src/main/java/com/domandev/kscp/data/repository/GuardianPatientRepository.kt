@@ -43,6 +43,11 @@ data class GuardianPatientCreateInput(
     val mobilityStatus: String?,
     val address: String?,
     val memo: String?,
+    val profile:
+            JsonObject =
+            JsonObject(
+                emptyMap(),
+            ),
 )
 
 data class GuardianPatientUpdateInput(
@@ -59,30 +64,22 @@ data class GuardianPatientUpdateInput(
 )
 
 data class GuardianPatientRegistrationDraftInput(
-    val name: String,
-    val birthDate: String,
-    val gender: String,
-    val relation: String,
-    val phone: String,
-    val diagnosis: String,
-    val cognitiveStatus: String,
-    val mobilityStatus: String,
-    val address: String,
-    val memo: String,
+    val formData:
+        JsonObject,
+
+    val currentStep:
+        Int,
 )
 
 data class GuardianPatientRegistrationDraft(
-    val name: String,
-    val birthDate: String,
-    val gender: String,
-    val relation: String,
-    val phone: String,
-    val diagnosis: String,
-    val cognitiveStatus: String,
-    val mobilityStatus: String,
-    val address: String,
-    val memo: String,
-    val updatedAt: String,
+    val formData:
+        JsonObject,
+
+    val currentStep:
+        Int,
+
+    val updatedAt:
+        String,
 )
 
 class GuardianPatientRepository(
@@ -145,6 +142,8 @@ class GuardianPatientRepository(
                     memo =
                         input.memo
                             .normalizedOrNull(),
+                    profile =
+                        input.profile,
                 ),
             )
             .toDomain()
@@ -249,65 +248,21 @@ class GuardianPatientRepository(
         input:
             GuardianPatientRegistrationDraftInput,
     ): GuardianPatientRegistrationDraft {
-        val formData =
-            buildJsonObject {
-                put(
-                    "name",
-                    input.name,
-                )
-
-                put(
-                    "birth_date",
-                    input.birthDate,
-                )
-
-                put(
-                    "gender",
-                    input.gender,
-                )
-
-                put(
-                    "relation",
-                    input.relation,
-                )
-
-                put(
-                    "phone",
-                    input.phone,
-                )
-
-                put(
-                    "diagnosis",
-                    input.diagnosis,
-                )
-
-                put(
-                    "cognitive_status",
-                    input.cognitiveStatus,
-                )
-
-                put(
-                    "mobility_status",
-                    input.mobilityStatus,
-                )
-
-                put(
-                    "address",
-                    input.address,
-                )
-
-                put(
-                    "memo",
-                    input.memo,
-                )
-            }
 
         return guardianApi
             .savePatientRegistrationDraft(
                 GuardianPatientRegistrationDraftUpsertDto(
-                    surveyId = null,
-                    formData = formData,
-                    currentStep = 0,
+                    surveyId =
+                        null,
+
+                    formData =
+                        input.formData,
+
+                    currentStep =
+                        input.currentStep
+                            .coerceAtLeast(
+                                0,
+                            ),
                 ),
             )
             .toDomain()
@@ -383,58 +338,15 @@ private fun kotlinx.serialization.json.JsonObjectBuilder
 private fun GuardianPatientRegistrationDraftDto
     .toDomain():
     GuardianPatientRegistrationDraft {
+
     return GuardianPatientRegistrationDraft(
-        name =
-            formData.stringValue(
-                "name",
-            ),
-        birthDate =
-            formData.stringValue(
-                "birth_date",
-            ),
-        gender =
-            formData.stringValue(
-                "gender",
-            ),
-        relation =
-            formData.stringValue(
-                "relation",
-            ),
-        phone =
-            formData.stringValue(
-                "phone",
-            ),
-        diagnosis =
-            formData.stringValue(
-                "diagnosis",
-            ),
-        cognitiveStatus =
-            formData.stringValue(
-                "cognitive_status",
-            ),
-        mobilityStatus =
-            formData.stringValue(
-                "mobility_status",
-            ),
-        address =
-            formData.stringValue(
-                "address",
-            ),
-        memo =
-            formData.stringValue(
-                "memo",
-            ),
+        formData =
+            formData,
+
+        currentStep =
+            currentStep,
+
         updatedAt =
             updatedAt,
     )
-}
-
-private fun JsonObject.stringValue(
-    key: String,
-): String {
-    return (
-        this[key] as? JsonPrimitive
-    )
-        ?.contentOrNull
-        .orEmpty()
 }

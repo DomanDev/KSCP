@@ -42,8 +42,15 @@ data class GuardianPatientsUiState(
         Boolean = false,
 
     val createForm:
-        GuardianPatientCreateFormState =
-        GuardianPatientCreateFormState(),
+        GuardianPatientRegistrationFormState =
+        GuardianPatientRegistrationFormState(),
+
+    val registrationStep:
+        Int = 0,
+
+    val registrationErrors:
+        List<String> =
+        emptyList(),
 
     val isCreating:
         Boolean = false,

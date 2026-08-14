@@ -19,6 +19,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -40,31 +44,30 @@ import java.util.Locale
 fun NotificationScreen(
     uiState:
         NotificationUiState,
-
     onRefresh:
         () -> Unit,
-
     onFilterSelect:
         (NotificationFilter) -> Unit,
-
     onNotificationSelect:
         (String) -> Unit,
-
     onMarkAllRead:
         () -> Unit,
-
     onCloseDetail:
         () -> Unit,
-
     canOpenRelated:
         (InAppNotification) -> Boolean,
-
     onOpenRelated:
         (InAppNotification) -> Unit,
-
     modifier:
         Modifier = Modifier,
 ) {
+    var showMarkAllReadConfirmDialog
+        by rememberSaveable {
+            mutableStateOf(
+                false,
+            )
+        }
+
     Column(
         modifier =
             modifier
@@ -91,8 +94,10 @@ fun NotificationScreen(
                 ),
         ) {
             Button(
-                onClick =
-                    onMarkAllRead,
+                onClick = {
+                    showMarkAllReadConfirmDialog =
+                        true
+                },
 
                 enabled =
                     uiState.unreadCount >
@@ -101,7 +106,14 @@ fun NotificationScreen(
                             .isMarkingAllRead,
             ) {
                 Text(
-                    "모두 읽음",
+                    if (
+                        uiState
+                            .isMarkingAllRead
+                    ) {
+                        "처리 중"
+                    } else {
+                        "모두 읽음"
+                    },
                 )
             }
 
@@ -249,6 +261,77 @@ fun NotificationScreen(
         }
     }
 
+    if (
+        showMarkAllReadConfirmDialog
+    ) {
+        AlertDialog(
+            onDismissRequest = {
+                if (
+                    !uiState
+                        .isMarkingAllRead
+                ) {
+                    showMarkAllReadConfirmDialog =
+                        false
+                }
+            },
+
+            title = {
+                Text(
+                    text =
+                        "모든 알림을 읽음 처리할까요?",
+
+                    fontWeight =
+                        FontWeight.Bold,
+                )
+            },
+
+            text = {
+                Text(
+                    text =
+                        "현재 미확인 알림 ${uiState.unreadCount}건이 모두 읽음 상태로 변경됩니다.",
+                )
+            },
+
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showMarkAllReadConfirmDialog =
+                            false
+
+                        onMarkAllRead()
+                    },
+
+                    enabled =
+                        uiState.unreadCount >
+                        0 &&
+                            !uiState
+                                .isMarkingAllRead,
+                ) {
+                    Text(
+                        "모두 읽음",
+                    )
+                }
+            },
+
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showMarkAllReadConfirmDialog =
+                            false
+                    },
+
+                    enabled =
+                        !uiState
+                            .isMarkingAllRead,
+                ) {
+                    Text(
+                        "취소",
+                    )
+                }
+            },
+        )
+    }
+    
     uiState.selectedNotification
         ?.let {
             notification ->
@@ -808,25 +891,6 @@ private fun NotificationDetailDialog(
                             .colorScheme
                             .onSurfaceVariant,
                 )
-
-                if (
-                    canOpenRelated
-                ) {
-                    Text(
-                        text =
-                            "이 알림과 관련된 화면으로 바로 이동할 수 있습니다.",
-
-                        style =
-                            MaterialTheme
-                                .typography
-                                .bodySmall,
-
-                        color =
-                            MaterialTheme
-                                .colorScheme
-                                .onSurfaceVariant,
-                    )
-                }
             }
         },
 

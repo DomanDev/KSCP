@@ -380,64 +380,6 @@ fun GuardianPatientCreateDialog(
                 item {
                     OutlinedTextField(
                         value =
-                            form.cognitiveStatus,
-                        onValueChange = {
-                            value ->
-                            onFormChange {
-                                it.copy(
-                                    cognitiveStatus =
-                                        value,
-                                )
-                            }
-                        },
-                        modifier =
-                            Modifier.fillMaxWidth(),
-                        label = {
-                            Text("인지 상태")
-                        },
-                        placeholder = {
-                            Text(
-                                "예: 정상, 경도 저하",
-                            )
-                        },
-                        enabled =
-                            !isSaving,
-                        singleLine = true,
-                    )
-                }
-
-                item {
-                    OutlinedTextField(
-                        value =
-                            form.mobilityStatus,
-                        onValueChange = {
-                            value ->
-                            onFormChange {
-                                it.copy(
-                                    mobilityStatus =
-                                        value,
-                                )
-                            }
-                        },
-                        modifier =
-                            Modifier.fillMaxWidth(),
-                        label = {
-                            Text("거동 상태")
-                        },
-                        placeholder = {
-                            Text(
-                                "예: 독립 보행 가능",
-                            )
-                        },
-                        enabled =
-                            !isSaving,
-                        singleLine = true,
-                    )
-                }
-
-                item {
-                    OutlinedTextField(
-                        value =
                             form.address,
                         onValueChange = {
                             value ->

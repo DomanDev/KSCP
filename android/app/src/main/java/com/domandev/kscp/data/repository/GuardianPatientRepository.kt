@@ -51,16 +51,24 @@ data class GuardianPatientCreateInput(
 )
 
 data class GuardianPatientUpdateInput(
-    val name: String,
-    val birthDate: String?,
-    val gender: String?,
-    val relation: String?,
-    val phone: String?,
-    val diagnosis: String?,
-    val cognitiveStatus: String?,
-    val mobilityStatus: String?,
-    val address: String?,
-    val memo: String?,
+    val name:
+        String,
+    val birthDate:
+        String?,
+    val gender:
+        String?,
+    val relation:
+        String?,
+    val phone:
+        String?,
+    val diagnosis:
+        String?,
+    val address:
+        String?,
+    val memo:
+        String?,
+    val currentProfile:
+        JsonObject,
 )
 
 data class GuardianPatientRegistrationDraftInput(
@@ -187,19 +195,6 @@ class GuardianPatientRepository(
                     key = "diagnosis",
                     value = input.diagnosis,
                 )
-
-                putNullableString(
-                    key = "cognitive_status",
-                    value =
-                        input.cognitiveStatus,
-                )
-
-                putNullableString(
-                    key = "mobility_status",
-                    value =
-                        input.mobilityStatus,
-                )
-
                 putNullableString(
                     key = "address",
                     value = input.address,
@@ -209,6 +204,11 @@ class GuardianPatientRepository(
                     key = "memo",
                     value = input.memo,
                 )
+                put(
+                    "profile",
+                    input.toUpdatedBasicProfile(),
+                )
+                
             }
 
         return guardianApi
@@ -305,6 +305,95 @@ private fun GuardianPatientDto.toDomain():
         createdAt = createdAt,
         updatedAt = updatedAt,
     )
+}
+
+private fun GuardianPatientUpdateInput
+    .toUpdatedBasicProfile():
+    JsonObject {
+
+    return buildJsonObject {
+        currentProfile.forEach {
+            (
+                key,
+                value,
+            ) ->
+
+            put(
+                key,
+                value,
+            )
+        }
+
+        put(
+            "name",
+            JsonPrimitive(
+                name.trim(),
+            ),
+        )
+
+        put(
+            "birthDate",
+            JsonPrimitive(
+                birthDate
+                    ?.trim()
+                    .orEmpty(),
+            ),
+        )
+
+        put(
+            "gender",
+            JsonPrimitive(
+                gender
+                    ?.trim()
+                    .orEmpty(),
+            ),
+        )
+
+        put(
+            "relation",
+            JsonPrimitive(
+                relation
+                    ?.trim()
+                    .orEmpty(),
+            ),
+        )
+
+        put(
+            "phone",
+            JsonPrimitive(
+                phone
+                    ?.trim()
+                    .orEmpty(),
+            ),
+        )
+
+        put(
+            "diagnosis",
+            JsonPrimitive(
+                diagnosis
+                    ?.trim()
+                    .orEmpty(),
+            ),
+        )
+
+        put(
+            "address",
+            JsonPrimitive(
+                address
+                    ?.trim()
+                    .orEmpty(),
+            ),
+        )
+
+        put(
+            "specialNote",
+            JsonPrimitive(
+                memo
+                    ?.trim()
+                    .orEmpty(),
+            ),
+        )
+    }
 }
 
 private fun String?

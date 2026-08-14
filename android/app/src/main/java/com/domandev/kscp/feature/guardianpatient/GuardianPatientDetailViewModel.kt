@@ -395,6 +395,10 @@ class GuardianPatientDetailViewModel(
         val form =
             state.editForm
 
+        val currentPatient =
+            state.patient
+                ?: return
+
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -436,18 +440,15 @@ class GuardianPatientDetailViewModel(
                                     diagnosis =
                                         form.diagnosis,
 
-                                    cognitiveStatus =
-                                        form.cognitiveStatus,
-
-                                    mobilityStatus =
-                                        form.mobilityStatus,
-
                                     address =
                                         form.address,
 
                                     memo =
                                         form.memo,
-                                ),
+
+                                    currentProfile =
+                                        currentPatient.profile,
+                                )
                         )
 
                 _uiState.update {

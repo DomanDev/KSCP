@@ -3,16 +3,22 @@ package com.domandev.kscp.feature.guardianpatient
 import com.domandev.kscp.data.repository.GuardianPatient
 
 data class GuardianPatientCreateFormState(
-    val name: String = "",
-    val birthDate: String = "",
-    val gender: String = "",
-    val relation: String = "",
-    val phone: String = "",
-    val diagnosis: String = "",
-    val cognitiveStatus: String = "",
-    val mobilityStatus: String = "",
-    val address: String = "",
-    val memo: String = "",
+    val name:
+        String = "",
+    val birthDate:
+        String = "",
+    val gender:
+        String = "",
+    val relation:
+        String = "",
+    val phone:
+        String = "",
+    val diagnosis:
+        String = "",
+    val address:
+        String = "",
+    val memo:
+        String = "",
 )
 
 data class GuardianPatientsUiState(

@@ -903,6 +903,17 @@ class GuardianPatientsViewModel(
         val form =
             _uiState.value.editForm
 
+        val currentPatient =
+            _uiState.value
+                .patients
+                .firstOrNull {
+                    patient ->
+
+                    patient.id ==
+                        patientId
+                }
+                ?: return
+
         val validationMessage =
             form.validate()
 
@@ -935,24 +946,30 @@ class GuardianPatientsViewModel(
                                 GuardianPatientUpdateInput(
                                     name =
                                         form.name,
+
                                     birthDate =
                                         form.birthDate,
+
                                     gender =
                                         form.gender,
+
                                     relation =
                                         form.relation,
+
                                     phone =
                                         form.phone,
+
                                     diagnosis =
                                         form.diagnosis,
-                                    cognitiveStatus =
-                                        form.cognitiveStatus,
-                                    mobilityStatus =
-                                        form.mobilityStatus,
+
                                     address =
                                         form.address,
+
                                     memo =
                                         form.memo,
+
+                                    currentProfile =
+                                        currentPatient.profile,
                                 ),
                         )
 
@@ -1251,24 +1268,29 @@ class GuardianPatientsViewModel(
 
 internal fun GuardianPatient.toFormState():
     GuardianPatientCreateFormState {
+
     return GuardianPatientCreateFormState(
-        name = name,
+        name =
+            name,
+
         birthDate =
             birthDate.orEmpty(),
+
         gender =
             gender.orEmpty(),
+
         relation =
             relation.orEmpty(),
+
         phone =
             phone.orEmpty(),
+
         diagnosis =
             diagnosis.orEmpty(),
-        cognitiveStatus =
-            cognitiveStatus.orEmpty(),
-        mobilityStatus =
-            mobilityStatus.orEmpty(),
+
         address =
             address.orEmpty(),
+
         memo =
             memo.orEmpty(),
     )
@@ -1312,22 +1334,6 @@ internal fun GuardianPatientCreateFormState
 
     if (diagnosis.trim().length > 255) {
         return "진단 정보는 255자 이내로 입력해 주세요."
-    }
-
-    if (
-        cognitiveStatus
-            .trim()
-            .length > 50
-    ) {
-        return "인지 상태는 50자 이내로 입력해 주세요."
-    }
-
-    if (
-        mobilityStatus
-            .trim()
-            .length > 50
-    ) {
-        return "거동 상태는 50자 이내로 입력해 주세요."
     }
 
     if (address.trim().length > 255) {
@@ -1376,8 +1382,6 @@ private fun GuardianPatientCreateFormState
         relation,
         phone,
         diagnosis,
-        cognitiveStatus,
-        mobilityStatus,
         address,
         memo,
     ).any {

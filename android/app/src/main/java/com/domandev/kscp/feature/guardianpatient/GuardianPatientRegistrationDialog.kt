@@ -17,6 +17,15 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,6 +42,55 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+
+private data class RegistrationFieldNavigation(
+    val focusRequester:
+        FocusRequester,
+
+    val bringIntoViewRequester:
+        BringIntoViewRequester,
+)
+
+private class RegistrationValidationUi(
+    private val navigation:
+        Map<
+            GuardianPatientRegistrationField,
+            RegistrationFieldNavigation,
+        >,
+
+    private val invalidFields:
+        Set<GuardianPatientRegistrationField>,
+) {
+    fun modifier(
+        field:
+            GuardianPatientRegistrationField,
+    ): Modifier {
+
+        val target =
+            checkNotNull(
+                navigation[
+                    field
+                ],
+            )
+
+        return Modifier
+            .bringIntoViewRequester(
+                target.bringIntoViewRequester,
+            )
+            .focusRequester(
+                target.focusRequester,
+            )
+    }
+
+    fun isError(
+        field:
+            GuardianPatientRegistrationField,
+    ): Boolean {
+
+        return field in
+            invalidFields
+    }
+}
 
 @Composable
 fun GuardianPatientRegistrationDialog(
@@ -106,6 +164,97 @@ fun GuardianPatientRegistrationDialog(
             isDraftSaving ||
             isDraftDeleting
 
+    val listState =
+        rememberLazyListState()
+
+    val focusManager =
+        LocalFocusManager.current
+
+    val fieldNavigation =
+        remember {
+            GuardianPatientRegistrationField
+                .entries
+                .associateWith {
+                    RegistrationFieldNavigation(
+                        focusRequester =
+                            FocusRequester(),
+
+                        bringIntoViewRequester =
+                            BringIntoViewRequester(),
+                    )
+                }
+        }
+
+    val currentValidationIssues =
+        if (
+            stepErrors.isNotEmpty()
+        ) {
+            form.registrationValidationIssues(
+                step,
+            )
+        } else {
+            emptyList()
+        }
+
+    val invalidFields =
+        currentValidationIssues
+            .mapTo(
+                mutableSetOf(),
+            ) {
+                it.field
+            }
+
+    val validationUi =
+        RegistrationValidationUi(
+            navigation =
+                fieldNavigation,
+
+            invalidFields =
+                invalidFields,
+        )
+
+    LaunchedEffect(
+        normalizedStep,
+    ) {
+        focusManager.clearFocus()
+
+        listState.scrollToItem(
+            index =
+                0,
+        )
+    }
+
+    LaunchedEffect(
+        normalizedStep,
+        stepErrors,
+    ) {
+        if (
+            stepErrors.isEmpty()
+        ) {
+            return@LaunchedEffect
+        }
+
+        val firstInvalidField =
+            form.firstInvalidRegistrationField(
+                step,
+            )
+                ?: return@LaunchedEffect
+
+        val target =
+            fieldNavigation[
+                firstInvalidField
+            ]
+                ?: return@LaunchedEffect
+
+        target
+            .focusRequester
+            .requestFocus()
+
+        target
+            .bringIntoViewRequester
+            .bringIntoView()
+    }
+
     AlertDialog(
         onDismissRequest = {
             if (
@@ -135,6 +284,9 @@ fun GuardianPatientRegistrationDialog(
 
         text = {
             LazyColumn(
+                state =
+                    listState,
+
                 modifier =
                     Modifier.heightIn(
                         max =
@@ -293,6 +445,9 @@ fun GuardianPatientRegistrationDialog(
                                 form =
                                     form,
 
+                                validationUi =
+                                    validationUi,
+
                                 onFormChange =
                                     onFormChange,
                             )
@@ -301,6 +456,9 @@ fun GuardianPatientRegistrationDialog(
                             ContactRegistrationStep(
                                 form =
                                     form,
+
+                                validationUi =
+                                    validationUi,
 
                                 onFormChange =
                                     onFormChange,
@@ -311,6 +469,9 @@ fun GuardianPatientRegistrationDialog(
                                 form =
                                     form,
 
+                                validationUi =
+                                    validationUi,
+
                                 onFormChange =
                                     onFormChange,
                             )
@@ -319,6 +480,9 @@ fun GuardianPatientRegistrationDialog(
                             HealthRegistrationStep(
                                 form =
                                     form,
+
+                                validationUi =
+                                    validationUi,
 
                                 onFormChange =
                                     onFormChange,
@@ -347,6 +511,9 @@ fun GuardianPatientRegistrationDialog(
                                 form =
                                     form,
 
+                                validationUi =
+                                    validationUi,
+
                                 onFormChange =
                                     onFormChange,
                             )
@@ -355,6 +522,9 @@ fun GuardianPatientRegistrationDialog(
                             WorkRegistrationStep(
                                 form =
                                     form,
+
+                                validationUi =
+                                    validationUi,
 
                                 onFormChange =
                                     onFormChange,
@@ -572,6 +742,24 @@ private fun RegistrationStepHeader(
             )
         }
 
+        Text(
+            text =
+                "* 표시 항목은 필수 입력입니다.",
+
+            style =
+                MaterialTheme
+                    .typography
+                    .bodySmall,
+
+            color =
+                MaterialTheme
+                    .colorScheme
+                    .primary,
+
+            fontWeight =
+                FontWeight.SemiBold,
+        )
+
         Box(
             modifier =
                 Modifier
@@ -666,6 +854,9 @@ private fun BasicRegistrationStep(
     form:
         GuardianPatientRegistrationFormState,
 
+    validationUi:
+        RegistrationValidationUi,
+
     onFormChange:
         (
             (
@@ -680,6 +871,16 @@ private fun BasicRegistrationStep(
 
             value =
                 form.name,
+
+            modifier =
+                validationUi.modifier(
+                    GuardianPatientRegistrationField.NAME,
+                ),
+
+            isError =
+                validationUi.isError(
+                    GuardianPatientRegistrationField.NAME,
+                ),
 
             onValueChange = {
                 value ->
@@ -699,6 +900,16 @@ private fun BasicRegistrationStep(
 
             value =
                 form.birthDate,
+
+            modifier =
+                validationUi.modifier(
+                    GuardianPatientRegistrationField.BIRTH_DATE,
+                ),
+
+            isError =
+                validationUi.isError(
+                    GuardianPatientRegistrationField.BIRTH_DATE,
+                ),
 
             onValueChange = {
                 value ->
@@ -724,6 +935,16 @@ private fun BasicRegistrationStep(
             value =
                 form.gender,
 
+            modifier =
+                validationUi.modifier(
+                    GuardianPatientRegistrationField.GENDER,
+                ),
+
+            isError =
+                validationUi.isError(
+                    GuardianPatientRegistrationField.GENDER,
+                ),
+
             options =
                 listOf(
                     "남",
@@ -748,6 +969,16 @@ private fun BasicRegistrationStep(
 
             value =
                 form.relation,
+
+            modifier =
+                validationUi.modifier(
+                    GuardianPatientRegistrationField.RELATION,
+                ),
+
+            isError =
+                validationUi.isError(
+                    GuardianPatientRegistrationField.RELATION,
+                ),
 
             options =
                 listOf(
@@ -863,10 +1094,30 @@ private fun BasicRegistrationStep(
 
         RegistrationTextArea(
             label =
-                "질환별 주의사항",
+                if (
+                    form.diagnosis
+                        .trim()
+                        .isNotBlank()
+                ) {
+                    "질환별 주의사항 *"
+                } else {
+                    "질환별 주의사항 (진단 입력 시 필수)"
+                },
 
             value =
                 form.diseasePrecaution,
+
+            modifier =
+                validationUi.modifier(
+                    GuardianPatientRegistrationField
+                        .DISEASE_PRECAUTION,
+                ),
+
+            isError =
+                validationUi.isError(
+                    GuardianPatientRegistrationField
+                        .DISEASE_PRECAUTION,
+                ),
 
             onValueChange = {
                 value ->
@@ -964,6 +1215,9 @@ private fun ContactRegistrationStep(
     form:
         GuardianPatientRegistrationFormState,
 
+    validationUi:
+        RegistrationValidationUi,
+
     onFormChange:
         (
             (
@@ -983,6 +1237,18 @@ private fun ContactRegistrationStep(
             value =
                 form.primaryGuardianName,
 
+            modifier =
+                validationUi.modifier(
+                    GuardianPatientRegistrationField
+                        .PRIMARY_GUARDIAN_NAME,
+                ),
+
+            isError =
+                validationUi.isError(
+                    GuardianPatientRegistrationField
+                        .PRIMARY_GUARDIAN_NAME,
+                ),
+
             onValueChange = {
                 value ->
 
@@ -997,10 +1263,22 @@ private fun ContactRegistrationStep(
 
         RegistrationTextField(
             label =
-                "주 보호자 연락처 *",
+                "주 보호자 연락처 (010-0000-0000) *",
 
             value =
                 form.primaryGuardianPhone,
+
+            modifier =
+                validationUi.modifier(
+                    GuardianPatientRegistrationField
+                        .PRIMARY_GUARDIAN_PHONE,
+                ),
+
+            isError =
+                validationUi.isError(
+                    GuardianPatientRegistrationField
+                        .PRIMARY_GUARDIAN_PHONE,
+                ),
 
             onValueChange = {
                 value ->
@@ -1174,6 +1452,9 @@ private fun HomeRegistrationStep(
     form:
         GuardianPatientRegistrationFormState,
 
+    validationUi:
+        RegistrationValidationUi,
+
     onFormChange:
         (
             (
@@ -1183,8 +1464,21 @@ private fun HomeRegistrationStep(
 ) {
     RegistrationStepColumn {
         RegistrationTextArea(
-            "주소 *",
-            form.address,
+            label =
+                "주소 *",
+
+            value =
+                form.address,
+
+            modifier =
+                validationUi.modifier(
+                    GuardianPatientRegistrationField.ADDRESS,
+                ),
+
+            isError =
+                validationUi.isError(
+                    GuardianPatientRegistrationField.ADDRESS,
+                ),
         ) {
             value ->
             onFormChange {
@@ -1264,6 +1558,18 @@ private fun HomeRegistrationStep(
         MultiChoiceField(
             label =
                 "안전장치 *",
+
+            modifier =
+                validationUi.modifier(
+                    GuardianPatientRegistrationField
+                        .SAFETY_DEVICES,
+                ),
+
+            isError =
+                validationUi.isError(
+                    GuardianPatientRegistrationField
+                        .SAFETY_DEVICES,
+                ),
 
             selected =
                 form.safetyDevices,
@@ -1372,6 +1678,9 @@ private fun HealthRegistrationStep(
     form:
         GuardianPatientRegistrationFormState,
 
+    validationUi:
+        RegistrationValidationUi,
+
     onFormChange:
         (
             (
@@ -1381,9 +1690,26 @@ private fun HealthRegistrationStep(
 ) {
     RegistrationStepColumn {
         SingleChoiceField(
-            "인지 상태 *",
-            form.cognitiveStatus,
-            listOf(
+            label =
+                "인지 상태 *",
+
+            value =
+                form.cognitiveStatus,
+
+            modifier =
+                validationUi.modifier(
+                    GuardianPatientRegistrationField
+                        .COGNITIVE_STATUS,
+                ),
+
+            isError =
+                validationUi.isError(
+                    GuardianPatientRegistrationField
+                        .COGNITIVE_STATUS,
+                ),
+
+            options =
+                listOf(
                 "정상",
                 "경도 치매",
                 "중증 치매",
@@ -1400,9 +1726,26 @@ private fun HealthRegistrationStep(
         }
 
         SingleChoiceField(
-            "의식 수준 *",
-            form.consciousness,
-            listOf(
+            label =
+                "의식 수준 *",
+
+            value =
+                form.consciousness,
+
+            modifier =
+                validationUi.modifier(
+                    GuardianPatientRegistrationField
+                        .CONSCIOUSNESS,
+                ),
+
+            isError =
+                validationUi.isError(
+                    GuardianPatientRegistrationField
+                        .CONSCIOUSNESS,
+                ),
+
+            options =
+                listOf(
                 "명료",
                 "혼돈",
                 "반응 저하",
@@ -1419,9 +1762,26 @@ private fun HealthRegistrationStep(
         }
 
         SingleChoiceField(
-            "이동 유형 *",
-            form.mobilityType,
-            listOf(
+            label =
+                "이동 유형 *",
+
+            value =
+                form.mobilityType,
+
+            modifier =
+                validationUi.modifier(
+                    GuardianPatientRegistrationField
+                        .MOBILITY_TYPE,
+                ),
+
+            isError =
+                validationUi.isError(
+                    GuardianPatientRegistrationField
+                        .MOBILITY_TYPE,
+                ),
+
+            options =
+                listOf(
                 "독립 보행",
                 "보행 보조",
                 "휠체어",
@@ -1438,9 +1798,26 @@ private fun HealthRegistrationStep(
         }
 
         SingleChoiceField(
-            "식이 유형 *",
-            form.mealType,
-            listOf(
+            label =
+                "식이 유형 *",
+
+            value =
+                form.mealType,
+
+            modifier =
+                validationUi.modifier(
+                    GuardianPatientRegistrationField
+                        .MEAL_TYPE,
+                ),
+
+            isError =
+                validationUi.isError(
+                    GuardianPatientRegistrationField
+                        .MEAL_TYPE,
+                ),
+
+            options =
+                listOf(
                 "일반식",
                 "연식",
                 "죽식",
@@ -1458,8 +1835,23 @@ private fun HealthRegistrationStep(
         }
 
         RegistrationTextArea(
-            "선호/비선호 음식 및 식사 형태 *",
-            form.foodPreference,
+            label =
+                "선호/비선호 음식 및 식사 형태 *",
+
+            value =
+                form.foodPreference,
+
+            modifier =
+                validationUi.modifier(
+                    GuardianPatientRegistrationField
+                        .FOOD_PREFERENCE,
+                ),
+
+            isError =
+                validationUi.isError(
+                    GuardianPatientRegistrationField
+                        .FOOD_PREFERENCE,
+                ),
         ) {
             value ->
             onFormChange {
@@ -1923,6 +2315,9 @@ private fun CognitiveRegistrationStep(
     form:
         GuardianPatientRegistrationFormState,
 
+    validationUi:
+        RegistrationValidationUi,
+
     onFormChange:
         (
             (
@@ -2005,8 +2400,23 @@ private fun CognitiveRegistrationStep(
         }
 
         RegistrationTextArea(
-            "문제 행동 및 돌발 상황 대응 매뉴얼 *",
-            form.unexpectedManual,
+            label =
+                "문제 행동 및 돌발 상황 대응 매뉴얼 *",
+
+            value =
+                form.unexpectedManual,
+
+            modifier =
+                validationUi.modifier(
+                    GuardianPatientRegistrationField
+                        .UNEXPECTED_MANUAL,
+                ),
+
+            isError =
+                validationUi.isError(
+                    GuardianPatientRegistrationField
+                        .UNEXPECTED_MANUAL,
+                ),
         ) {
             value ->
             onFormChange {
@@ -2018,8 +2428,23 @@ private fun CognitiveRegistrationStep(
         }
 
         RegistrationTextField(
-            "응급 이송 병원 *",
-            form.emergencyHospital,
+            label =
+                "응급 이송 병원 *",
+
+            value =
+                form.emergencyHospital,
+
+            modifier =
+                validationUi.modifier(
+                    GuardianPatientRegistrationField
+                        .EMERGENCY_HOSPITAL,
+                ),
+
+            isError =
+                validationUi.isError(
+                    GuardianPatientRegistrationField
+                        .EMERGENCY_HOSPITAL,
+                ),
         ) {
             value ->
             onFormChange {
@@ -2031,9 +2456,26 @@ private fun CognitiveRegistrationStep(
         }
 
         SingleChoiceField(
-            "119 호출 권한 *",
-            form.emergencyDecision,
-            listOf(
+            label =
+                "119 호출 권한 *",
+
+            value =
+                form.emergencyDecision,
+
+            modifier =
+                validationUi.modifier(
+                    GuardianPatientRegistrationField
+                        .EMERGENCY_DECISION,
+                ),
+
+            isError =
+                validationUi.isError(
+                    GuardianPatientRegistrationField
+                        .EMERGENCY_DECISION,
+                ),
+
+            options =
+                listOf(
                 "간병인 판단",
                 "가족 승인",
             ),
@@ -2054,6 +2496,9 @@ private fun WorkRegistrationStep(
     form:
         GuardianPatientRegistrationFormState,
 
+    validationUi:
+        RegistrationValidationUi,
+
     onFormChange:
         (
             (
@@ -2063,9 +2508,26 @@ private fun WorkRegistrationStep(
 ) {
     RegistrationStepColumn {
         SingleChoiceField(
-            "근무 형태 *",
-            form.workType,
-            listOf(
+            label =
+                "근무 형태 *",
+
+            value =
+                form.workType,
+
+            modifier =
+                validationUi.modifier(
+                    GuardianPatientRegistrationField
+                        .WORK_TYPE,
+                ),
+
+            isError =
+                validationUi.isError(
+                    GuardianPatientRegistrationField
+                        .WORK_TYPE,
+                ),
+
+            options =
+                listOf(
                 "방문형",
                 "입주형",
                 "야간형",
@@ -2316,6 +2778,12 @@ private fun RegistrationTextField(
     keyboardType:
         KeyboardType =
         KeyboardType.Text,
+
+    modifier:
+        Modifier = Modifier,
+
+    isError:
+        Boolean = false,
 ) {
     OutlinedTextField(
         value =
@@ -2325,13 +2793,16 @@ private fun RegistrationTextField(
             onValueChange,
 
         modifier =
-            Modifier.fillMaxWidth(),
+            modifier.fillMaxWidth(),
 
         label = {
             Text(
                 label,
             )
         },
+
+        isError =
+            isError,
 
         keyboardOptions =
             KeyboardOptions(
@@ -2356,6 +2827,12 @@ private fun RegistrationTextField(
         KeyboardType =
         KeyboardType.Text,
 
+    modifier:
+        Modifier = Modifier,
+
+    isError:
+        Boolean = false,
+
     onChange:
         (String) -> Unit,
 ) {
@@ -2371,6 +2848,12 @@ private fun RegistrationTextField(
 
         keyboardType =
             keyboardType,
+
+        modifier =
+            modifier,
+
+        isError =
+            isError,
     )
 }
 
@@ -2381,6 +2864,12 @@ private fun RegistrationTextArea(
 
     value:
         String,
+
+    modifier:
+        Modifier = Modifier,
+
+    isError:
+        Boolean = false,
 
     onValueChange:
         (String) -> Unit,
@@ -2393,13 +2882,16 @@ private fun RegistrationTextArea(
             onValueChange,
 
         modifier =
-            Modifier.fillMaxWidth(),
+            modifier.fillMaxWidth(),
 
         label = {
             Text(
                 label,
             )
         },
+
+        isError =
+            isError,
 
         minLines =
             3,
@@ -2420,10 +2912,25 @@ private fun SingleChoiceField(
     options:
         List<String>,
 
+    modifier:
+        Modifier = Modifier,
+
+    isError:
+        Boolean = false,
+
     onSelect:
         (String) -> Unit,
 ) {
     Column(
+        modifier =
+            if (
+                isError
+            ) {
+                modifier.focusable()
+            } else {
+                modifier
+            },
+
         verticalArrangement =
             Arrangement.spacedBy(
                 6.dp,
@@ -2435,6 +2942,19 @@ private fun SingleChoiceField(
 
             fontWeight =
                 FontWeight.SemiBold,
+
+            color =
+                if (
+                    isError
+                ) {
+                    MaterialTheme
+                        .colorScheme
+                        .error
+                } else {
+                    MaterialTheme
+                        .colorScheme
+                        .onSurface
+                },
         )
 
         LazyRow(
@@ -2472,6 +2992,25 @@ private fun SingleChoiceField(
                 )
             }
         }
+
+        if (
+            isError
+        ) {
+            Text(
+                text =
+                    "필수 선택 항목입니다.",
+
+                style =
+                    MaterialTheme
+                        .typography
+                        .bodySmall,
+
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .error,
+            )
+        }
     }
 }
 
@@ -2486,10 +3025,25 @@ private fun MultiChoiceField(
     options:
         List<String>,
 
+    modifier:
+        Modifier = Modifier,
+
+    isError:
+        Boolean = false,
+
     onToggle:
         (String) -> Unit,
 ) {
     Column(
+        modifier =
+            if (
+                isError
+            ) {
+                modifier.focusable()
+            } else {
+                modifier
+            },
+
         verticalArrangement =
             Arrangement.spacedBy(
                 6.dp,
@@ -2501,6 +3055,19 @@ private fun MultiChoiceField(
 
             fontWeight =
                 FontWeight.SemiBold,
+
+            color =
+                if (
+                    isError
+                ) {
+                    MaterialTheme
+                        .colorScheme
+                        .error
+                } else {
+                    MaterialTheme
+                        .colorScheme
+                        .onSurface
+                },
         )
 
         LazyRow(
@@ -2552,6 +3119,25 @@ private fun MultiChoiceField(
                     },
                 )
             }
+        }
+
+        if (
+            isError
+        ) {
+            Text(
+                text =
+                    "필수 선택 항목입니다.",
+
+                style =
+                    MaterialTheme
+                        .typography
+                        .bodySmall,
+
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .error,
+            )
         }
     }
 }

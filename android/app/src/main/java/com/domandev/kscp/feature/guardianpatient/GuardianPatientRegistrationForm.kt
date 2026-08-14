@@ -83,6 +83,40 @@ val guardianPatientRegistrationSteps =
         GuardianPatientRegistrationStep.WORK,
     )
 
+enum class GuardianPatientRegistrationField {
+    NAME,
+    BIRTH_DATE,
+    GENDER,
+    RELATION,
+    DISEASE_PRECAUTION,
+
+    PRIMARY_GUARDIAN_NAME,
+    PRIMARY_GUARDIAN_PHONE,
+
+    ADDRESS,
+    SAFETY_DEVICES,
+
+    COGNITIVE_STATUS,
+    CONSCIOUSNESS,
+    MOBILITY_TYPE,
+    MEAL_TYPE,
+    FOOD_PREFERENCE,
+
+    UNEXPECTED_MANUAL,
+    EMERGENCY_HOSPITAL,
+    EMERGENCY_DECISION,
+
+    WORK_TYPE,
+}
+
+data class GuardianPatientRegistrationValidationIssue(
+    val field:
+        GuardianPatientRegistrationField,
+
+    val message:
+        String,
+)
+
 val guardianRegistrationAdlItems =
     listOf(
         "식사",
@@ -384,187 +418,348 @@ data class GuardianPatientRegistrationFormState(
 )
 
 internal fun GuardianPatientRegistrationFormState
+    .registrationValidationIssues(
+        step:
+            GuardianPatientRegistrationStep,
+    ): List<GuardianPatientRegistrationValidationIssue> {
+
+    return buildList {
+        when (
+            step
+        ) {
+            GuardianPatientRegistrationStep.BASIC -> {
+                if (
+                    name.trim()
+                        .isBlank()
+                ) {
+                    add(
+                        GuardianPatientRegistrationValidationIssue(
+                            field =
+                                GuardianPatientRegistrationField.NAME,
+
+                            message =
+                                "성함을 입력해야 합니다.",
+                        ),
+                    )
+                }
+
+                if (
+                    !birthDate
+                        .isValidRegistrationBirthDate()
+                ) {
+                    add(
+                        GuardianPatientRegistrationValidationIssue(
+                            field =
+                                GuardianPatientRegistrationField.BIRTH_DATE,
+
+                            message =
+                                "생년월일은 MM/DD/YYYY 형식으로 입력해야 합니다.",
+                        ),
+                    )
+                }
+
+                if (
+                    gender.isBlank()
+                ) {
+                    add(
+                        GuardianPatientRegistrationValidationIssue(
+                            field =
+                                GuardianPatientRegistrationField.GENDER,
+
+                            message =
+                                "성별을 선택해야 합니다.",
+                        ),
+                    )
+                }
+
+                if (
+                    relation.isBlank()
+                ) {
+                    add(
+                        GuardianPatientRegistrationValidationIssue(
+                            field =
+                                GuardianPatientRegistrationField.RELATION,
+
+                            message =
+                                "환자와 보호자의 관계를 선택해야 합니다.",
+                        ),
+                    )
+                }
+
+                if (
+                    diagnosis.trim()
+                        .isNotBlank() &&
+                    diseasePrecaution
+                        .trim()
+                        .isBlank()
+                ) {
+                    add(
+                        GuardianPatientRegistrationValidationIssue(
+                            field =
+                                GuardianPatientRegistrationField
+                                    .DISEASE_PRECAUTION,
+
+                            message =
+                                "진단 및 병력을 입력한 경우 질환별 주의사항을 작성해야 합니다.",
+                        ),
+                    )
+                }
+            }
+
+            GuardianPatientRegistrationStep.CONTACT -> {
+                if (
+                    primaryGuardianName
+                        .trim()
+                        .isBlank()
+                ) {
+                    add(
+                        GuardianPatientRegistrationValidationIssue(
+                            field =
+                                GuardianPatientRegistrationField
+                                    .PRIMARY_GUARDIAN_NAME,
+
+                            message =
+                                "주 보호자 성함을 입력해야 합니다.",
+                        ),
+                    )
+                }
+
+                if (
+                    !primaryGuardianPhone
+                        .isValidRegistrationPhone()
+                ) {
+                    add(
+                        GuardianPatientRegistrationValidationIssue(
+                            field =
+                                GuardianPatientRegistrationField
+                                    .PRIMARY_GUARDIAN_PHONE,
+
+                            message =
+                                "주 보호자 연락처는 010-0000-0000 형식이어야 합니다.",
+                        ),
+                    )
+                }
+            }
+
+            GuardianPatientRegistrationStep.HOME -> {
+                if (
+                    address.trim()
+                        .isBlank()
+                ) {
+                    add(
+                        GuardianPatientRegistrationValidationIssue(
+                            field =
+                                GuardianPatientRegistrationField.ADDRESS,
+
+                            message =
+                                "주소를 입력해야 합니다.",
+                        ),
+                    )
+                }
+
+                if (
+                    safetyDevices
+                        .isEmpty()
+                ) {
+                    add(
+                        GuardianPatientRegistrationValidationIssue(
+                            field =
+                                GuardianPatientRegistrationField
+                                    .SAFETY_DEVICES,
+
+                            message =
+                                "안전장치가 없다면 '없음'을 선택해야 합니다.",
+                        ),
+                    )
+                }
+            }
+
+            GuardianPatientRegistrationStep.HEALTH -> {
+                if (
+                    cognitiveStatus
+                        .isBlank()
+                ) {
+                    add(
+                        GuardianPatientRegistrationValidationIssue(
+                            field =
+                                GuardianPatientRegistrationField
+                                    .COGNITIVE_STATUS,
+
+                            message =
+                                "인지 상태를 선택해야 합니다.",
+                        ),
+                    )
+                }
+
+                if (
+                    consciousness
+                        .isBlank()
+                ) {
+                    add(
+                        GuardianPatientRegistrationValidationIssue(
+                            field =
+                                GuardianPatientRegistrationField
+                                    .CONSCIOUSNESS,
+
+                            message =
+                                "의식 수준을 선택해야 합니다.",
+                        ),
+                    )
+                }
+
+                if (
+                    mobilityType
+                        .isBlank()
+                ) {
+                    add(
+                        GuardianPatientRegistrationValidationIssue(
+                            field =
+                                GuardianPatientRegistrationField
+                                    .MOBILITY_TYPE,
+
+                            message =
+                                "이동 유형을 선택해야 합니다.",
+                        ),
+                    )
+                }
+
+                if (
+                    mealType
+                        .isBlank()
+                ) {
+                    add(
+                        GuardianPatientRegistrationValidationIssue(
+                            field =
+                                GuardianPatientRegistrationField.MEAL_TYPE,
+
+                            message =
+                                "식이 유형을 선택해야 합니다.",
+                        ),
+                    )
+                }
+
+                if (
+                    foodPreference
+                        .trim()
+                        .isBlank()
+                ) {
+                    add(
+                        GuardianPatientRegistrationValidationIssue(
+                            field =
+                                GuardianPatientRegistrationField
+                                    .FOOD_PREFERENCE,
+
+                            message =
+                                "선호·비선호 음식 및 식사 형태를 입력해야 합니다.",
+                        ),
+                    )
+                }
+            }
+
+            GuardianPatientRegistrationStep.MEDICATION -> {
+                // 필수 입력 없음
+            }
+
+            GuardianPatientRegistrationStep.ROUTINE -> {
+                // 필수 입력 없음
+            }
+
+            GuardianPatientRegistrationStep.COGNITIVE -> {
+                if (
+                    unexpectedManual
+                        .trim()
+                        .isBlank()
+                ) {
+                    add(
+                        GuardianPatientRegistrationValidationIssue(
+                            field =
+                                GuardianPatientRegistrationField
+                                    .UNEXPECTED_MANUAL,
+
+                            message =
+                                "돌발 상황 대응 매뉴얼을 입력해야 합니다.",
+                        ),
+                    )
+                }
+
+                if (
+                    emergencyHospital
+                        .trim()
+                        .isBlank()
+                ) {
+                    add(
+                        GuardianPatientRegistrationValidationIssue(
+                            field =
+                                GuardianPatientRegistrationField
+                                    .EMERGENCY_HOSPITAL,
+
+                            message =
+                                "응급 이송 병원을 입력해야 합니다.",
+                        ),
+                    )
+                }
+
+                if (
+                    emergencyDecision
+                        .isBlank()
+                ) {
+                    add(
+                        GuardianPatientRegistrationValidationIssue(
+                            field =
+                                GuardianPatientRegistrationField
+                                    .EMERGENCY_DECISION,
+
+                            message =
+                                "119 호출 권한을 선택해야 합니다.",
+                        ),
+                    )
+                }
+            }
+
+            GuardianPatientRegistrationStep.WORK -> {
+                if (
+                    workType.isBlank()
+                ) {
+                    add(
+                        GuardianPatientRegistrationValidationIssue(
+                            field =
+                                GuardianPatientRegistrationField.WORK_TYPE,
+
+                            message =
+                                "근무 형태를 선택해야 합니다.",
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal fun GuardianPatientRegistrationFormState
     .validateRegistrationStep(
         step:
             GuardianPatientRegistrationStep,
     ): List<String> {
 
-    val errors =
-        mutableListOf<String>()
-
-    when (
-        step
-    ) {
-        GuardianPatientRegistrationStep.BASIC -> {
-            if (
-                name.trim()
-                    .isBlank()
-            ) {
-                errors +=
-                    "성함을 입력해야 합니다."
-            }
-
-            if (
-                !birthDate
-                    .isValidRegistrationBirthDate()
-            ) {
-                errors +=
-                    "생년월일은 MM/DD/YYYY 형식으로 입력해야 합니다."
-            }
-
-            if (
-                gender.isBlank()
-            ) {
-                errors +=
-                    "성별을 선택해야 합니다."
-            }
-
-            if (
-                relation.isBlank()
-            ) {
-                errors +=
-                    "환자와 보호자의 관계를 선택해야 합니다."
-            }
-
-            if (
-                diagnosis.trim()
-                    .isNotBlank() &&
-                diseasePrecaution
-                    .trim()
-                    .isBlank()
-            ) {
-                errors +=
-                    "진단 및 병력을 입력한 경우 질환별 주의사항을 작성해야 합니다."
-            }
+    return registrationValidationIssues(
+        step,
+    )
+        .map {
+            it.message
         }
+}
 
-        GuardianPatientRegistrationStep.CONTACT -> {
-            if (
-                primaryGuardianName
-                    .trim()
-                    .isBlank()
-            ) {
-                errors +=
-                    "주 보호자 성함을 입력해야 합니다."
-            }
+internal fun GuardianPatientRegistrationFormState
+    .firstInvalidRegistrationField(
+        step:
+            GuardianPatientRegistrationStep,
+    ): GuardianPatientRegistrationField? {
 
-            if (
-                !primaryGuardianPhone
-                    .isValidRegistrationPhone()
-            ) {
-                errors +=
-                    "주 보호자 연락처는 010-0000-0000 형식이어야 합니다."
-            }
-        }
-
-        GuardianPatientRegistrationStep.HOME -> {
-            if (
-                address.trim()
-                    .isBlank()
-            ) {
-                errors +=
-                    "주소를 입력해야 합니다."
-            }
-
-            if (
-                safetyDevices
-                    .isEmpty()
-            ) {
-                errors +=
-                    "안전장치가 없다면 '없음'을 선택해야 합니다."
-            }
-        }
-
-        GuardianPatientRegistrationStep.HEALTH -> {
-            if (
-                cognitiveStatus
-                    .isBlank()
-            ) {
-                errors +=
-                    "인지 상태를 선택해야 합니다."
-            }
-
-            if (
-                consciousness
-                    .isBlank()
-            ) {
-                errors +=
-                    "의식 수준을 선택해야 합니다."
-            }
-
-            if (
-                mobilityType
-                    .isBlank()
-            ) {
-                errors +=
-                    "이동 유형을 선택해야 합니다."
-            }
-
-            if (
-                mealType
-                    .isBlank()
-            ) {
-                errors +=
-                    "식이 유형을 선택해야 합니다."
-            }
-
-            if (
-                foodPreference
-                    .trim()
-                    .isBlank()
-            ) {
-                errors +=
-                    "선호·비선호 음식 및 식사 형태를 입력해야 합니다."
-            }
-        }
-
-        GuardianPatientRegistrationStep.MEDICATION -> {
-            // 웹과 동일하게 필수 항목 없음
-        }
-
-        GuardianPatientRegistrationStep.ROUTINE -> {
-            // 웹과 동일하게 필수 항목 없음
-        }
-
-        GuardianPatientRegistrationStep.COGNITIVE -> {
-            if (
-                unexpectedManual
-                    .trim()
-                    .isBlank()
-            ) {
-                errors +=
-                    "돌발 상황 대응 매뉴얼을 입력해야 합니다."
-            }
-
-            if (
-                emergencyHospital
-                    .trim()
-                    .isBlank()
-            ) {
-                errors +=
-                    "응급 이송 병원을 입력해야 합니다."
-            }
-
-            if (
-                emergencyDecision
-                    .isBlank()
-            ) {
-                errors +=
-                    "119 호출 권한을 선택해야 합니다."
-            }
-        }
-
-        GuardianPatientRegistrationStep.WORK -> {
-            if (
-                workType.isBlank()
-            ) {
-                errors +=
-                    "근무 형태를 선택해야 합니다."
-            }
-        }
-    }
-
-    return errors
+    return registrationValidationIssues(
+        step,
+    )
+        .firstOrNull()
+        ?.field
 }
 
 internal fun GuardianPatientRegistrationFormState

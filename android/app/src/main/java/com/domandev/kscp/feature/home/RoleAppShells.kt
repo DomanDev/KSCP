@@ -233,6 +233,129 @@ private val caregiverDrawerTabs =
         ),
     )
 
+private fun resolveGuardianNotificationTab(
+    actionUrl:
+        String,
+): String? {
+
+    val path =
+        actionUrl
+            .substringBefore(
+                "#",
+            )
+            .substringBefore(
+                "?",
+            )
+            .trim()
+            .trimEnd(
+                '/',
+            )
+
+    return when {
+        path ==
+            "/guardian" ->
+            "home"
+
+        path.startsWith(
+            "/guardian/patients",
+        ) ->
+            "patients"
+
+        path.startsWith(
+            "/guardian/ai-schedule",
+        ) ->
+            "care-plan"
+
+        path.startsWith(
+            "/guardian/caregivers",
+        ) ||
+            path.startsWith(
+                "/guardian/caregiver-matching",
+            ) ||
+            path.startsWith(
+                "/guardian/care-history",
+            ) ->
+            "caregivers"
+
+        path.startsWith(
+            "/guardian/billing",
+        ) ->
+            "billing"
+
+        else ->
+            null
+    }
+}
+
+private fun resolveCaregiverNotificationTab(
+    actionUrl:
+        String,
+): String? {
+
+    val path =
+        actionUrl
+            .substringBefore(
+                "#",
+            )
+            .substringBefore(
+                "?",
+            )
+            .trim()
+            .trimEnd(
+                '/',
+            )
+
+    return when {
+        path ==
+            "/caregiver" ->
+            "home"
+
+        path.startsWith(
+            "/caregiver/requests",
+        ) ||
+            path.startsWith(
+                "/caregiver/assignments",
+            ) ->
+            "requests"
+
+        path.startsWith(
+            "/caregiver/schedule",
+        ) ||
+            path.startsWith(
+                "/caregiver/care-plan",
+            ) ||
+            path.startsWith(
+                "/caregiver/care-plans",
+            ) ->
+            "schedule"
+
+        path.startsWith(
+            "/caregiver/records",
+        ) ||
+            path.startsWith(
+                "/caregiver/care-records",
+            ) ||
+            path.startsWith(
+                "/caregiver/checklist",
+            ) ||
+            path.startsWith(
+                "/caregiver/care-history",
+            ) ||
+            path.startsWith(
+                "/caregiver/patients",
+            ) ->
+            "records"
+
+        path.startsWith(
+            "/caregiver/profile",
+        ) ->
+            "profile"
+
+        else ->
+            null
+    }
+}
+
 @Composable
 fun GuardianAppShell(
     user: UserDto,
@@ -354,6 +477,38 @@ fun GuardianAppShell(
                 onCloseDetail =
                     notificationViewModel::
                         closeNotificationDetail,
+
+                canOpenRelated = {
+                    notification ->
+
+                    resolveGuardianNotificationTab(
+                        notification.actionUrl,
+                    ) !=
+                        null
+                },
+
+                onOpenRelated = {
+                    notification ->
+
+                    resolveGuardianNotificationTab(
+                        notification.actionUrl,
+                    )
+                        ?.let {
+                            tabId ->
+
+                            notificationViewModel
+                                .closeNotificationDetail()
+
+                            selectedPatientDetailId =
+                                null
+
+                            showNotifications =
+                                false
+
+                            selectedTab =
+                                tabId
+                        }
+                },
 
                 modifier =
                     modifier,
@@ -526,6 +681,38 @@ fun GuardianAppShell(
                         notificationViewModel::
                             closeNotificationDetail,
 
+                    canOpenRelated = {
+                        notification ->
+
+                        resolveGuardianNotificationTab(
+                            notification.actionUrl,
+                        ) !=
+                            null
+                    },
+
+                    onOpenRelated = {
+                        notification ->
+
+                        resolveGuardianNotificationTab(
+                            notification.actionUrl,
+                        )
+                            ?.let {
+                                tabId ->
+
+                                notificationViewModel
+                                    .closeNotificationDetail()
+
+                                selectedPatientDetailId =
+                                    null
+
+                                showNotifications =
+                                    false
+
+                                selectedTab =
+                                    tabId
+                            }
+                    },
+
                     modifier =
                         modifier,
                 )
@@ -643,6 +830,35 @@ fun CaregiverAppShell(
                     notificationViewModel::
                         closeNotificationDetail,
 
+                canOpenRelated = {
+                    notification ->
+
+                    resolveCaregiverNotificationTab(
+                        notification.actionUrl,
+                    ) !=
+                        null
+                },
+
+                onOpenRelated = {
+                    notification ->
+
+                    resolveCaregiverNotificationTab(
+                        notification.actionUrl,
+                    )
+                        ?.let {
+                            tabId ->
+
+                            notificationViewModel
+                                .closeNotificationDetail()
+
+                            showNotifications =
+                                false
+
+                            selectedTab =
+                                tabId
+                        }
+                },
+
                 modifier =
                     modifier,
             )
@@ -725,6 +941,35 @@ fun CaregiverAppShell(
                     onCloseDetail =
                         notificationViewModel::
                             closeNotificationDetail,
+
+                    canOpenRelated = {
+                        notification ->
+
+                        resolveCaregiverNotificationTab(
+                            notification.actionUrl,
+                        ) !=
+                            null
+                    },
+
+                    onOpenRelated = {
+                        notification ->
+
+                        resolveCaregiverNotificationTab(
+                            notification.actionUrl,
+                        )
+                            ?.let {
+                                tabId ->
+
+                                notificationViewModel
+                                    .closeNotificationDetail()
+
+                                showNotifications =
+                                    false
+
+                                selectedTab =
+                                    tabId
+                            }
+                    },
 
                     modifier =
                         modifier,

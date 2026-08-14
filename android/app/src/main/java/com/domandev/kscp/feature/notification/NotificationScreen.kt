@@ -23,6 +23,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
 import com.domandev.kscp.ui.components.CareOutlinedCard
 import com.domandev.kscp.data.repository.InAppNotification
 import java.time.OffsetDateTime
@@ -49,6 +55,12 @@ fun NotificationScreen(
 
     onCloseDetail:
         () -> Unit,
+
+    canOpenRelated:
+        (InAppNotification) -> Boolean,
+
+    onOpenRelated:
+        (InAppNotification) -> Unit,
 
     modifier:
         Modifier = Modifier,
@@ -245,6 +257,17 @@ fun NotificationScreen(
                 notification =
                     notification,
 
+                canOpenRelated =
+                    canOpenRelated(
+                        notification,
+                    ),
+
+                onOpenRelated = {
+                    onOpenRelated(
+                        notification,
+                    )
+                },
+
                 onDismiss =
                     onCloseDetail,
             )
@@ -274,7 +297,7 @@ private fun NotificationCard(
 
             verticalArrangement =
                 Arrangement.spacedBy(
-                    8.dp,
+                    10.dp,
                 ),
         ) {
             Row(
@@ -283,15 +306,41 @@ private fun NotificationCard(
 
                 horizontalArrangement =
                     Arrangement.spacedBy(
-                        10.dp,
+                        7.dp,
                     ),
 
                 verticalAlignment =
-                    Alignment.Top,
+                    Alignment.CenterVertically,
             ) {
+                NotificationOutlinedBadge(
+                    label =
+                        notification
+                            .category
+                            .toCategoryLabel(),
+
+                    colors =
+                        notification
+                            .category
+                            .toCategoryBadgeColors(),
+                )
+
+                NotificationOutlinedBadge(
+                    label =
+                        notification
+                            .priority
+                            .toPriorityLabel(),
+
+                    colors =
+                        notification
+                            .priority
+                            .toPriorityBadgeColors(),
+                )
+
                 Text(
                     text =
-                        notification.title,
+                        notification
+                            .createdAt
+                            .toNotificationTime(),
 
                     modifier =
                         Modifier.weight(
@@ -299,39 +348,43 @@ private fun NotificationCard(
                         ),
 
                     maxLines =
-                        2,
+                        1,
 
-                    fontWeight =
-                        if (
-                            notification
-                                .isRead
-                        ) {
-                            FontWeight.Medium
-                        } else {
-                            FontWeight.Bold
-                        },
+                    style =
+                        MaterialTheme
+                            .typography
+                            .bodySmall,
+
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .onSurfaceVariant,
                 )
 
-                if (
-                    !notification.isRead
-                ) {
-                    Text(
-                        text =
-                            "미확인",
-
-                        maxLines =
-                            1,
-
-                        color =
-                            MaterialTheme
-                                .colorScheme
-                                .primary,
-
-                        fontWeight =
-                            FontWeight.Bold,
-                    )
-                }
+                NotificationReadBadge(
+                    isRead =
+                        notification.isRead,
+                )
             }
+
+            Text(
+                text =
+                    notification.title,
+
+                style =
+                    MaterialTheme
+                        .typography
+                        .bodyLarge,
+
+                fontWeight =
+                    if (
+                        notification.isRead
+                    ) {
+                        FontWeight.SemiBold
+                    } else {
+                        FontWeight.Bold
+                    },
+            )
 
             Text(
                 text =
@@ -345,22 +398,295 @@ private fun NotificationCard(
                 maxLines =
                     2,
             )
+        }
+    }
+}
 
-            Text(
+private data class NotificationBadgeColors(
+    val background:
+        Color,
+
+    val border:
+        Color,
+
+    val text:
+        Color,
+)
+
+private fun String.toCategoryBadgeColors():
+    NotificationBadgeColors {
+
+    return when (
+        trim()
+            .uppercase()
+    ) {
+        "ASSIGNMENT" ->
+            NotificationBadgeColors(
+                background =
+                    Color(
+                        0xFFECFDF5,
+                    ),
+
+                border =
+                    Color(
+                        0xFFA7F3D0,
+                    ),
+
                 text =
-                    "${notification.category.toCategoryLabel()} · ${notification.priority.toPriorityLabel()} · ${notification.createdAt.toNotificationTime()}",
+                    Color(
+                        0xFF047857,
+                    ),
+            )
 
-                style =
-                    MaterialTheme
-                        .typography
-                        .bodySmall,
+        "AI_PLAN" ->
+            NotificationBadgeColors(
+                background =
+                    Color(
+                        0xFFFAF5FF,
+                    ),
+
+                border =
+                    Color(
+                        0xFFE9D5FF,
+                    ),
+
+                text =
+                    Color(
+                        0xFF7E22CE,
+                    ),
+            )
+
+        "CARE_RECORD" ->
+            NotificationBadgeColors(
+                background =
+                    Color(
+                        0xFFEFF6FF,
+                    ),
+
+                border =
+                    Color(
+                        0xFFBFDBFE,
+                    ),
+
+                text =
+                    Color(
+                        0xFF1D4ED8,
+                    ),
+            )
+
+        else ->
+            NotificationBadgeColors(
+                background =
+                    Color(
+                        0xFFF8FAFC,
+                    ),
+
+                border =
+                    Color(
+                        0xFFE2E8F0,
+                    ),
+
+                text =
+                    Color(
+                        0xFF334155,
+                    ),
+            )
+    }
+}
+
+private fun String.toPriorityBadgeColors():
+    NotificationBadgeColors {
+
+    return when (
+        trim()
+            .uppercase()
+    ) {
+        "HIGH" ->
+            NotificationBadgeColors(
+                background =
+                    Color(
+                        0xFFFEF2F2,
+                    ),
+
+                border =
+                    Color(
+                        0xFFFECACA,
+                    ),
+
+                text =
+                    Color(
+                        0xFFB91C1C,
+                    ),
+            )
+
+        "NORMAL" ->
+            NotificationBadgeColors(
+                background =
+                    Color(
+                        0xFFF8FAFC,
+                    ),
+
+                border =
+                    Color(
+                        0xFFE2E8F0,
+                    ),
+
+                text =
+                    Color(
+                        0xFF475569,
+                    ),
+            )
+
+        else ->
+            NotificationBadgeColors(
+                background =
+                    Color.White,
+
+                border =
+                    Color(
+                        0xFFE2E8F0,
+                    ),
+
+                text =
+                    Color(
+                        0xFF94A3B8,
+                    ),
+            )
+    }
+}
+
+@Composable
+private fun NotificationOutlinedBadge(
+    label:
+        String,
+
+    colors:
+        NotificationBadgeColors,
+) {
+    Surface(
+        color =
+            colors.background,
+
+        contentColor =
+            colors.text,
+
+        shape =
+            RoundedCornerShape(
+                7.dp,
+            ),
+
+        border =
+            BorderStroke(
+                width =
+                    1.dp,
 
                 color =
-                    MaterialTheme
-                        .colorScheme
-                        .onSurfaceVariant,
+                    colors.border,
+            ),
+    ) {
+        Text(
+            text =
+                label,
+
+            modifier =
+                Modifier.padding(
+                    horizontal =
+                        8.dp,
+
+                    vertical =
+                        4.dp,
+                ),
+
+            style =
+                MaterialTheme
+                    .typography
+                    .labelSmall,
+
+            fontWeight =
+                FontWeight.SemiBold,
+
+            color =
+                colors.text,
+        )
+    }
+}
+
+@Composable
+private fun NotificationReadBadge(
+    isRead:
+        Boolean,
+) {
+    val background =
+        if (
+            isRead
+        ) {
+            Color(
+                0xFFF1F5F9,
+            )
+        } else {
+            Color(
+                0xFFFFF0E7,
             )
         }
+
+    val textColor =
+        if (
+            isRead
+        ) {
+            Color(
+                0xFF94A3B8,
+            )
+        } else {
+            Color(
+                0xFFB85C3D,
+            )
+        }
+
+    Surface(
+        color =
+            background,
+
+        contentColor =
+            textColor,
+
+        shape =
+            RoundedCornerShape(
+                999.dp,
+            ),
+    ) {
+        Text(
+            text =
+                if (
+                    isRead
+                ) {
+                    "읽음"
+                } else {
+                    "미확인"
+                },
+
+            modifier =
+                Modifier.padding(
+                    horizontal =
+                        10.dp,
+
+                    vertical =
+                        4.dp,
+                ),
+
+            style =
+                MaterialTheme
+                    .typography
+                    .labelSmall,
+
+            fontWeight =
+                FontWeight.SemiBold,
+
+            color =
+                textColor,
+
+            maxLines =
+                1,
+        )
     }
 }
 
@@ -368,6 +694,12 @@ private fun NotificationCard(
 private fun NotificationDetailDialog(
     notification:
         InAppNotification,
+
+    canOpenRelated:
+        Boolean,
+
+    onOpenRelated:
+        () -> Unit,
 
     onDismiss:
         () -> Unit,
@@ -383,7 +715,7 @@ private fun NotificationDetailDialog(
 
         tonalElevation =
             0.dp,
-            
+
         title = {
             Text(
                 text =
@@ -398,22 +730,72 @@ private fun NotificationDetailDialog(
             Column(
                 verticalArrangement =
                     Arrangement.spacedBy(
-                        10.dp,
+                        12.dp,
                     ),
             ) {
-                Text(
-                    text =
-                        "${notification.category.toCategoryLabel()} · ${notification.priority.toPriorityLabel()}",
-                )
+                Row(
+                    modifier =
+                        Modifier.fillMaxWidth(),
+
+                    horizontalArrangement =
+                        Arrangement.spacedBy(
+                            7.dp,
+                        ),
+
+                    verticalAlignment =
+                        Alignment.CenterVertically,
+                ) {
+                    NotificationOutlinedBadge(
+                        label =
+                            notification
+                                .category
+                                .toCategoryLabel(),
+
+                        colors =
+                            notification
+                                .category
+                                .toCategoryBadgeColors(),
+                    )
+
+                    NotificationOutlinedBadge(
+                        label =
+                            notification
+                                .priority
+                                .toPriorityLabel(),
+
+                        colors =
+                            notification
+                                .priority
+                                .toPriorityBadgeColors(),
+                    )
+
+                    Box(
+                        modifier =
+                            Modifier.weight(
+                                1f,
+                            ),
+                    )
+
+                    NotificationReadBadge(
+                        isRead =
+                            notification.isRead,
+                    )
+                }
 
                 Text(
                     text =
                         notification.description,
+
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .onSurfaceVariant,
                 )
 
                 Text(
                     text =
-                        notification.createdAt
+                        notification
+                            .createdAt
                             .toNotificationTime(),
 
                     style =
@@ -426,10 +808,44 @@ private fun NotificationDetailDialog(
                             .colorScheme
                             .onSurfaceVariant,
                 )
+
+                if (
+                    canOpenRelated
+                ) {
+                    Text(
+                        text =
+                            "이 알림과 관련된 화면으로 바로 이동할 수 있습니다.",
+
+                        style =
+                            MaterialTheme
+                                .typography
+                                .bodySmall,
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .onSurfaceVariant,
+                    )
+                }
             }
         },
 
         confirmButton = {
+            if (
+                canOpenRelated
+            ) {
+                Button(
+                    onClick =
+                        onOpenRelated,
+                ) {
+                    Text(
+                        "관련 화면 열기",
+                    )
+                }
+            }
+        },
+
+        dismissButton = {
             TextButton(
                 onClick =
                     onDismiss,

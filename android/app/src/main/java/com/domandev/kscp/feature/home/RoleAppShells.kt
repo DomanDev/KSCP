@@ -587,6 +587,14 @@ fun GuardianAppShell(
                     onPatientDetail = {
                         patientId ->
 
+                        /*
+                        * 홈에서 환자 상세로 진입하더라도
+                        * 상세 화면은 '환자 관리' 영역에 속하므로
+                        * 사이드바/하단 메뉴 선택 상태도 환자로 변경한다.
+                        */
+                        selectedTab =
+                            "patients"
+
                         selectedPatientDetailId =
                             patientId
                     },

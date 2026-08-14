@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -24,6 +23,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
+import com.domandev.kscp.data.repository.GuardianCaregiverAssignment
+import com.domandev.kscp.data.repository.GuardianCaregiverRepository
 import com.domandev.kscp.data.repository.GuardianPatient
 import com.domandev.kscp.data.repository.GuardianPatientRepository
 import com.domandev.kscp.ui.components.CareOutlinedCard
@@ -35,6 +40,8 @@ fun GuardianPatientsScreen(
         GuardianPatientRepository,
     surveyRepository:
         GuardianSurveyRepository,
+    caregiverRepository:
+        GuardianCaregiverRepository,
     onPatientDetail:
         (String) -> Unit,
     refreshKey:
@@ -53,6 +60,9 @@ fun GuardianPatientsScreen(
 
                         surveyRepository =
                             surveyRepository,
+
+                        caregiverRepository =
+                            caregiverRepository,
                     ),
         )
 
@@ -358,19 +368,99 @@ private fun GuardianPatientsContent(
                                         .primary,
                             )
                         }
+
+                    uiState
+                        .assignmentWarningMessage
+                        ?.let {
+                            message ->
+
+                            Spacer(
+                                modifier =
+                                    Modifier.height(
+                                        8.dp,
+                                    ),
+                            )
+
+                            Text(
+                                text =
+                                    message,
+
+                                color =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .tertiary,
+
+                                style =
+                                    MaterialTheme
+                                        .typography
+                                        .bodySmall,
+
+                                fontWeight =
+                                    FontWeight.SemiBold,
+                            )
+                        }
                 }
 
                 items(
                     items =
                         uiState.patients,
+
                     key = {
                         it.id
                     },
                 ) {
                     patient ->
 
+                    val patientAssignments =
+                        uiState.assignments
+                            .filter {
+                                assignment ->
+
+                                assignment.patientId ==
+                                    patient.id
+                            }
+
+                    val currentAssignment =
+                        findCurrentGuardianAssignment(
+                            assignments =
+                                uiState.assignments,
+
+                            patientId =
+                                patient.id,
+                        )
+
+                    val careStatus =
+                        resolveGuardianCareStatus(
+                            assignments =
+                                uiState.assignments,
+
+                            patientId =
+                                patient.id,
+
+                            fallbackStatus =
+                                patient.careStatus,
+                        )
+
+                    val pendingRequestCount =
+                        patientAssignments
+                            .count {
+                                it.status ==
+                                    "REQUESTED"
+                            }
+
                     GuardianPatientCard(
-                        patient = patient,
+                        patient =
+                            patient,
+
+                        careStatus =
+                            careStatus,
+
+                        currentAssignment =
+                            currentAssignment,
+
+                        pendingRequestCount =
+                            pendingRequestCount,
+
                         onDetailClick = {
                             onPatientClick(
                                 patient.id,
@@ -394,8 +484,20 @@ private fun GuardianPatientsContent(
 
 @Composable
 private fun GuardianPatientCard(
-    patient: GuardianPatient,
-    onDetailClick: () -> Unit,
+    patient:
+        GuardianPatient,
+
+    careStatus:
+        String,
+
+    currentAssignment:
+        GuardianCaregiverAssignment?,
+
+    pendingRequestCount:
+        Int,
+
+    onDetailClick:
+        () -> Unit,
 ) {
     CareOutlinedCard(
         modifier =
@@ -439,19 +541,9 @@ private fun GuardianPatientCard(
                     )
                 }
 
-                Text(
-                    text =
-                        patient
-                            .careStatus
-                            .toCareStatusLabel(),
-                    style =
-                        MaterialTheme
-                            .typography
-                            .labelLarge,
-                    color =
-                        MaterialTheme
-                            .colorScheme
-                            .primary,
+                GuardianPatientStatusBadge(
+                    status =
+                        careStatus,
                 )
             }
 
@@ -459,6 +551,36 @@ private fun GuardianPatientCard(
                 modifier =
                     Modifier.height(
                         12.dp,
+                    ),
+            )
+
+            GuardianCareProgress(
+                status =
+                    careStatus,
+            )
+
+            Spacer(
+                modifier =
+                    Modifier.height(
+                        14.dp,
+                    ),
+            )
+
+            PatientAssignmentStatusSection(
+                careStatus =
+                    careStatus,
+
+                assignment =
+                    currentAssignment,
+
+                pendingRequestCount =
+                    pendingRequestCount,
+            )
+
+            Spacer(
+                modifier =
+                    Modifier.height(
+                        14.dp,
                     ),
             )
 
@@ -503,6 +625,188 @@ private fun GuardianPatientCard(
 }
 
 @Composable
+private fun PatientAssignmentStatusSection(
+    careStatus:
+        String,
+
+    assignment:
+        GuardianCaregiverAssignment?,
+
+    pendingRequestCount:
+        Int,
+) {
+    Surface(
+        modifier =
+            Modifier.fillMaxWidth(),
+
+        color =
+            Color.White,
+
+        shape =
+            RoundedCornerShape(
+                14.dp,
+            ),
+
+        border =
+            BorderStroke(
+                width =
+                    1.dp,
+
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .outlineVariant,
+            ),
+    ) {
+        Column(
+            modifier =
+                Modifier.padding(
+                    12.dp,
+                ),
+
+            verticalArrangement =
+                Arrangement.spacedBy(
+                    8.dp,
+                ),
+        ) {
+            Text(
+                text =
+                    "간병인 배정",
+
+                style =
+                    MaterialTheme
+                        .typography
+                        .labelMedium,
+
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .onSurfaceVariant,
+
+                fontWeight =
+                    FontWeight.SemiBold,
+            )
+
+            if (
+                assignment !=
+                null
+            ) {
+                Row(
+                    modifier =
+                        Modifier.fillMaxWidth(),
+
+                    horizontalArrangement =
+                        Arrangement.SpaceBetween,
+
+                    verticalAlignment =
+                        Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text =
+                            assignment
+                                .caregiverName,
+
+                        fontWeight =
+                            FontWeight.Bold,
+                    )
+
+                    GuardianAssignmentStatusBadge(
+                        assignment =
+                            assignment,
+                    )
+                }
+
+                Text(
+                    text =
+                        "${assignment.startDate} ~ ${assignment.endDate}",
+
+                    style =
+                        MaterialTheme
+                            .typography
+                            .bodySmall,
+
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .onSurfaceVariant,
+                )
+
+                if (
+                    pendingRequestCount >
+                    1
+                ) {
+                    Text(
+                        text =
+                            "현재 수락 대기 요청 ${pendingRequestCount}건",
+
+                        style =
+                            MaterialTheme
+                                .typography
+                                .bodySmall,
+
+                        color =
+                            Color(
+                                0xFFA16207,
+                            ),
+
+                        fontWeight =
+                            FontWeight.SemiBold,
+                    )
+                }
+            } else {
+                Row(
+                    modifier =
+                        Modifier.fillMaxWidth(),
+
+                    horizontalArrangement =
+                        Arrangement.SpaceBetween,
+
+                    verticalAlignment =
+                        Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text =
+                            "현재 배정된 간병인이 없습니다.",
+
+                        style =
+                            MaterialTheme
+                                .typography
+                                .bodySmall,
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .onSurfaceVariant,
+                    )
+
+                    GuardianPatientStatusBadge(
+                        status =
+                            if (
+                                careStatus ==
+                                "COMPLETED"
+                            ) {
+                                "COMPLETED"
+                            } else {
+                                "REGISTERED"
+                            },
+
+                        labelOverride =
+                            if (
+                                careStatus ==
+                                "COMPLETED"
+                            ) {
+                                "돌봄 완료"
+                            } else {
+                                "간병인 미배정"
+                            },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun PatientSummaryRow(
     label: String,
     value: String,
@@ -529,26 +833,297 @@ private fun PatientSummaryRow(
     }
 }
 
-private fun String
-    .toCareStatusLabel():
-    String {
-    return when (this) {
-        "REGISTERED" ->
-            "등록 완료"
+private data class GuardianPatientStatusColors(
+    val background:
+        Color,
 
-        "MATCHING" ->
-            "간병인 매칭 중"
+    val border:
+        Color,
 
-        "MATCHED" ->
-            "매칭 완료"
+    val text:
+        Color,
+)
 
+private fun String.toGuardianPatientStatusColors():
+    GuardianPatientStatusColors {
+
+    return when (
+        trim()
+            .uppercase()
+    ) {
+        "REQUESTED" ->
+            GuardianPatientStatusColors(
+                background =
+                    Color(
+                        0xFFFEFCE8,
+                    ),
+
+                border =
+                    Color(
+                        0xFFFEF08A,
+                    ),
+
+                text =
+                    Color(
+                        0xFFA16207,
+                    ),
+            )
+
+        "ACCEPTED",
         "ASSIGNED" ->
-            "간병인 배정"
+            GuardianPatientStatusColors(
+                background =
+                    Color(
+                        0xFFEFF6FF,
+                    ),
+
+                border =
+                    Color(
+                        0xFFBFDBFE,
+                    ),
+
+                text =
+                    Color(
+                        0xFF2563EB,
+                    ),
+            )
 
         "ACTIVE" ->
-            "돌봄 진행 중"
+            GuardianPatientStatusColors(
+                background =
+                    Color(
+                        0xFFECFDF5,
+                    ),
+
+                border =
+                    Color(
+                        0xFFA7F3D0,
+                    ),
+
+                text =
+                    Color(
+                        0xFF047857,
+                    ),
+            )
+
+        "COMPLETED",
+        "DISCHARGED" ->
+            GuardianPatientStatusColors(
+                background =
+                    Color(
+                        0xFFF0FDF4,
+                    ),
+
+                border =
+                    Color(
+                        0xFFBBF7D0,
+                    ),
+
+                text =
+                    Color(
+                        0xFF15803D,
+                    ),
+            )
+
+        "REJECTED" ->
+            GuardianPatientStatusColors(
+                background =
+                    Color(
+                        0xFFFEF2F2,
+                    ),
+
+                border =
+                    Color(
+                        0xFFFECACA,
+                    ),
+
+                text =
+                    Color(
+                        0xFFDC2626,
+                    ),
+            )
+
+        "CANCELLED",
+        "REGISTERED" ->
+            GuardianPatientStatusColors(
+                background =
+                    Color(
+                        0xFFF8FAFC,
+                    ),
+
+                border =
+                    Color(
+                        0xFFE2E8F0,
+                    ),
+
+                text =
+                    Color(
+                        0xFF64748B,
+                    ),
+            )
 
         else ->
-            this
+            GuardianPatientStatusColors(
+                background =
+                    Color(
+                        0xFFF8FAFC,
+                    ),
+
+                border =
+                    Color(
+                        0xFFE2E8F0,
+                    ),
+
+                text =
+                    Color(
+                        0xFF64748B,
+                    ),
+            )
     }
+}
+
+@Composable
+private fun GuardianPatientStatusBadge(
+    status:
+        String,
+
+    labelOverride:
+        String? = null,
+) {
+    val normalizedStatus =
+        status
+            .trim()
+            .uppercase()
+
+    val colors =
+        normalizedStatus
+            .toGuardianPatientStatusColors()
+
+    Surface(
+        color =
+            colors.background,
+
+        contentColor =
+            colors.text,
+
+        shape =
+            RoundedCornerShape(
+                8.dp,
+            ),
+
+        border =
+            BorderStroke(
+                width =
+                    1.dp,
+
+                color =
+                    colors.border,
+            ),
+    ) {
+        Text(
+            text =
+                labelOverride
+                    ?: normalizedStatus
+                        .toGuardianCareStatusLabel(),
+
+            modifier =
+                Modifier.padding(
+                    horizontal =
+                        9.dp,
+
+                    vertical =
+                        5.dp,
+                ),
+
+            style =
+                MaterialTheme
+                    .typography
+                    .labelSmall,
+
+            color =
+                colors.text,
+
+            fontWeight =
+                FontWeight.SemiBold,
+        )
+    }
+}
+
+@Composable
+private fun GuardianAssignmentStatusBadge(
+    assignment:
+        GuardianCaregiverAssignment,
+) {
+    val isCompletionRequested =
+        assignment.status ==
+            "ACTIVE" &&
+            assignment
+                .caregiverCompletionRequestedAt !=
+                null
+
+    if (
+        isCompletionRequested
+    ) {
+        Surface(
+            color =
+                Color(
+                    0xFFFFFBEB,
+                ),
+
+            contentColor =
+                Color(
+                    0xFFB45309,
+                ),
+
+            shape =
+                RoundedCornerShape(
+                    8.dp,
+                ),
+
+            border =
+                BorderStroke(
+                    width =
+                        1.dp,
+
+                    color =
+                        Color(
+                            0xFFFDE68A,
+                        ),
+                ),
+        ) {
+            Text(
+                text =
+                    "돌봄 완료 확인 필요",
+
+                modifier =
+                    Modifier.padding(
+                        horizontal =
+                            9.dp,
+
+                        vertical =
+                            5.dp,
+                    ),
+
+                style =
+                    MaterialTheme
+                        .typography
+                        .labelSmall,
+
+                color =
+                    Color(
+                        0xFFB45309,
+                    ),
+
+                fontWeight =
+                    FontWeight.SemiBold,
+            )
+        }
+
+        return
+    }
+
+    GuardianPatientStatusBadge(
+        status =
+            assignment.status,
+    )
 }

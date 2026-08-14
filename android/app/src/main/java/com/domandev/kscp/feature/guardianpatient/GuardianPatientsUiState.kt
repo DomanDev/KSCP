@@ -1,6 +1,7 @@
 package com.domandev.kscp.feature.guardianpatient
 
 import com.domandev.kscp.data.repository.GuardianPatient
+import com.domandev.kscp.data.repository.GuardianCaregiverAssignment
 
 data class GuardianPatientCreateFormState(
     val name:
@@ -25,6 +26,13 @@ data class GuardianPatientsUiState(
     val patients:
         List<GuardianPatient> =
         emptyList(),
+
+    val assignments:
+        List<GuardianCaregiverAssignment> =
+        emptyList(),
+
+    val assignmentWarningMessage:
+        String? = null,
 
     val selectedPatient:
         GuardianPatient? = null,

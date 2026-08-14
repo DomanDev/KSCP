@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.domandev.kscp.data.repository.GuardianPatient
 import com.domandev.kscp.data.repository.GuardianPatientCreateInput
 import com.domandev.kscp.data.repository.GuardianPatientRepository
+import com.domandev.kscp.data.repository.GuardianCaregiverRepository
 import com.domandev.kscp.data.repository.GuardianPatientUpdateInput
 import com.domandev.kscp.data.repository.GuardianPatientRegistrationDraftInput
 import com.domandev.kscp.data.repository.GuardianSurveyRepository
@@ -26,6 +27,9 @@ class GuardianPatientsViewModel(
 
     private val surveyRepository:
         GuardianSurveyRepository,
+
+    private val caregiverRepository:
+        GuardianCaregiverRepository,
 ) : ViewModel() {
 
     private val _uiState =
@@ -42,28 +46,78 @@ class GuardianPatientsViewModel(
     }
 
     fun loadPatients() {
-        if (_uiState.value.isLoading) {
+        if (
+            _uiState.value
+                .isLoading
+        ) {
             return
         }
 
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
-                    isLoading = true,
-                    errorMessage = null,
+                    isLoading =
+                        true,
+
+                    errorMessage =
+                        null,
+
+                    assignmentWarningMessage =
+                        null,
                 )
             }
 
             try {
+                /*
+                * 환자 목록은 이 화면의 필수 데이터다.
+                * 환자 조회가 실패하면 화면 전체 오류로 처리한다.
+                */
                 val patients =
                     patientRepository
                         .getPatients()
 
+                /*
+                * 배정 정보는 부가 데이터다.
+                * 실패하더라도 환자 목록 자체는 계속 보여준다.
+                *
+                * 최신 Web 환자 관리도 동일하게
+                * 환자 조회 성공 + 배정 조회 실패를 허용한다.
+                */
+                val assignmentsResult =
+                    runCatching {
+                        caregiverRepository
+                            .getMyAssignments()
+                    }
+
                 _uiState.update {
                     it.copy(
-                        patients = patients,
-                        isLoading = false,
-                        hasLoaded = true,
+                        patients =
+                            patients,
+
+                        assignments =
+                            assignmentsResult
+                                .getOrDefault(
+                                    emptyList(),
+                                ),
+
+                        assignmentWarningMessage =
+                            if (
+                                assignmentsResult
+                                    .isFailure
+                            ) {
+                                "간병인 배정 정보를 불러오지 못했습니다. 환자 목록은 정상적으로 표시합니다."
+                            } else {
+                                null
+                            },
+
+                        isLoading =
+                            false,
+
+                        hasLoaded =
+                            true,
+
+                        errorMessage =
+                            null,
                     )
                 }
             } catch (
@@ -71,8 +125,12 @@ class GuardianPatientsViewModel(
             ) {
                 _uiState.update {
                     it.copy(
-                        isLoading = false,
-                        hasLoaded = true,
+                        isLoading =
+                            false,
+
+                        hasLoaded =
+                            true,
+
                         errorMessage =
                             exception
                                 .toLoadMessage(),
@@ -1236,6 +1294,9 @@ class GuardianPatientsViewModel(
 
         private val surveyRepository:
             GuardianSurveyRepository,
+
+        private val caregiverRepository:
+            GuardianCaregiverRepository,
     ) : ViewModelProvider.Factory {
 
         @Suppress("UNCHECKED_CAST")
@@ -1256,6 +1317,9 @@ class GuardianPatientsViewModel(
 
                     surveyRepository =
                         surveyRepository,
+
+                    caregiverRepository =
+                        caregiverRepository,
                 ) as T
             }
 

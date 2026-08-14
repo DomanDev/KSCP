@@ -611,6 +611,9 @@ fun GuardianAppShell(
                     surveyRepository =
                         guardianSurveyRepository,
 
+                    caregiverRepository =
+                        guardianCaregiverRepository,
+
                     onPatientDetail = {
                         patientId ->
 

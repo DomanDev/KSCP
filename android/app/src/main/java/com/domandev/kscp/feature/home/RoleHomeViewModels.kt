@@ -16,6 +16,7 @@ import com.domandev.kscp.feature.record.buildCaregiverChecklistPatients
 import com.domandev.kscp.feature.guardianpatient.findCurrentGuardianAssignment
 import com.domandev.kscp.feature.guardianpatient.resolveGuardianCareStatus
 import com.domandev.kscp.feature.guardianpatient.toGuardianCareStatusLabel
+import com.domandev.kscp.feature.guardianpatient.toGuardianPatientGenderLabel
 import java.time.Period
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -206,7 +207,10 @@ class GuardianHomeViewModel(
                             gender =
                                 patient
                                     .gender
-                                    .toGuardianGenderText(),
+                                    .toGuardianPatientGenderLabel(
+                                        missingLabel =
+                                            "성별 미등록",
+                                    ),
 
                             diagnosis =
                                 patient
@@ -1091,33 +1095,4 @@ private fun String?.toGuardianAgeText():
             today,
         ).years
     }세"
-}
-
-private fun String?.toGuardianGenderText():
-    String {
-
-    return when (
-        this
-            ?.trim()
-            ?.uppercase()
-    ) {
-        "MALE",
-        "M",
-        "남",
-        "남자" ->
-            "남자"
-
-        "FEMALE",
-        "F",
-        "여",
-        "여자" ->
-            "여자"
-
-        null,
-        "" ->
-            "성별 미등록"
-
-        else ->
-            this
-    }
 }

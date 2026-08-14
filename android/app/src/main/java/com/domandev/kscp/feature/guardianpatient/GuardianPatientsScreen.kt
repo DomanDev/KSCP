@@ -592,10 +592,13 @@ private fun GuardianPatientCard(
             )
 
             PatientSummaryRow(
-                label = "성별",
+                label =
+                    "성별",
+
                 value =
-                    patient.gender
-                        ?: "미등록",
+                    patient
+                        .gender
+                        .toGuardianPatientGenderLabel(),
             )
 
             PatientSummaryRow(

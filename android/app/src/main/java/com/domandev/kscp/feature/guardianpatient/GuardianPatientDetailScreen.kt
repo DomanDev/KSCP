@@ -483,9 +483,13 @@ fun GuardianPatientDetailScreen(
                 )
 
                 PatientDetailRow(
-                    "성별",
-                    patient.gender
-                        ?: "미등록",
+                    label =
+                        "성별",
+
+                    value =
+                        patient
+                            .gender
+                            .toGuardianPatientGenderLabel(),
                 )
 
                 PatientDetailRow(
@@ -507,15 +511,23 @@ fun GuardianPatientDetailScreen(
                 )
 
                 PatientDetailRow(
-                    "인지 상태",
-                    patient.cognitiveStatus
-                        ?: "미등록",
+                    label =
+                        "인지 상태",
+
+                    value =
+                        patient
+                            .cognitiveStatus
+                            .toGuardianPatientCognitiveStatusLabel(),
                 )
 
                 PatientDetailRow(
-                    "거동 상태",
-                    patient.mobilityStatus
-                        ?: "미등록",
+                    label =
+                        "거동 상태",
+
+                    value =
+                        patient
+                            .mobilityStatus
+                            .toGuardianPatientMobilityStatusLabel(),
                 )
 
                 PatientDetailRow(

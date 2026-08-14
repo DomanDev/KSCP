@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class UserResultSummary(BaseModel):
@@ -13,6 +13,8 @@ class UserResultSummary(BaseModel):
 
     survey_response_id: UUID
     ai_report_id: UUID
+
+    schedule_type_ids: list[str] = Field(default_factory=list)
 
     result: dict[str, Any]
 

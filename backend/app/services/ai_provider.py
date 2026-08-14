@@ -12,9 +12,19 @@ class AIProviderResponse:
     token_usage: dict[str, Any] | None = None
 
     def result_dict(self) -> dict[str, Any]:
-        if isinstance(self.result, AIReportOutput):
-            return self.result.model_dump(mode="json")
-        return AIReportOutput.model_validate(self.result).model_dump(mode="json")
+        output = (
+            self.result
+            if isinstance(self.result, AIReportOutput)
+            else AIReportOutput.model_validate(self.result)
+        )
+        data = output.model_dump(mode="json")
+        # weeklySchedule은 스키마 내부적으로는 월~일 필드를 가진 객체(WeeklySchedule)이지만,
+        # DB 저장 및 프론트 응답 형태는 기존과 동일한 배열(list[DaySchedule])을 유지해야 하므로
+        # 여기서 명시적으로 배열 형태로 변환한다.
+        data["weeklySchedule"] = [
+            day.model_dump(mode="json") for day in output.weeklySchedule.as_list()
+        ]
+        return data
 
     def token_usage_dict(self) -> dict[str, Any] | None:
         if self.token_usage is None:

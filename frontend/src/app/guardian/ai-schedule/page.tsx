@@ -89,6 +89,7 @@ type UserResultApiResponse = {
   patient_name: string | null;
   survey_response_id: string;
   ai_report_id: string;
+  schedule_type_ids: string[];
   result: CareScheduleResult | null;
   approved_at: string | null;
   created_at: string;
@@ -1046,14 +1047,38 @@ function ScheduleDetail({
   );
 }
 
+const TYPE_TITLE_MAP: Record<CareScheduleTypeId, string> = {
+  comprehensive: "기본 돌봄",
+  cognitive: "인지·정서 안정",
+  functional: "기능 회복·재활",
+};
+
+function buildVipPlanTitle(scheduleTypeIds: CareScheduleTypeId[]): string {
+  if (scheduleTypeIds.length === 0 || scheduleTypeIds.length === 3) {
+    return "프리미엄 종합 VIP 돌봄 계획";
+  }
+  const labels = scheduleTypeIds.map((id) => TYPE_TITLE_MAP[id]).join("·");
+  return `${labels} 중심 VIP 돌봄 계획`;
+}
+
+function buildVipPlanSubtitle(scheduleTypeIds: CareScheduleTypeId[]): string {
+  if (scheduleTypeIds.length === 0 || scheduleTypeIds.length === 3) {
+    return "일상생활 전반과 신체·정서 건강을 아우르는 통합 돌봄 계획서";
+  }
+  const labels = scheduleTypeIds.map((id) => TYPE_TITLE_MAP[id]).join(", ");
+  return `${labels}에 집중한 맞춤 돌봄 계획서`;
+}
+
 function VipCarePlan({ schedule }: { schedule: AiScheduleVersion }) {
   const vipPlan = schedule.vipPlan;
+  const displayTitle = buildVipPlanTitle(schedule.scheduleTypeIds);
+  const displaySubtitle = buildVipPlanSubtitle(schedule.scheduleTypeIds);
 
   return (
     <div className="space-y-5">
       <div className="text-center">
-        <h2 className="text-2xl font-bold text-slate-800">{vipPlan.title}</h2>
-        <p className="mt-1 text-sm text-slate-400">{vipPlan.subtitle}</p>
+        <h2 className="text-2xl font-bold text-slate-800">{displayTitle}</h2>
+        <p className="mt-1 text-sm text-slate-400">{displaySubtitle}</p>
       </div>
 
       <SimpleListSection title="케어 목적" items={vipPlan.clinicalPurpose} ordered />
@@ -1096,6 +1121,25 @@ function VipCarePlan({ schedule }: { schedule: AiScheduleVersion }) {
   );
 }
 
+const KOREAN_DAY_NAMES = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
+
+function getTodayKoreanDayName(): string {
+  return KOREAN_DAY_NAMES[new Date().getDay()];
+}
+
+function getPriorityStyle(priority: string): string {
+  switch (priority) {
+    case "필수":
+      return "border-red-200 bg-red-50 text-red-600";
+    case "권장":
+      return "border-amber-200 bg-amber-50 text-amber-600";
+    case "선택":
+      return "border-slate-200 bg-slate-50 text-slate-500";
+    default:
+      return "border-blue-200 bg-blue-50 text-blue-600";
+  }
+}
+
 function WeeklySchedule({
   schedule,
   displayContext,
@@ -1103,42 +1147,68 @@ function WeeklySchedule({
   schedule: AiScheduleVersion;
   displayContext: ScheduleDisplayContext;
 }) {
+  const todayName = getTodayKoreanDayName();
+
   return (
     <div className="space-y-4">
       {schedule.weeklySchedule.length === 0 ? (
         <EmptySectionMessage />
       ) : (
-        schedule.weeklySchedule.map((day) => (
-          <section key={day.day} className="overflow-hidden rounded-3xl border border-[#ead7c8] bg-white">
-            <div className="border-b border-[#ead7c8] bg-[#fffaf6] px-5 py-4">
-              <h3 className="font-bold text-slate-800">{day.day}</h3>
-            </div>
+        schedule.weeklySchedule.map((day) => {
+          const isToday = day.day === todayName;
+          return (
+            <section
+              key={day.day}
+              className={`overflow-hidden rounded-3xl border bg-white ${
+                isToday ? "border-[#1f3b2d] ring-2 ring-[#1f3b2d]/20" : "border-[#ead7c8]"
+              }`}
+            >
+              <div
+                className={`flex items-center gap-2 border-b px-5 py-4 ${
+                  isToday ? "border-[#1f3b2d]/20 bg-[#1f3b2d]/5" : "border-[#ead7c8] bg-[#fffaf6]"
+                }`}
+              >
+                <h3 className="font-bold text-slate-800">{day.day}</h3>
+                {isToday && (
+                  <span className="rounded-full bg-[#1f3b2d] px-2 py-0.5 text-xs font-bold text-white">
+                    오늘
+                  </span>
+                )}
+              </div>
 
-            <div className="divide-y divide-[#f0e2d6]">
-              {day.tasks.map((task, index) => (
-                <article key={`${day.day}-${task.time}-${task.title}-${index}`} className="grid gap-4 px-5 py-4 lg:grid-cols-[120px_1fr_90px]">
-                  <div>
-                    <p className="font-bold text-[#1f3b2d]">{task.time}</p>
-                    <p className="mt-1 text-xs font-semibold text-slate-400">{task.category}</p>
-                  </div>
+              <div className="divide-y divide-[#f0e2d6]">
+                {day.tasks.map((task, index) => (
+                  <article
+                    key={`${day.day}-${task.time}-${task.title}-${index}`}
+                    className="grid gap-4 px-5 py-4 lg:grid-cols-[120px_1fr_90px]"
+                  >
+                    <div>
+                      <p className="font-bold text-[#1f3b2d]">{task.time}</p>
+                      <p className="mt-1 text-xs font-semibold text-slate-400">{task.category}</p>
+                    </div>
 
-                  <div>
-                    <h4 className="font-bold text-slate-800">{task.title}</h4>
-                    <p className="mt-2 text-sm leading-6 text-slate-600">{task.detail}</p>
-                    <p className="mt-2 text-xs leading-5 text-slate-400">근거: {task.reason}</p>
-                    <DisplayContextInlineNote task={task} context={displayContext} />
-                  </div>
+                    <div>
+                      <h4 className="font-bold text-slate-800">{task.title}</h4>
+                      <p className="mt-2 text-sm leading-6 text-slate-600">{task.detail}</p>
+                      <p className="mt-2 text-xs leading-5 text-slate-400">근거: {task.reason}</p>
+                      <DisplayContextInlineNote task={task} context={displayContext} />
+                    </div>
 
-                  <div className="flex items-start justify-end">
-                    <span className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-600">
-                      {task.priority || "권장"}
-                    </span>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
-        ))
+                    <div className="flex items-start justify-end">
+                      <span
+                        className={`rounded-lg border px-3 py-1 text-xs font-bold ${getPriorityStyle(
+                          task.priority
+                        )}`}
+                      >
+                        {task.priority || "권장"}
+                      </span>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+          );
+        })
       )}
     </div>
   );
@@ -1289,7 +1359,7 @@ function mapResultsToSchedules(rows: UserResultApiResponse[]): AiScheduleVersion
       createdAt: row.created_at,
       approvedAt: row.approved_at,
       status: "승인됨" as const,
-      scheduleTypeIds: ["comprehensive"],
+      scheduleTypeIds: (row.schedule_type_ids ?? []) as CareScheduleTypeId[],
       warning: RESULT_WARNING,
       vipPlan: row.result?.vipPlan ?? EMPTY_VIP_PLAN,
       weeklySchedule: row.result?.weeklySchedule ?? [],

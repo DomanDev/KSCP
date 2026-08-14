@@ -19,6 +19,17 @@ DAYS = [
     "일요일",
 ]
 
+# WeeklySchedule 스키마의 필드명(영문 요일)과 매핑
+DAY_FIELD_MAP = {
+    "월요일": "monday",
+    "화요일": "tuesday",
+    "수요일": "wednesday",
+    "목요일": "thursday",
+    "금요일": "friday",
+    "토요일": "saturday",
+    "일요일": "sunday",
+}
+
 
 class DevelopmentFakeAIProvider:
     """
@@ -40,8 +51,8 @@ class DevelopmentFakeAIProvider:
         self,
         prompt_input: dict[str, Any],
     ) -> AIProviderResponse:
-        weekly_schedule = [
-            {
+        def build_day_schedule(day: str) -> dict[str, Any]:
+            return {
                 "day": day,
                 "tasks": [
                     {
@@ -102,8 +113,12 @@ class DevelopmentFakeAIProvider:
                     },
                 ],
             }
-            for day in DAYS
-        ]
+
+        # weeklySchedule은 이제 월~일 필드를 가진 객체(WeeklySchedule)이므로
+        # 배열이 아니라 {"monday": {...}, "tuesday": {...}, ...} 형태로 구성한다.
+        weekly_schedule = {
+            DAY_FIELD_MAP[day]: build_day_schedule(day) for day in DAYS
+        }
 
         result = AIReportOutput.model_validate(
             {

@@ -30,6 +30,13 @@ def _to_user_result(
         else None
     )
 
+    # AIRequest가 존재하면 그때 선택된 스케줄 유형을 그대로 전달
+    schedule_type_ids = (
+        revision.ai_request.schedule_type_ids
+        if revision.ai_request is not None
+        else []
+    )
+
     return UserResultRead(
         id=revision.id,
 
@@ -46,6 +53,8 @@ def _to_user_result(
 
         survey_response_id=revision.survey_response_id,
         ai_report_id=revision.ai_report_id,
+
+        schedule_type_ids=schedule_type_ids,
 
         result=revision.revised_result or {},
 

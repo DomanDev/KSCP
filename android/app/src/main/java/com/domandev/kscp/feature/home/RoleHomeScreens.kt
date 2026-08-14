@@ -6,10 +6,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.CardDefaults
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Card
@@ -436,63 +438,122 @@ fun GuardianHomeScreen(
                                     Card(
                                         modifier =
                                             Modifier
-                                                .fillMaxWidth(),
+                                                .fillMaxWidth()
+                                                .heightIn(
+                                                    min =
+                                                        104.dp,
+                                                ),
+
+                                        shape =
+                                            RoundedCornerShape(
+                                                18.dp,
+                                            ),
 
                                         colors =
                                             CardDefaults
                                                 .cardColors(
                                                     containerColor =
-                                                        MaterialTheme
-                                                            .colorScheme
-                                                            .surfaceVariant
-                                                            .copy(
-                                                                alpha =
-                                                                    0.25f,
-                                                            ),
+                                                        Color.White,
                                                 ),
+
+                                        elevation =
+                                            CardDefaults
+                                                .cardElevation(
+                                                    defaultElevation =
+                                                        0.dp,
+                                                ),
+
+                                        border =
+                                            BorderStroke(
+                                                width =
+                                                    1.dp,
+
+                                                color =
+                                                    MaterialTheme
+                                                        .colorScheme
+                                                        .outlineVariant,
+                                            ),
                                     ) {
                                         Column(
                                             modifier =
-                                                Modifier.padding(
-                                                    14.dp,
-                                                ),
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(
+                                                        horizontal = 14.dp,
+                                                        vertical = 12.dp,
+                                                    ),
 
                                             verticalArrangement =
-                                                Arrangement
-                                                    .spacedBy(
-                                                        5.dp,
-                                                    ),
+                                                Arrangement.spacedBy(
+                                                    5.dp,
+                                                ),
                                         ) {
                                             Row(
                                                 modifier =
                                                     Modifier.fillMaxWidth(),
 
                                                 horizontalArrangement =
-                                                    Arrangement.spacedBy(
-                                                        8.dp,
-                                                    ),
+                                                    Arrangement.SpaceBetween,
 
                                                 verticalAlignment =
                                                     Alignment.CenterVertically,
                                             ) {
-                                                Text(
-                                                    text =
-                                                        assignment
-                                                            .caregiverName,
+                                                Row(
+                                                    modifier =
+                                                        Modifier.weight(
+                                                            1f,
+                                                        ),
 
-                                                    fontWeight =
-                                                        FontWeight.Bold,
-                                                )
+                                                    horizontalArrangement =
+                                                        Arrangement.spacedBy(
+                                                            8.dp,
+                                                        ),
 
-                                                GuardianHomeAssignmentStatusBadge(
-                                                    status =
-                                                        assignment.status,
+                                                    verticalAlignment =
+                                                        Alignment.CenterVertically,
+                                                ) {
+                                                    Text(
+                                                        text =
+                                                            assignment
+                                                                .caregiverName,
 
-                                                    isCompletionRequested =
-                                                        assignment
-                                                            .caregiverCompletionRequestedAt !=
-                                                            null,
-                                                )
+                                                        fontWeight =
+                                                            FontWeight.Bold,
+                                                    )
+
+                                                    GuardianHomeAssignmentStatusBadge(
+                                                        status =
+                                                            assignment.status,
+
+                                                        isCompletionRequested =
+                                                            assignment
+                                                                .caregiverCompletionRequestedAt !=
+                                                                null,
+                                                    )
+                                                }
+
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        onNavigate(
+                                                            "caregivers",
+                                                        )
+                                                    },
+
+                                                    shape =
+                                                        RoundedCornerShape(
+                                                            12.dp,
+                                                        ),
+
+    
+                                                ) {
+                                                    Text(
+                                                        text =
+                                                            "요청 현황",
+
+                                                        fontWeight =
+                                                            FontWeight.SemiBold,
+                                                    )
+                                                }
                                             }
 
                                             Text(
@@ -552,20 +613,106 @@ fun GuardianHomeScreen(
                                         }
                                     }
                                 }
-                                ?: Text(
-                                    text =
-                                        "현재 배정된 간병인이 없습니다.",
+                                ?: Card(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(
+                                                min =
+                                                    104.dp,
+                                            ),
 
-                                    style =
-                                        MaterialTheme
-                                            .typography
-                                            .bodySmall,
+                                    shape =
+                                        RoundedCornerShape(
+                                            18.dp,
+                                        ),
 
-                                    color =
-                                        MaterialTheme
-                                            .colorScheme
-                                            .onSurfaceVariant,
-                                )
+                                    colors =
+                                        CardDefaults.cardColors(
+                                            containerColor =
+                                                Color.White,
+                                        ),
+
+                                    elevation =
+                                        CardDefaults.cardElevation(
+                                            defaultElevation =
+                                                0.dp,
+                                        ),
+
+                                    border =
+                                        BorderStroke(
+                                            width =
+                                                1.dp,
+
+                                            color =
+                                                MaterialTheme
+                                                    .colorScheme
+                                                    .outlineVariant,
+                                        ),
+                                ) {
+                                    Column(
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(
+                                                    vertical =
+                                                        14.dp,
+
+                                                    horizontal =
+                                                        16.dp,
+                                                ),
+
+                                        horizontalAlignment =
+                                            Alignment.CenterHorizontally,
+
+                                        verticalArrangement =
+                                            Arrangement.spacedBy(
+                                                8.dp,
+                                            ),
+                                    ) {
+                                        Text(
+                                            text =
+                                                "현재 배정된 간병인이 없습니다.",
+
+                                            style =
+                                                MaterialTheme
+                                                    .typography
+                                                    .bodyMedium,
+
+                                            color =
+                                                MaterialTheme
+                                                    .colorScheme
+                                                    .onSurfaceVariant,
+                                        )
+
+                                        Button(
+                                            onClick = {
+                                                onNavigate(
+                                                    "caregivers",
+                                                )
+                                            },
+
+                                            shape =
+                                                RoundedCornerShape(
+                                                    12.dp,
+                                                ),
+
+                                            contentPadding =
+                                                PaddingValues(
+                                                    horizontal = 18.dp,
+                                                    vertical = 8.dp,
+                                                ),
+                                        ) {
+                                            Text(
+                                                text =
+                                                    "간병인 배정",
+
+                                                fontWeight =
+                                                    FontWeight.SemiBold,
+                                            )
+                                        }
+                                    }
+                                }
                         }
                     }
                 }

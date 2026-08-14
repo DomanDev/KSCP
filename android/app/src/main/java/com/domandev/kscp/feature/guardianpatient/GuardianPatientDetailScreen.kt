@@ -24,6 +24,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.domandev.kscp.ui.components.CareOutlinedCard
@@ -42,19 +43,16 @@ import java.util.Locale
 fun GuardianPatientDetailScreen(
     patientId:
         String,
-
     patientRepository:
         GuardianPatientRepository,
-
     surveyRepository:
         GuardianSurveyRepository,
-
     caregiverRepository:
         GuardianCaregiverRepository,
-
+    onAiScheduleClick:
+        (String) -> Unit,
     onBack:
         () -> Unit,
-
     onDeleted:
         () -> Unit,
 
@@ -233,18 +231,97 @@ fun GuardianPatientDetailScreen(
                             8.dp,
                         ),
                 ) {
-                    Text(
-                        text =
-                            patient.name,
+                    Row(
+                        modifier =
+                            Modifier.fillMaxWidth(),
 
-                        style =
-                            MaterialTheme
-                                .typography
-                                .headlineSmall,
+                        horizontalArrangement =
+                            Arrangement.SpaceBetween,
 
-                        fontWeight =
-                            FontWeight.Bold,
-                    )
+                        verticalAlignment =
+                            Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            modifier =
+                                Modifier.fillMaxWidth(),
+
+                            horizontalArrangement =
+                                Arrangement.SpaceBetween,
+
+                            verticalAlignment =
+                                Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text =
+                                    patient.name,
+
+                                modifier =
+                                    Modifier.weight(
+                                        1f,
+                                    ),
+
+                                style =
+                                    MaterialTheme
+                                        .typography
+                                        .headlineSmall,
+
+                                fontWeight =
+                                    FontWeight.Bold,
+                            )
+
+                            OutlinedButton(
+                                onClick = {
+                                    onAiScheduleClick(
+                                        patient.id,
+                                    )
+                                },
+
+                                shape =
+                                    RoundedCornerShape(
+                                        12.dp,
+                                    ),
+                            ) {
+                                Text(
+                                    text =
+                                        "AI 케어 스케줄 관리",
+
+                                    style =
+                                        MaterialTheme
+                                            .typography
+                                            .labelMedium,
+
+                                    fontWeight =
+                                        FontWeight.SemiBold,
+                                )
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                onAiScheduleClick(
+                                    patient.id,
+                                )
+                            },
+
+                            shape =
+                                RoundedCornerShape(
+                                    12.dp,
+                                ),
+                        ) {
+                            Text(
+                                text =
+                                    "AI 케어 스케줄 관리",
+
+                                style =
+                                    MaterialTheme
+                                        .typography
+                                        .labelMedium,
+
+                                fontWeight =
+                                    FontWeight.SemiBold,
+                            )
+                        }
+                    }
 
                     Text(
                         text =

@@ -379,6 +379,13 @@ fun GuardianAppShell(
             )
         }
 
+    var selectedAiSchedulePatientId
+        by rememberSaveable {
+            mutableStateOf<String?>(
+                null,
+            )
+        }
+
     var patientListRefreshKey
         by rememberSaveable {
             mutableStateOf(
@@ -433,6 +440,9 @@ fun GuardianAppShell(
                 it
 
             selectedPatientDetailId =
+                null
+
+            selectedAiSchedulePatientId =
                 null
 
             showNotifications =
@@ -534,6 +544,19 @@ fun GuardianAppShell(
                     caregiverRepository =
                         guardianCaregiverRepository,
 
+                    onAiScheduleClick = {
+                        targetPatientId ->
+
+                        selectedAiSchedulePatientId =
+                            targetPatientId
+
+                        selectedPatientDetailId =
+                            null
+
+                        selectedTab =
+                            "care-plan"
+                    },
+
                     onBack = {
                         selectedPatientDetailId =
                             null
@@ -578,6 +601,9 @@ fun GuardianAppShell(
                         tabId ->
 
                         selectedPatientDetailId =
+                            null
+
+                        selectedAiSchedulePatientId =
                             null
 
                         selectedTab =
@@ -632,8 +658,13 @@ fun GuardianAppShell(
                 GuardianAiScheduleScreen(
                     patientRepository =
                         guardianPatientRepository,
+
                     surveyRepository =
                         guardianSurveyRepository,
+
+                    initialPatientId =
+                        selectedAiSchedulePatientId,
+
                     modifier =
                         modifier,
                 )
@@ -714,6 +745,9 @@ fun GuardianAppShell(
                                     .closeNotificationDetail()
 
                                 selectedPatientDetailId =
+                                    null
+                                
+                                selectedAiSchedulePatientId =
                                     null
 
                                 showNotifications =

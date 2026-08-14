@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -52,7 +53,11 @@ fun GuardianAiScheduleScreen(
     surveyRepository:
         GuardianSurveyRepository,
 
-    modifier: Modifier =
+    initialPatientId:
+        String? = null,
+
+    modifier:
+        Modifier =
         Modifier,
 ) {
     val viewModel:
@@ -74,6 +79,46 @@ fun GuardianAiScheduleScreen(
             .uiState
             .collectAsStateWithLifecycle()
             .value
+
+    LaunchedEffect(
+        initialPatientId,
+        uiState.isLoading,
+        uiState.patients,
+    ) {
+        val targetPatientId =
+            initialPatientId
+                ?: return@LaunchedEffect
+
+        if (
+            uiState.isLoading
+        ) {
+            return@LaunchedEffect
+        }
+
+        val patientExists =
+            uiState.patients
+                .any {
+                    patient ->
+
+                    patient.id ==
+                        targetPatientId
+                }
+
+        if (
+            !patientExists
+        ) {
+            return@LaunchedEffect
+        }
+
+        if (
+            uiState.selectedPatientId !=
+            targetPatientId
+        ) {
+            viewModel.selectPatient(
+                targetPatientId,
+            )
+        }
+    }
 
     var isScheduleTypeDialogOpen
         by rememberSaveable {

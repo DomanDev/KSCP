@@ -1,5 +1,6 @@
 package com.domandev.kscp.feature.guardiancaregiver
 
+import java.util.Locale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,7 +12,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -388,10 +388,9 @@ private fun CaregiverListContent(
                 .isEmpty()
         ) {
             item {
-                Card(
+                CareOutlinedCard(
                     modifier =
-                        Modifier
-                            .fillMaxWidth(),
+                        Modifier.fillMaxWidth(),
                 ) {
                     Text(
                         text =
@@ -533,7 +532,7 @@ private fun CaregiverListContent(
 
             uiState.assignments.isEmpty() -> {
                 item {
-                    Card(
+                    CareOutlinedCard(
                         modifier =
                             Modifier.fillMaxWidth(),
                     ) {
@@ -670,7 +669,7 @@ private fun CaregiverListCard(
                         caregiver.reviewCount >
                         0
                     ) {
-                        "★ ${caregiver.rating ?: "-"} · 리뷰 ${caregiver.reviewCount}개"
+                        "★ ${caregiver.rating.toOneDecimalRating()} · 리뷰 ${caregiver.reviewCount}개"
                     } else {
                         "등록된 리뷰 없음"
                     },
@@ -938,28 +937,20 @@ private fun GuardianAssignmentStatusCard(
 private fun GuardianCareCompletionDialog(
     assignment:
         GuardianCaregiverAssignment?,
-
     rating:
         Int,
-
     comment:
         String,
-
     isSubmitting:
         Boolean,
-
     errorMessage:
         String?,
-
     onRatingSelect:
         (Int) -> Unit,
-
     onCommentChange:
         (String) -> Unit,
-
     onSubmit:
         () -> Unit,
-
     onDismiss:
         () -> Unit,
 ) {
@@ -978,6 +969,14 @@ private fun GuardianCareCompletionDialog(
                 onDismiss()
             }
         },
+
+        containerColor =
+            MaterialTheme
+                .colorScheme
+                .surface,
+
+        tonalElevation =
+            0.dp,
 
         title = {
             Column(
@@ -1212,6 +1211,14 @@ private fun GuardianCompletedCareHistoryDialog(
         onDismissRequest =
             onDismiss,
 
+        containerColor =
+            MaterialTheme
+                .colorScheme
+                .surface,
+
+        tonalElevation =
+            0.dp,
+
         title = {
             Text(
                 text =
@@ -1269,7 +1276,7 @@ private fun GuardianCompletedCareHistoryDialog(
                             ),
                     ) {
                         item {
-                            Card(
+                            CareOutlinedCard(
                                 modifier =
                                     Modifier.fillMaxWidth(),
                             ) {
@@ -1360,7 +1367,7 @@ private fun GuardianCompletedCareHistoryDialog(
                         }
 
                         item {
-                            Card(
+                            CareOutlinedCard(
                                 modifier =
                                     Modifier.fillMaxWidth(),
                             ) {
@@ -1502,7 +1509,7 @@ private fun CompletedCareRecordCard(
     record:
         GuardianCompletedCareRecord,
 ) {
-    Card(
+    CareOutlinedCard(
         modifier =
             Modifier.fillMaxWidth(),
     ) {
@@ -1699,6 +1706,14 @@ private fun CaregiverDetailDialog(
             }
         },
 
+        containerColor =
+            MaterialTheme
+                .colorScheme
+                .surface,
+
+        tonalElevation =
+            0.dp,
+
         title = {
             Text(
                 text =
@@ -1845,10 +1860,9 @@ private fun CaregiverDetailDialog(
                             ) {
                                 review ->
 
-                                Card(
+                                CareOutlinedCard(
                                     modifier =
-                                        Modifier
-                                            .fillMaxWidth(),
+                                        Modifier.fillMaxWidth(),
                                 ) {
                                     Column(
                                         modifier =
@@ -2017,7 +2031,7 @@ private fun ReviewSummarySection(
                     reviews.reviewCount >
                     0
                 ) {
-                    "평균 ★ ${reviews.averageRating ?: "-"} · 총 ${reviews.reviewCount}개"
+                    "평균 ★ ${reviews.averageRating.toOneDecimalRating()} · 총 ${reviews.reviewCount}개"
                 } else {
                     "아직 등록된 리뷰가 없습니다."
                 },
@@ -2041,6 +2055,21 @@ private fun ReviewSummarySection(
                 }
         }
     }
+}
+
+private fun String?.toOneDecimalRating():
+    String {
+
+    val value =
+        this
+            ?.toDoubleOrNull()
+            ?: return "-"
+
+    return String.format(
+        Locale.KOREA,
+        "%.1f",
+        value,
+    )
 }
 
 private fun List<String>

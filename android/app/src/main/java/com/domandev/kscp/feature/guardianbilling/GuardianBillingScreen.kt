@@ -1,6 +1,5 @@
 package com.domandev.kscp.feature.guardianbilling
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,11 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -26,13 +22,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.domandev.kscp.data.repository.GuardianBillingCostPreview
 import com.domandev.kscp.data.repository.GuardianCaregiverRepository
+import com.domandev.kscp.ui.components.CareOutlinedCard
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -171,7 +167,8 @@ fun GuardianBillingScreen(
                 CircularProgressIndicator()
 
                 Text(
-                    "청구 정보를 불러오는 중입니다.",
+                    text =
+                        "청구 정보를 불러오는 중입니다.",
                 )
             }
         }
@@ -181,7 +178,7 @@ fun GuardianBillingScreen(
                 message ->
 
                 item {
-                    Card(
+                    CareOutlinedCard(
                         modifier =
                             Modifier.fillMaxWidth(),
                     ) {
@@ -401,34 +398,9 @@ private fun BillingSummaryCard(
     modifier:
         Modifier = Modifier,
 ) {
-    Card(
+    CareOutlinedCard(
         modifier =
             modifier,
-
-        shape =
-            RoundedCornerShape(
-                20.dp,
-            ),
-
-        colors =
-            CardDefaults.cardColors(
-                containerColor =
-                    Color.White,
-            ),
-
-        elevation =
-            CardDefaults.cardElevation(
-                defaultElevation =
-                    1.dp,
-            ),
-
-        border =
-            BorderStroke(
-                1.dp,
-                MaterialTheme
-                    .colorScheme
-                    .outlineVariant,
-            ),
     ) {
         Column(
             modifier =
@@ -486,34 +458,9 @@ private fun BillingAssignmentCard(
     onPayment:
         () -> Unit,
 ) {
-    Card(
+    CareOutlinedCard(
         modifier =
             Modifier.fillMaxWidth(),
-
-        shape =
-            RoundedCornerShape(
-                22.dp,
-            ),
-
-        colors =
-            CardDefaults.cardColors(
-                containerColor =
-                    Color.White,
-            ),
-
-        elevation =
-            CardDefaults.cardElevation(
-                defaultElevation =
-                    1.dp,
-            ),
-
-        border =
-            BorderStroke(
-                1.dp,
-                MaterialTheme
-                    .colorScheme
-                    .outlineVariant,
-            ),
     ) {
         Column(
             modifier =
@@ -668,6 +615,14 @@ private fun BillingDetailDialog(
         onDismissRequest =
             onDismiss,
 
+        containerColor =
+            MaterialTheme
+                .colorScheme
+                .surface,
+
+        tonalElevation =
+            0.dp,
+
         title = {
             Text(
                 "청구 상세",
@@ -774,6 +729,14 @@ private fun BillingCalculationDialog(
     AlertDialog(
         onDismissRequest =
             onDismiss,
+
+        containerColor =
+            MaterialTheme
+                .colorScheme
+                .surface,
+
+        tonalElevation =
+            0.dp,
 
         title = {
             Text(
@@ -990,6 +953,14 @@ private fun BillingPaymentDialog(
     AlertDialog(
         onDismissRequest =
             onDismiss,
+
+        containerColor =
+            MaterialTheme
+                .colorScheme
+                .surface,
+
+        tonalElevation =
+            0.dp,
 
         title = {
             Text(

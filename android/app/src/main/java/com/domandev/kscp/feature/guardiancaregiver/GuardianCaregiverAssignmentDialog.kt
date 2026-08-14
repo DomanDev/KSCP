@@ -82,6 +82,14 @@ fun GuardianCaregiverAssignmentDialog(
             }
         },
 
+        containerColor =
+            MaterialTheme
+                .colorScheme
+                .surface,
+
+        tonalElevation =
+            0.dp,
+
         title = {
             Text(
                 text =

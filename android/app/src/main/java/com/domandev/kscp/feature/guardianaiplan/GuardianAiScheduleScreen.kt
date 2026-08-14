@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -38,6 +37,7 @@ import com.domandev.kscp.data.repository.GuardianPatientRepository
 import com.domandev.kscp.data.repository.GuardianScheduleTask
 import com.domandev.kscp.data.repository.GuardianSurveyRepository
 import com.domandev.kscp.data.repository.GuardianVipPlan
+import com.domandev.kscp.ui.components.CareOutlinedCard
 
 private const val RESULT_WARNING =
     "관리자가 최종 검토하고 승인한 비의료 돌봄 계획입니다. " +
@@ -302,10 +302,9 @@ private fun GuardianAiScheduleContent(
                 .isEmpty()
         ) {
             item {
-                Card(
+                CareOutlinedCard(
                     modifier =
-                        Modifier
-                            .fillMaxWidth(),
+                        Modifier.fillMaxWidth(),
                 ) {
                     Column(
                         modifier =
@@ -398,10 +397,9 @@ private fun GuardianAiScheduleContent(
             patient != null
         ) {
             item {
-                Card(
+                CareOutlinedCard(
                     modifier =
-                        Modifier
-                            .fillMaxWidth(),
+                        Modifier.fillMaxWidth(),
                 ) {
                     Column(
                         modifier =
@@ -527,10 +525,9 @@ private fun GuardianAiScheduleContent(
                     .isEmpty()
             ) {
                 item {
-                    Card(
+                    CareOutlinedCard(
                         modifier =
-                            Modifier
-                                .fillMaxWidth(),
+                            Modifier.fillMaxWidth(),
                     ) {
                         Column(
                             modifier =
@@ -632,10 +629,9 @@ private fun GuardianAiScheduleContent(
                     }
 
                     item {
-                        Card(
+                        CareOutlinedCard(
                             modifier =
-                                Modifier
-                                    .fillMaxWidth(),
+                                Modifier.fillMaxWidth(),
                         ) {
                             Text(
                                 text =
@@ -763,6 +759,14 @@ private fun AiScheduleTypeRequestDialog(
                 onDismiss()
             }
         },
+
+        containerColor =
+            MaterialTheme
+                .colorScheme
+                .surface,
+
+        tonalElevation =
+            0.dp,
 
         title = {
             Text(
@@ -1055,7 +1059,7 @@ private fun AiRequestStatusCard(
                 "AI 케어 스케줄 요청 상태를 확인해 주세요."
         }
 
-    Card(
+    CareOutlinedCard(
         modifier =
             Modifier.fillMaxWidth(),
     ) {
@@ -1125,7 +1129,7 @@ private fun ApprovedScheduleHeader(
     schedule:
         GuardianApprovedAiSchedule,
 ) {
-    Card(
+    CareOutlinedCard(
         modifier =
             Modifier.fillMaxWidth(),
     ) {
@@ -1228,7 +1232,7 @@ private fun GuardianVipPlanContent(
                 plan.clinicalPurpose,
         )
 
-        Card(
+        CareOutlinedCard(
             modifier =
                 Modifier.fillMaxWidth(),
         ) {
@@ -1326,7 +1330,7 @@ private fun SimpleStringListCard(
     title: String,
     values: List<String>,
 ) {
-    Card(
+    CareOutlinedCard(
         modifier =
             Modifier.fillMaxWidth(),
     ) {
@@ -1376,7 +1380,7 @@ private fun EmergencyProtocolCard(
     protocol:
         GuardianEmergencyProtocol,
 ) {
-    Card(
+    CareOutlinedCard(
         modifier =
             Modifier.fillMaxWidth(),
     ) {
@@ -1427,7 +1431,7 @@ private fun GuardianWeeklyScheduleContent(
             .weeklySchedule
             .isEmpty()
     ) {
-        Card(
+        CareOutlinedCard(
             modifier =
                 Modifier.fillMaxWidth(),
         ) {
@@ -1496,7 +1500,7 @@ private fun GuardianDayScheduleCard(
             )
         }
 
-    Card(
+    CareOutlinedCard(
         modifier =
             Modifier.fillMaxWidth(),
     ) {

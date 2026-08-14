@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.domandev.kscp.ui.components.CareDialogActions
 
 @Composable
 fun GuardianCaregiverAssignmentDialog(
@@ -572,42 +573,35 @@ fun GuardianCaregiverAssignmentDialog(
         },
 
         confirmButton = {
-            Button(
-                onClick =
+            CareDialogActions(
+                primaryLabel =
+                    "배정 요청",
+
+                onPrimaryClick =
                     onSubmit,
 
-                enabled =
+                secondaryLabel =
+                    "취소",
+
+                onSecondaryClick =
+                    onDismiss,
+
+                primaryEnabled =
                     !uiState
                         .isAssignmentDataLoading &&
                         !uiState
                             .isSubmittingAssignment,
-            ) {
-                if (
-                    uiState
-                        .isSubmittingAssignment
-                ) {
-                    CircularProgressIndicator()
-                } else {
-                    Text(
-                        "배정 요청",
-                    )
-                }
-            }
-        },
 
-        dismissButton = {
-            TextButton(
-                onClick =
-                    onDismiss,
-
-                enabled =
+                secondaryEnabled =
                     !uiState
                         .isSubmittingAssignment,
-            ) {
-                Text(
-                    "취소",
-                )
-            }
+
+                isPrimaryLoading =
+                    uiState
+                        .isSubmittingAssignment,
+            )
         },
+
+        dismissButton = {},
     )
 }

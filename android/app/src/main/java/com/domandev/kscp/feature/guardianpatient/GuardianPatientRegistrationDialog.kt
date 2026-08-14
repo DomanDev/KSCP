@@ -425,52 +425,12 @@ fun GuardianPatientRegistrationDialog(
         },
 
         confirmButton = {
-            Button(
-                onClick =
-                    onNext,
-
-                enabled =
-                    !isBusy,
+            Row(
+                horizontalArrangement =
+                    Arrangement.spacedBy(
+                        8.dp,
+                    ),
             ) {
-                if (
-                    isSaving
-                ) {
-                    CircularProgressIndicator(
-                        modifier =
-                            Modifier.size(
-                                18.dp,
-                            ),
-                    )
-                } else {
-                    Text(
-                        if (
-                            normalizedStep ==
-                            guardianPatientRegistrationSteps
-                                .lastIndex
-                        ) {
-                            "등록 완료"
-                        } else {
-                            "다음"
-                        },
-                    )
-                }
-            }
-        },
-
-        dismissButton = {
-            Row {
-                TextButton(
-                    onClick =
-                        onDismiss,
-
-                    enabled =
-                        !isBusy,
-                ) {
-                    Text(
-                        "취소",
-                    )
-                }
-
                 if (
                     normalizedStep >
                     0
@@ -487,8 +447,56 @@ fun GuardianPatientRegistrationDialog(
                         )
                     }
                 }
+
+                Button(
+                    onClick =
+                        onNext,
+
+                    enabled =
+                        !isBusy,
+                ) {
+                    if (
+                        isSaving
+                    ) {
+                        CircularProgressIndicator(
+                            modifier =
+                                Modifier.size(
+                                    18.dp,
+                                ),
+
+                            strokeWidth =
+                                2.dp,
+                        )
+                    } else {
+                        Text(
+                            if (
+                                normalizedStep ==
+                                guardianPatientRegistrationSteps
+                                    .lastIndex
+                            ) {
+                                "등록 완료"
+                            } else {
+                                "다음"
+                            },
+                        )
+                    }
+                }
+
+                TextButton(
+                    onClick =
+                        onDismiss,
+
+                    enabled =
+                        !isBusy,
+                ) {
+                    Text(
+                        "취소",
+                    )
+                }
             }
         },
+
+        dismissButton = {},
     )
 }
 

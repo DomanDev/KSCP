@@ -27,6 +27,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.domandev.kscp.data.repository.GuardianSurveyQuestion
 import com.domandev.kscp.data.repository.GuardianSurveyQuestionType
 import com.domandev.kscp.data.repository.GuardianSurveyRepository
+import com.domandev.kscp.ui.components.CareDialogActions
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -191,97 +192,121 @@ fun GuardianSurveyDialog(
         confirmButton = {
             when {
                 uiState.isLoading -> {
-                    Unit
+                    TextButton(
+                        onClick =
+                            onDismiss,
+                    ) {
+                        Text(
+                            "닫기",
+                        )
+                    }
                 }
 
                 uiState.hasExistingSurvey &&
                     uiState
                         .isEditingExistingSurvey -> {
 
-                    Button(
-                        onClick =
+                    CareDialogActions(
+                        primaryLabel =
+                            "수정 완료",
+
+                        onPrimaryClick =
                             surveyViewModel::
                                 submitExistingSurveyUpdate,
 
-                        enabled =
+                        secondaryLabel =
+                            "수정 취소",
+
+                        onSecondaryClick =
+                            surveyViewModel::
+                                cancelExistingSurveyEdit,
+
+                        primaryEnabled =
                             !uiState.isSubmitting,
-                    ) {
-                        if (
-                            uiState.isSubmitting
-                        ) {
-                            CircularProgressIndicator()
-                        } else {
-                            Text("수정 완료")
-                        }
-                    }
+
+                        secondaryEnabled =
+                            !uiState.isSubmitting,
+
+                        isPrimaryLoading =
+                            uiState.isSubmitting,
+                    )
+                }
+
+                uiState.hasExistingSurvey &&
+                    uiState
+                        .existingDetail
+                        ?.canEdit ==
+                    true -> {
+
+                    CareDialogActions(
+                        primaryLabel =
+                            "설문 수정",
+
+                        onPrimaryClick =
+                            surveyViewModel::
+                                startExistingSurveyEdit,
+
+                        secondaryLabel =
+                            "닫기",
+
+                        onSecondaryClick =
+                            onDismiss,
+                    )
                 }
 
                 uiState.hasExistingSurvey -> {
-                    if (
-                        uiState
-                            .existingDetail
-                            ?.canEdit ==
-                        true
+                    TextButton(
+                        onClick =
+                            onDismiss,
                     ) {
-                        Button(
-                            onClick =
-                                surveyViewModel::
-                                    startExistingSurveyEdit,
-                        ) {
-                            Text("설문 수정")
-                        }
+                        Text(
+                            "닫기",
+                        )
                     }
                 }
 
-                uiState.survey != null -> {
-                    Button(
-                        onClick =
+                uiState.survey !=
+                    null -> {
+
+                    CareDialogActions(
+                        primaryLabel =
+                            "설문 저장",
+
+                        onPrimaryClick =
                             surveyViewModel::
                                 submitSurvey,
 
-                        enabled =
+                        secondaryLabel =
+                            "닫기",
+
+                        onSecondaryClick =
+                            onDismiss,
+
+                        primaryEnabled =
                             !uiState.isSubmitting,
+
+                        secondaryEnabled =
+                            !uiState.isSubmitting,
+
+                        isPrimaryLoading =
+                            uiState.isSubmitting,
+                    )
+                }
+
+                else -> {
+                    TextButton(
+                        onClick =
+                            onDismiss,
                     ) {
-                        if (
-                            uiState.isSubmitting
-                        ) {
-                            CircularProgressIndicator()
-                        } else {
-                            Text("설문 저장")
-                        }
+                        Text(
+                            "닫기",
+                        )
                     }
                 }
             }
         },
-        dismissButton = {
-            TextButton(
-                onClick = {
-                    if (
-                        uiState
-                            .isEditingExistingSurvey
-                    ) {
-                        surveyViewModel
-                            .cancelExistingSurveyEdit()
-                    } else {
-                        onDismiss()
-                    }
-                },
 
-                enabled =
-                    !uiState.isSubmitting,
-            ) {
-                Text(
-                    if (
-                        uiState
-                            .isEditingExistingSurvey
-                    ) {
-                        "수정 취소"
-                    } else {
-                        "닫기"
-                    },
-                )
-            }
-        },
+        dismissButton = {},
     )
 }
 

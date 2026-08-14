@@ -42,8 +42,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChipDefaults
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.domandev.kscp.data.repository.CaregiverAssignment
-import com.domandev.kscp.data.repository.CaregiverAssignmentRepository
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.util.Locale
@@ -61,10 +59,13 @@ import com.domandev.kscp.ui.theme.StatusPendingContent
 import com.domandev.kscp.ui.theme.CareDialogSurface
 import com.domandev.kscp.ui.theme.CareOnPrimary
 import com.domandev.kscp.ui.theme.CareSoftPrimary
+import com.domandev.kscp.data.repository.CaregiverAssignment
+import com.domandev.kscp.data.repository.CaregiverAssignmentRepository
 import com.domandev.kscp.data.repository.CaregiverPatientRepository
 import com.domandev.kscp.data.repository.CaregiverCompletedCareHistory
 import com.domandev.kscp.data.repository.CaregiverCompletedCareRecord
 import com.domandev.kscp.feature.patient.CaregiverPatientDetailDialog
+import com.domandev.kscp.ui.components.CareDialogActions
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -1808,11 +1809,11 @@ private fun AssignmentActionConfirmDialog(
             Text(message)
         },
         confirmButton = {
-            Button(
-                onClick = onConfirm,
-            ) {
-                Text(
-                    when (action) {
+            CareDialogActions(
+                primaryLabel =
+                    when (
+                        action
+                    ) {
                         AssignmentAction.ACCEPT ->
                             "수락"
 
@@ -1821,19 +1822,23 @@ private fun AssignmentActionConfirmDialog(
 
                         AssignmentAction.START ->
                             "시작"
+
                         AssignmentAction.REQUEST_COMPLETION ->
                             "완료 요청"
                     },
-                )
-            }
+
+                onPrimaryClick =
+                    onConfirm,
+
+                secondaryLabel =
+                    "취소",
+
+                onSecondaryClick =
+                    onDismiss,
+            )
         },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-            ) {
-                Text("취소")
-            }
-        },
+
+        dismissButton = {},
     )
 }
 

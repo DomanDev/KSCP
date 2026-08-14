@@ -38,6 +38,7 @@ import com.domandev.kscp.data.repository.GuardianScheduleTask
 import com.domandev.kscp.data.repository.GuardianSurveyRepository
 import com.domandev.kscp.data.repository.GuardianVipPlan
 import com.domandev.kscp.ui.components.CareOutlinedCard
+import com.domandev.kscp.ui.components.CareDialogActions
 
 private const val RESULT_WARNING =
     "관리자가 최종 검토하고 승인한 비의료 돌봄 계획입니다. " +
@@ -948,44 +949,33 @@ private fun AiScheduleTypeRequestDialog(
         },
 
         confirmButton = {
-            TextButton(
-                onClick = {
+            CareDialogActions(
+                primaryLabel =
+                    "생성 요청",
+
+                onPrimaryClick = {
                     onSubmit(
                         selectedTypeIds,
                     )
                 },
 
-                enabled =
+                secondaryLabel =
+                    "취소",
+
+                onSecondaryClick =
+                    onDismiss,
+
+                primaryEnabled =
                     selectedTypeIds
                         .isNotEmpty() &&
                         !isSubmitting,
-            ) {
-                if (
-                    isSubmitting
-                ) {
-                    Text(
-                        "요청 중",
-                    )
-                } else {
-                    Text(
-                        "선택 유형으로 요청",
-                    )
-                }
-            }
-        },
 
-        dismissButton = {
-            TextButton(
-                onClick =
-                    onDismiss,
-
-                enabled =
+                secondaryEnabled =
                     !isSubmitting,
-            ) {
-                Text(
-                    "취소",
-                )
-            }
+
+                isPrimaryLoading =
+                    isSubmitting,
+            )
         },
     )
 }

@@ -34,6 +34,7 @@ import com.domandev.kscp.data.repository.GuardianCaregiverAssignment
 import com.domandev.kscp.data.repository.GuardianCompletedCareHistory
 import com.domandev.kscp.data.repository.GuardianCompletedCareRecord
 import com.domandev.kscp.ui.components.CareOutlinedCard
+import com.domandev.kscp.ui.components.CareDialogActions
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -1154,42 +1155,33 @@ private fun GuardianCareCompletionDialog(
         },
 
         confirmButton = {
-            Button(
-                onClick =
+            CareDialogActions(
+                primaryLabel =
+                    "돌봄 완료",
+
+                onPrimaryClick =
                     onSubmit,
 
-                enabled =
+                secondaryLabel =
+                    "취소",
+
+                onSecondaryClick =
+                    onDismiss,
+
+                primaryEnabled =
                     rating in
                         1..5 &&
                         !isSubmitting,
-            ) {
-                if (
-                    isSubmitting
-                ) {
-                    Text(
-                        "처리 중",
-                    )
-                } else {
-                    Text(
-                        "돌봄 완료 확정",
-                    )
-                }
-            }
-        },
 
-        dismissButton = {
-            TextButton(
-                onClick =
-                    onDismiss,
-
-                enabled =
+                secondaryEnabled =
                     !isSubmitting,
-            ) {
-                Text(
-                    "취소",
-                )
-            }
+
+                isPrimaryLoading =
+                    isSubmitting,
+            )
         },
+
+        dismissButton = {},
     )
 }
 

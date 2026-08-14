@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.OutlinedButton
+import com.domandev.kscp.ui.components.CareDialogActions
 
 @Composable
 fun GuardianPatientCreateDialog(
@@ -545,29 +546,33 @@ fun GuardianPatientCreateDialog(
             }
         },
         confirmButton = {
-            Button(
-                onClick = onConfirm,
-                enabled =
+            CareDialogActions(
+                primaryLabel =
+                    confirmLabel,
+
+                onPrimaryClick =
+                    onConfirm,
+
+                secondaryLabel =
+                    "취소",
+
+                onSecondaryClick =
+                    onDismiss,
+
+                primaryEnabled =
                     !isSaving &&
-                    !isDraftLoading &&
-                    !isDraftSaving &&
-                    !isDraftDeleting,
-            ) {
-                if (isSaving) {
-                    CircularProgressIndicator()
-                } else {
-                    Text(confirmLabel)
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                enabled =
+                        !isDraftLoading &&
+                        !isDraftSaving &&
+                        !isDraftDeleting,
+
+                secondaryEnabled =
                     !isSaving,
-            ) {
-                Text("취소")
-            }
+
+                isPrimaryLoading =
+                    isSaving,
+            )
         },
+
+        dismissButton = {},
     )
 }

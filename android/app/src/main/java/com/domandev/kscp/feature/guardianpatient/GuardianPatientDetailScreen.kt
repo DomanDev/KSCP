@@ -34,6 +34,7 @@ import com.domandev.kscp.data.repository.GuardianCaregiverRepository
 import com.domandev.kscp.data.repository.GuardianPatientRepository
 import com.domandev.kscp.data.repository.GuardianSurveyRepository
 import com.domandev.kscp.feature.guardiansurvey.GuardianSurveyDialog
+import com.domandev.kscp.ui.components.CareDialogActions
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -802,40 +803,33 @@ fun GuardianPatientDetailScreen(
             },
 
             confirmButton = {
-                Button(
-                    onClick =
+                CareDialogActions(
+                    primaryLabel =
+                        "삭제",
+
+                    onPrimaryClick =
                         detailViewModel::
                             confirmDeletePatient,
 
-                    enabled =
-                        !uiState.isDeleting,
-                ) {
-                    if (
-                        uiState.isDeleting
-                    ) {
-                        CircularProgressIndicator()
-                    } else {
-                        Text(
-                            "삭제",
-                        )
-                    }
-                }
-            },
+                    secondaryLabel =
+                        "취소",
 
-            dismissButton = {
-                TextButton(
-                    onClick =
+                    onSecondaryClick =
                         detailViewModel::
                             cancelDeletePatient,
 
-                    enabled =
+                    primaryEnabled =
                         !uiState.isDeleting,
-                ) {
-                    Text(
-                        "취소",
-                    )
-                }
+
+                    secondaryEnabled =
+                        !uiState.isDeleting,
+
+                    isPrimaryLoading =
+                        uiState.isDeleting,
+                )
             },
+
+            dismissButton = {},
         )
     }
 }

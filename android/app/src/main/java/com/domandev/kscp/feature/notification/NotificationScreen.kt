@@ -35,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.Color
 import com.domandev.kscp.ui.components.CareOutlinedCard
 import com.domandev.kscp.data.repository.InAppNotification
+import com.domandev.kscp.ui.components.CareDialogActions
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -293,42 +294,42 @@ fun NotificationScreen(
             },
 
             confirmButton = {
-                Button(
-                    onClick = {
+                CareDialogActions(
+                    primaryLabel =
+                        "모두 읽음",
+
+                    onPrimaryClick = {
                         showMarkAllReadConfirmDialog =
                             false
 
                         onMarkAllRead()
                     },
 
-                    enabled =
-                        uiState.unreadCount >
-                        0 &&
-                            !uiState
-                                .isMarkingAllRead,
-                ) {
-                    Text(
-                        "모두 읽음",
-                    )
-                }
-            },
+                    secondaryLabel =
+                        "취소",
 
-            dismissButton = {
-                TextButton(
-                    onClick = {
+                    onSecondaryClick = {
                         showMarkAllReadConfirmDialog =
                             false
                     },
 
-                    enabled =
+                    primaryEnabled =
+                        uiState.unreadCount >
+                            0 &&
+                            !uiState
+                                .isMarkingAllRead,
+
+                    secondaryEnabled =
                         !uiState
                             .isMarkingAllRead,
-                ) {
-                    Text(
-                        "취소",
-                    )
-                }
+
+                    isPrimaryLoading =
+                        uiState
+                            .isMarkingAllRead,
+                )
             },
+
+            dismissButton = {},
         )
     }
     
@@ -898,27 +899,33 @@ private fun NotificationDetailDialog(
             if (
                 canOpenRelated
             ) {
-                Button(
-                    onClick =
+                CareDialogActions(
+                    primaryLabel =
+                        "관련 화면 열기",
+
+                    onPrimaryClick =
                         onOpenRelated,
+
+                    secondaryLabel =
+                        "닫기",
+
+                    onSecondaryClick =
+                        onDismiss,
+                )
+            } else {
+                TextButton(
+                    onClick =
+                        onDismiss,
                 ) {
                     Text(
-                        "관련 화면 열기",
+                        "닫기",
                     )
                 }
             }
         },
 
-        dismissButton = {
-            TextButton(
-                onClick =
-                    onDismiss,
-            ) {
-                Text(
-                    "닫기",
-                )
-            }
-        },
+        dismissButton = {},
+    
     )
 }
 

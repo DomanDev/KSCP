@@ -132,7 +132,7 @@ class SuccessfulFakeProvider:
             }
         )
         return AIProviderResponse(
-            result=valid_report_payload(),
+            result=DevelopmentFakeAIProvider().generate_report({}).result,
             token_usage={"total_tokens": 12},
         )
 

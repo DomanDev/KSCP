@@ -81,6 +81,7 @@ class OpenAIProvider:
         except OpenAIProviderError:
             raise
         except Exception as exc:
+            logger.exception("RAW EXCEPTION CAPTURED (debug)")
             safe_message, failure_category = self._safe_provider_error_detailed(exc)
             logger.error("AI request failed [%s]: %s", failure_category, safe_message)
             raise OpenAIProviderError(safe_message) from None

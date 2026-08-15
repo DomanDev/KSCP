@@ -21,7 +21,9 @@ class ResultService:
         로그인한 보호자에게 속한 최종 승인 결과를 조회합니다.
 
         결과를 환자별로 구분할 수 있도록
-        SurveyResponse와 Patient를 함께 로딩합니다.
+        SurveyResponse와 Patient를 함께 로딩하고,
+        선택된 스케줄 유형(schedule_type_ids)을 표시하기 위해
+        AIRequest도 함께 로딩합니다.
         """
 
         return (
@@ -31,7 +33,8 @@ class ResultService:
                     ReportRevision.survey_response
                 ).joinedload(
                     SurveyResponse.patient
-                )
+                ),
+                joinedload(ReportRevision.ai_request),
             )
             .filter(
                 ReportRevision.user_id == user_id,
@@ -65,7 +68,8 @@ class ResultService:
                     ReportRevision.survey_response
                 ).joinedload(
                     SurveyResponse.patient
-                )
+                ),
+                joinedload(ReportRevision.ai_request),
             )
             .filter(
                 ReportRevision.id == result_id,

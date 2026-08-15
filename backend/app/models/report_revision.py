@@ -96,3 +96,13 @@ class ReportRevision(Base):
     user = relationship("User", foreign_keys=[user_id])
     reviewer = relationship("User", foreign_keys=[reviewed_by])
     approver = relationship("User", foreign_keys=[approved_by])
+
+    # AIRequest는 ReportRevision을 직접 FK로 참조하지 않지만,
+    # 둘 다 같은 ai_report_id를 가리키고 AIRequest.ai_report_id는 unique하므로
+    # ai_report_id를 기준으로 1:1 관계를 명시적으로 연결한다. (읽기 전용)
+    ai_request = relationship(
+        "AIRequest",
+        primaryjoin="foreign(AIRequest.ai_report_id) == ReportRevision.ai_report_id",
+        uselist=False,
+        viewonly=True,
+    )

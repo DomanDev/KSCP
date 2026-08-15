@@ -1,63 +1,52 @@
 from pathlib import Path
 
-
-PROMPT_FILE_BY_TYPE = {
-    "comprehensive": "basic_prompt.txt",
-    "cognitive": "cognitive_prompt.txt",
-    "functional": "rehabilitation_prompt.txt",
+# key: schedule_type_ids 조합, value: prompts 폴더 내 파일명
+PROMPT_FILE_MAP: dict[frozenset[str], str] = {
+    frozenset(["comprehensive"]): "basic_prompt.txt",
+    frozenset(["cognitive"]): "cognitive_prompt.txt",
+    frozenset(["functional"]): "rehabilitation_prompt.txt",
+    frozenset(["comprehensive", "cognitive"]): "basic+cognitive.txt",
+    frozenset(["comprehensive", "functional"]): "basic+rehabilitation.txt",
+    frozenset(["cognitive", "functional"]): "cognitive+rehabilitation.txt",
+    frozenset(["comprehensive", "cognitive", "functional"]): "basic+cognitive+rehabilitation.txt",
 }
 
-PROMPT_LABEL_BY_TYPE = {
-    "comprehensive": "균형 돌봄형",
-    "cognitive": "정서·인지 활동형",
-    "functional": "건강·재활 중심형",
+# schedule_type_ids 값 -> 프론트에 보이는 한글 라벨
+TYPE_LABELS: dict[str, str] = {
+    "comprehensive": "기본 돌봄형",
+    "cognitive": "인지·정서 안정형",
+    "functional": "기능 회복·활동 유지형",
 }
 
-MULTI_TYPE_PRIORITY_NOTICE = (
-    "여러 집중 유형이 선택되었습니다. 아래 유형별 지침을 균형 있게 반영하되, "
-    "비의료적 생활 보조와 안전 규칙이 충돌하는 경우 공통 안전 규칙을 우선하십시오."
-)
+DEFAULT_PROMPT_FILE = "basic_prompt.txt"
 
 
-def normalize_schedule_type_ids(
-    schedule_type_ids: list[str] | None,
-) -> list[str]:
-    normalized = schedule_type_ids or ["comprehensive"]
-    unique_values = list(dict.fromkeys(normalized))
-    invalid_values = [
-        value
-        for value in unique_values
-        if value not in PROMPT_FILE_BY_TYPE
-    ]
-    if invalid_values:
-        raise ValueError("Unsupported care schedule type.")
-    return unique_values
-
-
-def load_prompt_by_types(
-    schedule_type_ids: list[str] | None,
-) -> str:
-    """Load every selected prompt without silently dropping a selected type."""
-    selected_types = normalize_schedule_type_ids(schedule_type_ids)
+def load_prompt_by_types(schedule_type_ids: list[str] | None) -> str:
+    """
+    선택된 스케줄 유형(schedule_type_ids)에 따라 적절한 프롬프트 파일을 선택하여 로드합니다.
+    파일 내 {schedule_types_text} 플레이스홀더를 실제 선택된 유형의 한글 이름으로 치환합니다.
+    """
     prompts_dir = Path(__file__).resolve().parent.parent / "prompts"
-    selected_labels = ", ".join(
-        PROMPT_LABEL_BY_TYPE[type_id]
-        for type_id in selected_types
-    )
 
-    prompt_sections: list[str] = []
-    if len(selected_types) > 1:
-        prompt_sections.append(MULTI_TYPE_PRIORITY_NOTICE)
-
-    for type_id in selected_types:
-        prompt_path = prompts_dir / PROMPT_FILE_BY_TYPE[type_id]
-        if not prompt_path.is_file():
-            raise FileNotFoundError(f"Prompt file not found: {prompt_path}")
-        prompt_sections.append(
-            prompt_path.read_text(encoding="utf-8").replace(
-                "{schedule_types_text}",
-                selected_labels,
+    if not schedule_type_ids:
+        filename = DEFAULT_PROMPT_FILE
+        schedule_types_text = TYPE_LABELS["comprehensive"]
+    else:
+        key = frozenset(schedule_type_ids)
+        filename = PROMPT_FILE_MAP.get(key)
+        if filename is None:
+            raise ValueError(
+                f"정의되지 않은 schedule_type_ids 조합입니다: {schedule_type_ids}"
             )
+        schedule_types_text = ", ".join(
+            TYPE_LABELS.get(t, t) for t in schedule_type_ids
         )
 
-    return "\n\n".join(prompt_sections)
+    prompt_path = prompts_dir / filename
+
+    if not prompt_path.is_file():
+        raise FileNotFoundError(f"Prompt file not found: {prompt_path}")
+
+    template = prompt_path.read_text(encoding="utf-8")
+    # format() 대신 replace()를 사용해, 프롬프트 안에 다른 중괄호가 있어도 안전하게 동작하도록 함
+    return template.replace("{schedule_types_text}", schedule_types_text)

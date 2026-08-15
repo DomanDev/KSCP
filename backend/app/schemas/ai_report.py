@@ -37,6 +37,32 @@ class DaySchedule(BaseModel):
     day: str = Field(..., description="요일 (월요일부터 일요일까지 7일 모두 누락 없이 작성)")
     tasks: list[TaskItem] = Field(default_factory=list, description="환자의 필수 의식주 및 복약 루틴을 기본으로 깔고, 건강·재활 운동이나 정서·인지 프로그램이 조화롭게 포함된 아침부터 밤까지의 촘촘한 타스크 배열")
 
+
+# ── 요일별 스케줄을 "배열"이 아닌 "7개의 필수 필드를 가진 객체"로 정의 ──
+# 이유: OpenAI structured output은 list의 길이(개수)는 강제할 수 없지만,
+# object의 필드는 전부 required로 강제되므로, 요일 누락 자체를 원천 차단할 수 있음.
+class WeeklySchedule(BaseModel):
+    monday: DaySchedule = Field(..., description="월요일 스케줄 (day 필드값은 '월요일'로 작성)")
+    tuesday: DaySchedule = Field(..., description="화요일 스케줄 (day 필드값은 '화요일'로 작성)")
+    wednesday: DaySchedule = Field(..., description="수요일 스케줄 (day 필드값은 '수요일'로 작성)")
+    thursday: DaySchedule = Field(..., description="목요일 스케줄 (day 필드값은 '목요일'로 작성)")
+    friday: DaySchedule = Field(..., description="금요일 스케줄 (day 필드값은 '금요일'로 작성)")
+    saturday: DaySchedule = Field(..., description="토요일 스케줄 (day 필드값은 '토요일'로 작성)")
+    sunday: DaySchedule = Field(..., description="일요일 스케줄 (day 필드값은 '일요일'로 작성)")
+
+    def as_list(self) -> list[DaySchedule]:
+        """기존 코드(DB 저장, 프론트 응답 등)와의 호환을 위해 배열 형태로 변환"""
+        return [
+            self.monday,
+            self.tuesday,
+            self.wednesday,
+            self.thursday,
+            self.friday,
+            self.saturday,
+            self.sunday,
+        ]
+
+
 class CareRiskItem(BaseModel):
     risk_factor: str = Field(..., description="예상되는 위험 요소 (예: 야간 낙상, 식사 시 삼킴 장애)")
     trigger_condition: str = Field(..., description="위험이 발생하는 원인 또는 환경 (예: 안방 문턱, 야간 배뇨 루틴)")
@@ -59,7 +85,7 @@ class VipPlanSection(BaseModel):
 # OpenAI의 최종 Output이 아래 형태의 JSON만 리턴하도록 강제
 class AIReportOutput(BaseModel):
     format: str = AI_REPORT_OUTPUT_FORMAT
-    weeklySchedule: list[DaySchedule] = Field(..., description="7일간의 요일별 요양 상세 스케줄")
+    weeklySchedule: WeeklySchedule = Field(..., description="7일간(월~일)의 요일별 요양 상세 스케줄. 7일 전부 빠짐없이 작성 필수")
     vipPlan: VipPlanSection = Field(..., description="간병인을 위한 VIP 돌봄 계획서 요약 정보")
 
     @field_validator("format", mode="before")
@@ -70,18 +96,25 @@ class AIReportOutput(BaseModel):
             return AI_REPORT_OUTPUT_FORMAT
         return value
 
+    # 참고: weeklySchedule이 WeeklySchedule(객체)로 바뀌면서
+    # 7일 누락 여부는 pydantic이 required 필드 검증으로 자동 처리하므로
+    # 기존의 validate_seven_days(길이 체크) 검증은 더 이상 필요하지 않아 제거함.
+
+
+class AIReportUpdateRequest(BaseModel):
+    """관리자가 생성된 AI 초안을 직접 검토하고 UI에서 수정 편집하여 반영할 때 사용하는 요청 검증 스키마"""
+    # 주의: 이 스키마는 OpenAI에 보내는 게 아니라 관리자 UI에서 넘어오는 값을 검증하는 용도이므로,
+    # 프론트가 배열 형태로 보내는 기존 방식을 그대로 유지함 (WeeklySchedule 객체로 바꾸지 않음).
+    format: str = AI_REPORT_OUTPUT_FORMAT
+    weeklySchedule: list[DaySchedule] = Field(..., description="관리자가 수정 완료한 7일간의 요양 스케줄")
+    vipPlan: VipPlanSection = Field(..., description="관리자가 수정 완료한 계획서 디테일")
+
     @field_validator("weeklySchedule")
     @classmethod
     def validate_seven_days(cls, value: list[DaySchedule]) -> list[DaySchedule]:
         if len(value) != 7:
             raise ValueError("weeklySchedule 배열에는 7일간의 데이터가 완벽히 채워져 있어야 합니다.")
         return value
-    
-class AIReportUpdateRequest(BaseModel):
-    """관리자가 생성된 AI 초안을 직접 검토하고 UI에서 수정 편집하여 반영할 때 사용하는 요청 검증 스키마"""
-    format: str = AI_REPORT_OUTPUT_FORMAT
-    weeklySchedule: list[DaySchedule] = Field(..., description="관리자가 수정 완료한 7일간의 요양 스케줄")
-    vipPlan: VipPlanSection = Field(..., description="관리자가 수정 완료한 계획서 디테일")
 
 class AIProviderTokenUsage(BaseModel):
     prompt_tokens: int | None = Field(default=None, ge=0)

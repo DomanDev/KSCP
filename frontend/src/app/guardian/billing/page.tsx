@@ -28,6 +28,8 @@ type BillingCostPreviewRow = {
   memo: string | null;
   care_record_count: number;
   recorded_minutes: number | null;
+  night_minutes: number;
+  holiday_minutes: number;
   needs_manual_hours: boolean;
   created_at: string;
   updated_at: string;
@@ -150,6 +152,8 @@ export default function GuardianBillingPage() {
           html,
           body {
             background: #ffffff !important;
+            height: auto !important;
+            overflow: visible !important;
           }
 
           body * {
@@ -161,12 +165,32 @@ export default function GuardianBillingPage() {
             visibility: visible !important;
           }
 
-          #cost-print-area {
-            position: absolute !important;
-            left: 0 !important;
-            top: 0 !important;
+          .cost-print-overlay {
+            position: static !important;
+            inset: auto !important;
+            width: auto !important;
+            height: auto !important;
+            min-height: 0 !important;
+            overflow: visible !important;
+            background: #ffffff !important;
+          }
+
+          .cost-print-drawer {
+            position: static !important;
             width: 100% !important;
             max-width: none !important;
+            height: auto !important;
+            overflow: visible !important;
+            box-shadow: none !important;
+            background: #ffffff !important;
+          }
+
+          #cost-print-area {
+            position: static !important;
+            width: 100% !important;
+            max-width: none !important;
+            height: auto !important;
+            overflow: visible !important;
             margin: 0 !important;
             padding: 0 !important;
             border: 0 !important;
@@ -534,8 +558,8 @@ function AssignmentDetailDrawer({
             <h3 className="font-bold text-blue-900">연동 상태</h3>
             <p className="mt-2 text-sm leading-6 text-blue-700">
               환자명, 간병인명, 배정 기간, 시급, 돌봄 기록 수는 백엔드에서
-              조회합니다. 계산 가능한 근무 시간은 최종 승인 AI 케어 스케줄의
-              weeklySchedule과 배정 기간을 기준으로 자동 산정합니다.
+              조회합니다. 계산 가능한 근무 시간과 야간·휴일 가산 시간은 최종 승인
+              AI 케어 스케줄의 weeklySchedule과 배정 기간을 기준으로 산정합니다.
             </p>
           </section>
         </div>
@@ -559,9 +583,16 @@ function AssignmentCostDrawer({
 
   const [dailyHours, setDailyHours] = useState("4");
   const [careDays, setCareDays] = useState(defaultCareDays);
-  const [nightHours, setNightHours] = useState("0");
-  const [holidayHours, setHolidayHours] = useState("0");
+  const [nightHours, setNightHours] = useState(
+    minutesToHoursInput(row.night_minutes)
+  );
+  const [holidayHours, setHolidayHours] = useState(
+    minutesToHoursInput(row.holiday_minutes)
+  );
   const [platformFeeRate, setPlatformFeeRate] = useState("0");
+
+  const nightHourValue = toNumber(nightHours);
+  const holidayHourValue = toNumber(holidayHours);
 
   const calculation = useMemo<CostCalculation>(() => {
     const baseHours =
@@ -571,10 +602,10 @@ function AssignmentCostDrawer({
 
     const baseAmount = Math.round(baseHours * baseRate);
     const nightExtraAmount = Math.round(
-      toNumber(nightHours) * baseRate * 0.5
+      nightHourValue * baseRate * 0.5
     );
     const holidayExtraAmount = Math.round(
-      toNumber(holidayHours) * baseRate * 0.5
+      holidayHourValue * baseRate * 0.5
     );
     const subtotal =
       baseAmount + nightExtraAmount + holidayExtraAmount;
@@ -594,8 +625,8 @@ function AssignmentCostDrawer({
     baseRate,
     careDays,
     dailyHours,
-    holidayHours,
-    nightHours,
+    holidayHourValue,
+    nightHourValue,
     platformFeeRate,
     row.recorded_minutes,
   ]);
@@ -605,15 +636,15 @@ function AssignmentCostDrawer({
   };
 
   return (
-    <div className="fixed inset-0 z-[60] bg-black/45">
+    <div className="cost-print-overlay fixed inset-0 z-[60] bg-black/45">
       <button
         type="button"
         aria-label="비용 계산 닫기"
         onClick={onClose}
-        className="absolute inset-0 h-full w-full cursor-default"
+        className="print-hidden absolute inset-0 h-full w-full cursor-default"
       />
 
-      <aside className="absolute right-0 top-0 flex h-full w-full max-w-[760px] flex-col bg-white shadow-2xl">
+      <aside className="cost-print-drawer absolute right-0 top-0 flex h-full w-full max-w-[760px] flex-col bg-white shadow-2xl">
         <header className="print-hidden flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-[#ead7c8] px-5 py-3">
           <div className="min-w-0">
             <p className="text-xs font-semibold text-[#b85c3d]">
@@ -687,8 +718,8 @@ function AssignmentCostDrawer({
             <p className="mt-2 text-sm leading-6 text-slate-500">
               시급은 백엔드의 배정 정보에서 가져옵니다. 최종 승인 AI 케어
               스케줄에서 예정 근무 시간이 산정되면 해당 시간을 우선 사용하고,
-              산정할 수 없을 때만 돌봄 일수와 1일 기본 돌봄 시간을 직접
-              입력해 계산합니다.
+              야간·휴일에 해당하는 시간은 50% 가산분으로 별도 계산합니다.
+              자동 산정이 불가능한 배정은 수동 입력값을 사용합니다.
             </p>
           </section>
 
@@ -708,13 +739,13 @@ function AssignmentCostDrawer({
               disabled={row.recorded_minutes !== null}
             />
             <NumberInput
-              label="야간 추가 시간"
+              label="야간 가산 시간"
               value={nightHours}
               onChange={setNightHours}
               suffix="시간"
             />
             <NumberInput
-              label="휴일 추가 시간"
+              label="휴일 가산 시간"
               value={holidayHours}
               onChange={setHolidayHours}
               suffix="시간"
@@ -744,13 +775,13 @@ function AssignmentCostDrawer({
                   amount={calculation.baseAmount}
                 />
                 <CostRow
-                  label="야간 추가 비용"
-                  formula={`야간 ${formatNumber(toNumber(nightHours))}시간 × 시급 × 50%`}
+                  label="야간 가산 비용"
+                  formula={`야간 ${formatNumber(nightHourValue)}시간 × 시급 × 50%`}
                   amount={calculation.nightExtraAmount}
                 />
                 <CostRow
-                  label="휴일 추가 비용"
-                  formula={`휴일 ${formatNumber(toNumber(holidayHours))}시간 × 시급 × 50%`}
+                  label="휴일 가산 비용"
+                  formula={`휴일 ${formatNumber(holidayHourValue)}시간 × 시급 × 50%`}
                   amount={calculation.holidayExtraAmount}
                 />
                 <CostRow
@@ -765,7 +796,7 @@ function AssignmentCostDrawer({
           <section className="cost-print-card mt-6 rounded-2xl border border-[#ead7c8] p-5">
             <TotalLine label="기본 비용" value={calculation.baseAmount} />
             <TotalLine
-              label="추가 비용"
+              label="가산 비용"
               value={
                 calculation.nightExtraAmount +
                 calculation.holidayExtraAmount
@@ -785,9 +816,9 @@ function AssignmentCostDrawer({
             <h3 className="font-bold text-blue-900">연동 기준</h3>
             <p className="mt-2 text-sm leading-6 text-blue-700">
               환자, 간병인, 배정 기간, 시급, 돌봄 기록 수는 백엔드에서
-              조회합니다. 계산 시간은 최종 승인 AI 케어 스케줄 weeklySchedule의
-              요일·시간과 배정 기간을 기준으로 자동 계산됩니다. 자동 산정이
-              불가능한 배정은 수동 입력값을 사용합니다.
+              조회합니다. 계산 시간과 야간·휴일 가산 시간은 최종 승인 AI 케어
+              스케줄 weeklySchedule의 요일·시간과 배정 기간을 기준으로 자동
+              계산됩니다. 휴일 가산 시간은 현재 주말 기준으로 산정합니다.
             </p>
           </section>
 
@@ -993,6 +1024,20 @@ function toNumber(value: string) {
   }
 
   return parsed;
+}
+
+function minutesToHoursInput(value: number | null | undefined) {
+  if (!value || value <= 0) {
+    return "0";
+  }
+
+  const hours = value / 60;
+
+  if (Number.isInteger(hours)) {
+    return String(hours);
+  }
+
+  return String(Number(hours.toFixed(2)));
 }
 
 function formatWon(value: number) {

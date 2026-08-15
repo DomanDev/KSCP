@@ -182,9 +182,13 @@ class AIReportService:
             expected=AIReportGenerationStatus.GENERATING,
             action="store generated result",
         )
-        from app.schemas.ai_report import AIReportOutput
+        # 주의: 이 시점의 result는 provider_response.result_dict()를 거쳐
+        # weeklySchedule이 이미 "배열(list[DaySchedule])" 형태로 변환된 상태이다.
+        # AIReportOutput.weeklySchedule은 이제 객체(WeeklySchedule, monday~sunday 필드)를
+        # 기대하므로, 배열 형태를 그대로 검증하는 AIReportUpdateRequest를 사용해야 한다.
+        from app.schemas.ai_report import AIReportUpdateRequest
         try:
-            AIReportOutput.model_validate(result)
+            AIReportUpdateRequest.model_validate(result)
         except Exception as exc:
             return AIReportService.store_failed_result(report, f"Data validation failed: {str(exc)}")
         

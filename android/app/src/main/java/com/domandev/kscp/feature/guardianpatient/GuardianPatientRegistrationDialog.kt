@@ -299,7 +299,7 @@ fun GuardianPatientRegistrationDialog(
                     ),
             ) {
                 item {
-                    RegistrationStepHeader(
+                    GuardianRegistrationStepHeader(
                         currentStep =
                             normalizedStep,
 
@@ -671,7 +671,7 @@ fun GuardianPatientRegistrationDialog(
 }
 
 @Composable
-private fun RegistrationStepHeader(
+internal fun GuardianRegistrationStepHeader(
     currentStep:
         Int,
 

@@ -40,6 +40,15 @@ class GuardianSurveyViewModel(
         StateFlow<GuardianSurveyUiState> =
         _uiState.asStateFlow()
 
+    private var originalEditAnswers:
+        Map<
+            String,
+            GuardianSurveyAnswerInput
+        >? = null
+
+    private var originalEditProfileInput:
+        GuardianSurveyProfileInput? = null
+
     fun loadSurvey() {
         if (
             _uiState.value.isSubmitting
@@ -101,6 +110,8 @@ class GuardianSurveyViewModel(
                                 existingAnswers,
                             isEditingExistingSurvey =
                                 false,
+                            hasEditDraftChanges =
+                                false,
                             profileInput =
                                 existing
                                     .patient
@@ -146,6 +157,7 @@ class GuardianSurveyViewModel(
                                 .toProfileInput(),
                         existingDetail = null,
                         isEditingExistingSurvey = false,
+                        hasEditDraftChanges = false,
                         isLoading = false,
                     )
                 }
@@ -263,7 +275,18 @@ class GuardianSurveyViewModel(
                                     current,
                                 )
                         ),
-                errorMessage = null,
+
+                hasEditDraftChanges =
+                    if (
+                        it.isEditingExistingSurvey
+                    ) {
+                        true
+                    } else {
+                        it.hasEditDraftChanges
+                    },
+
+                errorMessage =
+                    null,
             )
         }
     }
@@ -353,7 +376,18 @@ class GuardianSurveyViewModel(
                         safetyDevices =
                             updated,
                     ),
-                errorMessage = null,
+
+                hasEditDraftChanges =
+                    if (
+                        it.isEditingExistingSurvey
+                    ) {
+                        true
+                    } else {
+                        it.hasEditDraftChanges
+                    },
+
+                errorMessage =
+                    null,
             )
         }
     }
@@ -382,7 +416,18 @@ class GuardianSurveyViewModel(
                     transform(
                         it.profileInput,
                     ),
-                errorMessage = null,
+
+                hasEditDraftChanges =
+                    if (
+                        it.isEditingExistingSurvey
+                    ) {
+                        true
+                    } else {
+                        it.hasEditDraftChanges
+                    },
+
+                errorMessage =
+                    null,
             )
         }
     }
@@ -405,33 +450,76 @@ class GuardianSurveyViewModel(
             return
         }
 
+        originalEditAnswers =
+            _uiState.value
+                .answers
+
+        originalEditProfileInput =
+            _uiState.value
+                .profileInput
+
         _uiState.update {
             it.copy(
                 isEditingExistingSurvey =
                     true,
-                errorMessage = null,
-                successMessage = null,
+
+                hasEditDraftChanges =
+                    false,
+
+                errorMessage =
+                    null,
+
+                successMessage =
+                    null,
             )
         }
     }
 
     fun cancelExistingSurveyEdit() {
         if (
-            _uiState.value.isSubmitting
+            _uiState.value
+                .isSubmitting
         ) {
             return
         }
 
+        val restoredAnswers =
+            originalEditAnswers
+
+        val restoredProfileInput =
+            originalEditProfileInput
+
         _uiState.update {
-            it.copy(
+            state ->
+
+            state.copy(
+                answers =
+                    restoredAnswers
+                        ?: state.answers,
+
+                profileInput =
+                    restoredProfileInput
+                        ?: state.profileInput,
+
                 isEditingExistingSurvey =
                     false,
-                errorMessage = null,
-                successMessage = null,
+
+                hasEditDraftChanges =
+                    false,
+
+                errorMessage =
+                    null,
+
+                successMessage =
+                    null,
             )
         }
 
-        loadSurvey()
+        originalEditAnswers =
+            null
+
+        originalEditProfileInput =
+            null
     }
 
     fun submitSurvey() {
@@ -661,11 +749,21 @@ class GuardianSurveyViewModel(
                 it.copy(
                     isEditingExistingSurvey =
                         false,
+
+                    hasEditDraftChanges =
+                        false,
+
                     errorMessage =
                         detail.editBlockReason
                             ?: "현재 설문은 수정할 수 없습니다.",
                 )
             }
+
+            originalEditAnswers =
+                null
+
+            originalEditProfileInput =
+                null
 
             return
         }
@@ -890,6 +988,9 @@ class GuardianSurveyViewModel(
                         isEditingExistingSurvey =
                             false,
 
+                        hasEditDraftChanges =
+                            false,
+
                         isSubmitting =
                             false,
 
@@ -900,6 +1001,12 @@ class GuardianSurveyViewModel(
                             "환자 정보와 설문 응답을 수정했습니다.",
                     )
                 }
+
+                originalEditAnswers =
+                    null
+
+                originalEditProfileInput =
+                    null
             } catch (
                 exception: Exception
             ) {
@@ -928,6 +1035,9 @@ class GuardianSurveyViewModel(
                             isEditingExistingSurvey =
                                 false,
 
+                            hasEditDraftChanges =
+                                false,
+
                             isSubmitting =
                                 false,
 
@@ -937,6 +1047,12 @@ class GuardianSurveyViewModel(
                                     ?: "AI 케어 스케줄 생성이 시작된 설문은 수정할 수 없습니다.",
                         )
                     }
+
+                    originalEditAnswers =
+                        null
+
+                    originalEditProfileInput =
+                        null
 
                     return@launch
                 }

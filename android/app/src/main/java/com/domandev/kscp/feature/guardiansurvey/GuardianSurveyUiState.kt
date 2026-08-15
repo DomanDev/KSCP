@@ -56,6 +56,9 @@ data class GuardianSurveyUiState(
     val isEditingExistingSurvey:
         Boolean = false,
 
+    val hasEditDraftChanges:
+        Boolean = false,
+
     val isSubmitting:
         Boolean = false,
 

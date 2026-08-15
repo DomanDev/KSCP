@@ -167,6 +167,7 @@ class AIApprovalAdminSummary(BaseModel):
     id: UUID
     ai_request_id: UUID | None
     request_status: AIRequestStatus | None
+    schedule_type_ids: list[str] = Field(default_factory=list)
 
     survey_response_id: UUID
     user_id: UUID

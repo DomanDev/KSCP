@@ -287,6 +287,17 @@ def test_ai_care_schedule_full_flow(
         "functional",
     ]
 
+    approval_list_response = client.get(
+        "/api/admin/ai-approvals",
+        headers=admin_headers,
+        params={"survey_response_id": str(survey_response.id)},
+    )
+    assert approval_list_response.status_code == 200
+    assert approval_list_response.json()[0]["schedule_type_ids"] == [
+        "cognitive",
+        "functional",
+    ]
+
     db.expire_all()
 
     pending_report = db.get(

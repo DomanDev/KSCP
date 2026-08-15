@@ -322,6 +322,11 @@ class AIApprovalService:
                 if ai_request is not None
                 else None
             ),
+            schedule_type_ids=(
+                list(ai_request.schedule_type_ids or [])
+                if ai_request is not None
+                else []
+            ),
 
             survey_response_id=(
                 report.survey_response_id

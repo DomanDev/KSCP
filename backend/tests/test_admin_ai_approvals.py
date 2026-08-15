@@ -176,6 +176,7 @@ def test_admin_can_list_ai_approval_items_with_patient_summary(ai_approval_conte
     assert len(items) == 1
     item = items[0]
     assert item["id"] == str(ai_approval_context["report_with_patient"].id)
+    assert item["schedule_type_ids"] == []
     assert item["survey_response_id"] == str(ai_approval_context["response_with_patient"].id)
     assert item["user_id"] == str(ai_approval_context["user"].id)
     assert item["patient_id"] == str(ai_approval_context["patient"].id)

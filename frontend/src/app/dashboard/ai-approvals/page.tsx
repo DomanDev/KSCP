@@ -29,6 +29,7 @@ type AIApprovalSummary = {
 
   ai_request_id: string | null;
   request_status: AIRequestStatus | null;
+  schedule_type_ids: string[];
 
   survey_response_id: string;
   user_id: string;
@@ -77,6 +78,7 @@ type AIRequestDetail = {
   survey_response_id: string;
   ai_report_id: string;
   status: AIRequestStatus;
+  schedule_type_ids: string[];
   approved_by: string | null;
   approved_at: string | null;
   created_at: string;
@@ -165,6 +167,18 @@ const cognitiveStatusLabel: Record<string, string> = {
   SEVERE_DEMENTIA: "중증 치매",
   OTHER: "기타",
 };
+
+const scheduleTypeLabel: Record<string, string> = {
+  comprehensive: "기본 돌봄형",
+  cognitive: "인지·정서 안정형",
+  functional: "기능 회복·활동 유지형",
+};
+
+function getScheduleTypeLabels(typeIds: string[]) {
+  return (typeIds.length > 0 ? typeIds : ["comprehensive"]).map(
+    (typeId) => scheduleTypeLabel[typeId] ?? typeId,
+  );
+}
 
 function getShortId(value: string | null) {
   return value ? value.slice(0, 8) : "-";
@@ -702,7 +716,7 @@ export default function AdminAIApprovalsPage() {
         )}
 
         <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[860px] table-fixed border-collapse text-left text-sm 2xl:min-w-[1220px]">
+          <table className="w-full min-w-[1040px] table-fixed border-collapse text-left text-sm 2xl:min-w-[1400px]">
             <thead>
               <tr className="border-b border-[#ead7c8] bg-[#fbfaf8] text-slate-700">
                 <th className="w-[160px] px-3 py-3 text-center font-bold">
@@ -716,6 +730,9 @@ export default function AdminAIApprovalsPage() {
                 </th>
                 <th className="w-[120px] px-4 py-3 text-center font-bold">
                   인지상태
+                </th>
+                <th className="w-[180px] px-3 py-3 text-center font-bold">
+                  요청 유형
                 </th>
                 <th className="w-[190px] px-4 py-3 text-center font-bold">
                   생성일
@@ -745,13 +762,13 @@ export default function AdminAIApprovalsPage() {
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={11} className="px-4 py-12 text-center text-slate-500">
+                  <td colSpan={12} className="px-4 py-12 text-center text-slate-500">
                     AI 승인 목록을 불러오는 중입니다.
                   </td>
                 </tr>
               ) : filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="px-4 py-12 text-center text-slate-500">
+                  <td colSpan={12} className="px-4 py-12 text-center text-slate-500">
                     표시할 AI 승인 항목이 없습니다.
                   </td>
                 </tr>
@@ -782,6 +799,10 @@ export default function AdminAIApprovalsPage() {
 
                     <td className="px-4 py-4 text-center align-middle">
                       {getCognitiveStatusLabel(item.cognitive_status)}
+                    </td>
+
+                    <td className="px-3 py-4 text-center align-middle">
+                      <ScheduleTypeBadges typeIds={item.schedule_type_ids} />
                     </td>
 
                     <td className="whitespace-nowrap px-4 py-4 text-center align-middle">
@@ -916,6 +937,21 @@ function SummaryCard({
         {label}
       </p>
       <p className="mt-4 text-2xl font-bold text-slate-900">{value}</p>
+    </div>
+  );
+}
+
+function ScheduleTypeBadges({ typeIds }: { typeIds: string[] }) {
+  return (
+    <div className="flex flex-wrap justify-center gap-1.5">
+      {getScheduleTypeLabels(typeIds).map((label) => (
+        <span
+          key={label}
+          className="whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700"
+        >
+          {label}
+        </span>
+      ))}
     </div>
   );
 }
@@ -1241,6 +1277,11 @@ function DetailModal({
               item.patient_name ??
               "연결된 환자 없음"
             }
+          />
+
+          <InfoBox
+            label="요청 유형"
+            value={getScheduleTypeLabels(item.schedule_type_ids).join(", ")}
           />
 
           <InfoBox

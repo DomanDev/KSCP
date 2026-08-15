@@ -939,12 +939,15 @@ function ScheduleHistory({
                       : "border-[#ead7c8] bg-white hover:border-[#b85c3d] hover:bg-[#fffaf6]"
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="font-bold">{schedule.version}</p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-bold text-lg">{schedule.version}</p>
+                      <SelectedTypeBadges typeIds={schedule.scheduleTypeIds} />
+                    </div>
                     <StatusBadge />
                   </div>
                   <p className="mt-2 text-sm text-slate-500">생성 {formatApiDateTime(schedule.createdAt)}</p>
-                  <SelectedTypeBadges typeIds={schedule.scheduleTypeIds} className="mt-3" />
+                  
                   {schedule.approvedAt && (
                     <p className="mt-2 text-xs font-semibold text-emerald-600">
                       최종 승인 {formatApiDateTime(schedule.approvedAt)}
@@ -989,11 +992,12 @@ function ScheduleDetail({
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-bold">{schedule.version} AI 케어 스케줄</h2>
+              <h2 className="text-lg font-bold">{schedule.version}</h2>
+              <SelectedTypeBadges typeIds={schedule.scheduleTypeIds} />
               <StatusBadge />
             </div>
             <p className="mt-2 text-sm text-slate-500">생성일 {formatApiDateTime(schedule.createdAt)}</p>
-            <SelectedTypeBadges typeIds={schedule.scheduleTypeIds} className="mt-3" />
+            
             {schedule.approvedAt && (
               <p className="mt-2 text-xs font-semibold text-emerald-600">
                 최종 승인일 {formatApiDateTime(schedule.approvedAt)}
@@ -1149,6 +1153,22 @@ function WeeklySchedule({
 }) {
   const todayName = getTodayKoreanDayName();
 
+  // 요일별 아코디언 열림 상태 관리 (기본값: 모든 요일 펼침)
+  const [openDays, setOpenDays] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {};
+    schedule.weeklySchedule.forEach((day) => {
+      initial[day.day] = true; 
+    });
+    return initial;
+  });
+
+  function toggleDay(dayName: string) {
+    setOpenDays((current) => ({
+      ...current,
+      [dayName]: !current[dayName],
+    }));
+  }
+
   return (
     <div className="space-y-4">
       {schedule.weeklySchedule.length === 0 ? (
@@ -1156,56 +1176,74 @@ function WeeklySchedule({
       ) : (
         schedule.weeklySchedule.map((day) => {
           const isToday = day.day === todayName;
+          const isOpen = openDays[day.day] ?? true;
+
           return (
             <section
               key={day.day}
-              className={`overflow-hidden rounded-3xl border bg-white ${
+              className={`overflow-hidden rounded-3xl border bg-white transition-all ${
                 isToday ? "border-[#1f3b2d] ring-2 ring-[#1f3b2d]/20" : "border-[#ead7c8]"
               }`}
             >
-              <div
-                className={`flex items-center gap-2 border-b px-5 py-4 ${
-                  isToday ? "border-[#1f3b2d]/20 bg-[#1f3b2d]/5" : "border-[#ead7c8] bg-[#fffaf6]"
+              {/* 요일 헤더 (클릭 시 접기/펴기 토글) */}
+              <button
+                type="button"
+                onClick={() => toggleDay(day.day)}
+                className={`flex w-full items-center justify-between border-b px-5 py-4 text-left transition ${
+                  isToday ? "border-[#1f3b2d]/20 bg-[#1f3b2d]/5" : "border-[#ead7c8] bg-[#fffaf6] hover:bg-[#fff5ee]"
                 }`}
               >
-                <h3 className="font-bold text-slate-800">{day.day}</h3>
-                {isToday && (
-                  <span className="rounded-full bg-[#1f3b2d] px-2 py-0.5 text-xs font-bold text-white">
-                    오늘
+                <div className="flex items-center gap-2">
+                  <h3 className="font-bold text-slate-800">{day.day}</h3>
+                  {isToday && (
+                    <span className="rounded-full bg-[#1f3b2d] px-2 py-0.5 text-xs font-bold text-white">
+                      오늘
+                    </span>
+                  )}
+                  <span className="text-xs font-semibold text-slate-400">
+                    ({day.tasks.length}개의 일정)
                   </span>
-                )}
-              </div>
+                </div>
 
-              <div className="divide-y divide-[#f0e2d6]">
-                {day.tasks.map((task, index) => (
-                  <article
-                    key={`${day.day}-${task.time}-${task.title}-${index}`}
-                    className="grid gap-4 px-5 py-4 lg:grid-cols-[120px_1fr_90px]"
-                  >
-                    <div>
-                      <p className="font-bold text-[#1f3b2d]">{task.time}</p>
-                      <p className="mt-1 text-xs font-semibold text-slate-400">{task.category}</p>
-                    </div>
+                {/* 우측 토글 아이콘 화살표 */}
+                <span className="text-sm font-bold text-slate-500 transition-transform duration-200">
+                  {isOpen ? "▲ 접기" : "▼ 펼치기"}
+                </span>
+              </button>
 
-                    <div>
-                      <h4 className="font-bold text-slate-800">{task.title}</h4>
-                      <p className="mt-2 text-sm leading-6 text-slate-600">{task.detail}</p>
-                      <p className="mt-2 text-xs leading-5 text-slate-400">근거: {task.reason}</p>
-                      <DisplayContextInlineNote task={task} context={displayContext} />
-                    </div>
+              {/* 요일별 태스크 목록 (isOpen이 true일 때만 렌더링) */}
+              {isOpen && (
+                <div className="divide-y divide-[#f0e2d6]">
+                  {day.tasks.map((task, index) => (
+                    <article
+                      key={`${day.day}-${task.time}-${task.title}-${index}`}
+                      className="grid gap-4 px-5 py-4 lg:grid-cols-[120px_1fr_90px]"
+                    >
+                      <div>
+                        <p className="font-bold text-[#1f3b2d]">{task.time}</p>
+                        <p className="mt-1 text-xs font-semibold text-slate-400">{task.category}</p>
+                      </div>
 
-                    <div className="flex items-start justify-end">
-                      <span
-                        className={`rounded-lg border px-3 py-1 text-xs font-bold ${getPriorityStyle(
-                          task.priority
-                        )}`}
-                      >
-                        {task.priority || "권장"}
-                      </span>
-                    </div>
-                  </article>
-                ))}
-              </div>
+                      <div>
+                        <h4 className="font-bold text-slate-800">{task.title}</h4>
+                        <p className="mt-2 text-sm leading-6 text-slate-600">{task.detail}</p>
+                        <p className="mt-2 text-xs leading-5 text-slate-400">근거: {task.reason}</p>
+                        <DisplayContextInlineNote task={task} context={displayContext} />
+                      </div>
+
+                      <div className="flex items-start justify-end">
+                        <span
+                          className={`rounded-lg border px-3 py-1 text-xs font-bold ${getPriorityStyle(
+                            task.priority
+                          )}`}
+                        >
+                          {task.priority || "권장"}
+                        </span>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
             </section>
           );
         })
@@ -1213,6 +1251,7 @@ function WeeklySchedule({
     </div>
   );
 }
+
 
 function SimpleListSection({
   title,
@@ -1347,11 +1386,23 @@ function mapPatient(row: PatientApiResponse): Patient {
 }
 
 function mapResultsToSchedules(rows: UserResultApiResponse[]): AiScheduleVersion[] {
-  return rows
-    .filter((row) => row.result)
-    .map((row, index) => ({
+  // 1. 날짜 오름차순(과거 -> 최신)으로 먼저 정렬하여 환자별 스케줄 순번을 올바르게 매길 준비를 합니다.
+  const sortedRowsByOldest = [...rows].sort(
+    (first, second) => getTimestamp(first.created_at) - getTimestamp(second.created_at)
+  );
+
+  // 2. 환자별로 몇 번째로 생성된 스케줄인지 카운트하기 위한 맵
+  const patientVersionCounters: Record<string, number> = {};
+
+  // 3. 각 행에 환자별 독립적인 버전 번호 부여
+  const mappedWithPatientVersion = sortedRowsByOldest.map((row) => {
+    const patientId = row.patient_id ?? "unknown";
+    patientVersionCounters[patientId] = (patientVersionCounters[patientId] || 0) + 1;
+    const patientVersionNumber = patientVersionCounters[patientId];
+
+    return {
       id: row.id,
-      version: `v${rows.length - index}`,
+      version: `v${patientVersionNumber}`, // 환자별 고유 순번 적용
       patientId: row.patient_id ?? "",
       patientName: row.patient_name,
       surveyResponseId: row.survey_response_id,
@@ -1363,7 +1414,11 @@ function mapResultsToSchedules(rows: UserResultApiResponse[]): AiScheduleVersion
       warning: RESULT_WARNING,
       vipPlan: row.result?.vipPlan ?? EMPTY_VIP_PLAN,
       weeklySchedule: row.result?.weeklySchedule ?? [],
-    }));
+    };
+  });
+
+  // 4. 화면에서는 최신 스케줄이 위로 오도록 내림차순 정렬하여 반환
+  return mappedWithPatientVersion.sort(compareSchedulesNewestFirst);
 }
 
 function compareSchedulesNewestFirst(first: AiScheduleVersion, second: AiScheduleVersion) {

@@ -1545,8 +1545,7 @@ private fun RoleScaffold(
                             ) {
                                 Icon(
                                     imageVector =
-                                        Icons.Outlined
-                                            .Notifications,
+                                        RoleMenuIcons.Notifications,
 
                                     contentDescription =
                                         "메시지함",

@@ -1,6 +1,7 @@
 package com.domandev.kscp.feature.guardianpatient
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -221,10 +222,24 @@ fun GuardianCareProgress(
                     color =
                         MaterialTheme
                             .colorScheme
-                            .surfaceVariant
+                            .surface,
+
+                    shape =
+                        RoundedCornerShape(
+                            18.dp,
+                        ),
+                )
+                .border(
+                    width =
+                        1.dp,
+
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .outline
                             .copy(
                                 alpha =
-                                    0.32f,
+                                    0.45f,
                             ),
 
                     shape =

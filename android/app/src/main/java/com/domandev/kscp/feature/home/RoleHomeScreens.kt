@@ -6,12 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.CardDefaults
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Card
@@ -27,12 +25,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextAlign
 import com.domandev.kscp.feature.guardianpatient.GuardianCareProgress
 import com.domandev.kscp.feature.guardianpatient.toGuardianCareStatusLabel
 import com.domandev.kscp.feature.guardianpatient.GuardianPatientStatusBadge
+import com.domandev.kscp.feature.guardianpatient.GuardianAssignmentSummaryCard
 import com.domandev.kscp.data.remote.dto.UserDto
 import com.domandev.kscp.data.repository.CaregiverAssignmentRepository
 import com.domandev.kscp.data.repository.CaregiverCareRecordRepository
@@ -423,236 +421,59 @@ fun GuardianHomeScreen(
                                 ?.let {
                                     assignment ->
 
-                                    Card(
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .heightIn(
-                                                    min =
-                                                        104.dp,
-                                                ),
+                                    GuardianAssignmentSummaryCard(
+                                        caregiverName =
+                                            assignment
+                                                .caregiverName,
 
-                                        shape =
-                                            RoundedCornerShape(
-                                                18.dp,
-                                            ),
+                                        periodText =
+                                            "${assignment.startDate} ~ ${assignment.endDate}",
 
-                                        colors =
-                                            CardDefaults
-                                                .cardColors(
-                                                    containerColor =
-                                                        Color.White,
-                                                ),
-
-                                        elevation =
-                                            CardDefaults
-                                                .cardElevation(
-                                                    defaultElevation =
-                                                        0.dp,
-                                                ),
-
-                                        border =
-                                            BorderStroke(
-                                                width =
-                                                    1.dp,
-
-                                                color =
-                                                    MaterialTheme
-                                                        .colorScheme
-                                                        .outlineVariant,
-                                            ),
-                                    ) {
-                                        Column(
-                                            modifier =
-                                                Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(
-                                                        horizontal = 14.dp,
-                                                        vertical = 12.dp,
-                                                    ),
-
-                                            verticalArrangement =
-                                                Arrangement.spacedBy(
-                                                    5.dp,
-                                                ),
-                                        ) {
-                                            Row(
-                                                modifier =
-                                                    Modifier.fillMaxWidth(),
-
-                                                horizontalArrangement =
-                                                    Arrangement.SpaceBetween,
-
-                                                verticalAlignment =
-                                                    Alignment.CenterVertically,
-                                            ) {
-                                                Text(
-                                                    text =
-                                                        assignment
-                                                            .caregiverName,
-
-                                                    modifier =
-                                                        Modifier.weight(
-                                                            1f,
-                                                        ),
-
-                                                    fontWeight =
-                                                        FontWeight.Bold,
-                                                )
-
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        onNavigate(
-                                                            "caregivers",
-                                                        )
-                                                    },
-
-                                                    shape =
-                                                        RoundedCornerShape(
-                                                            12.dp,
-                                                        ),
-
-    
-                                                ) {
-                                                    Text(
-                                                        text =
-                                                            "요청 현황",
-
-                                                        fontWeight =
-                                                            FontWeight.SemiBold,
-                                                    )
-                                                }
-                                            }
-
-                                            Text(
-                                                text =
-                                                    assignment
-                                                        .hourlyRate
-                                                        .toHomeHourlyRateText(),
-
-                                                style =
-                                                    MaterialTheme
-                                                        .typography
-                                                        .bodySmall,
-
-                                                color =
-                                                    MaterialTheme
-                                                        .colorScheme
-                                                        .onSurfaceVariant,
-                                            )
-
-                                            Text(
-                                                text =
-                                                    "${assignment.startDate} ~ ${assignment.endDate}",
-
-                                                style =
-                                                    MaterialTheme
-                                                        .typography
-                                                        .bodySmall,
-
-                                                color =
-                                                    MaterialTheme
-                                                        .colorScheme
-                                                        .onSurfaceVariant,
-                                            )
-
+                                        supportingText =
                                             if (
                                                 patient.pendingRequestCount >
                                                 1
                                             ) {
+                                                "현재 수락 대기 요청 ${patient.pendingRequestCount}건"
+                                            } else {
+                                                null
+                                            },
+
+                                        action = {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    onNavigate(
+                                                        "caregivers",
+                                                    )
+                                                },
+
+                                                shape =
+                                                    RoundedCornerShape(
+                                                        12.dp,
+                                                    ),
+                                            ) {
                                                 Text(
                                                     text =
-                                                        "현재 수락 대기 요청 ${patient.pendingRequestCount}건",
-
-                                                    style =
-                                                        MaterialTheme
-                                                            .typography
-                                                            .labelSmall,
-
-                                                    color =
-                                                        MaterialTheme
-                                                            .colorScheme
-                                                            .tertiary,
+                                                        "요청 현황",
 
                                                     fontWeight =
                                                         FontWeight.SemiBold,
                                                 )
                                             }
-                                        }
-                                    }
+                                        },
+                                    )
                                 }
-                                ?: Card(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(
-                                                min =
-                                                    104.dp,
-                                            ),
+                                ?: GuardianAssignmentSummaryCard(
+                                    caregiverName =
+                                        null,
 
-                                    shape =
-                                        RoundedCornerShape(
-                                            18.dp,
-                                        ),
+                                    periodText =
+                                        null,
 
-                                    colors =
-                                        CardDefaults.cardColors(
-                                            containerColor =
-                                                Color.White,
-                                        ),
+                                    emptyMessage =
+                                        "현재 배정된 간병인이 없습니다.",
 
-                                    elevation =
-                                        CardDefaults.cardElevation(
-                                            defaultElevation =
-                                                0.dp,
-                                        ),
-
-                                    border =
-                                        BorderStroke(
-                                            width =
-                                                1.dp,
-
-                                            color =
-                                                MaterialTheme
-                                                    .colorScheme
-                                                    .outlineVariant,
-                                        ),
-                                ) {
-                                    Column(
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .padding(
-                                                    vertical =
-                                                        14.dp,
-
-                                                    horizontal =
-                                                        16.dp,
-                                                ),
-
-                                        horizontalAlignment =
-                                            Alignment.CenterHorizontally,
-
-                                        verticalArrangement =
-                                            Arrangement.spacedBy(
-                                                8.dp,
-                                            ),
-                                    ) {
-                                        Text(
-                                            text =
-                                                "현재 배정된 간병인이 없습니다.",
-
-                                            style =
-                                                MaterialTheme
-                                                    .typography
-                                                    .bodyMedium,
-
-                                            color =
-                                                MaterialTheme
-                                                    .colorScheme
-                                                    .onSurfaceVariant,
-                                        )
-
+                                    action = {
                                         Button(
                                             onClick = {
                                                 onNavigate(
@@ -664,12 +485,6 @@ fun GuardianHomeScreen(
                                                 RoundedCornerShape(
                                                     12.dp,
                                                 ),
-
-                                            contentPadding =
-                                                PaddingValues(
-                                                    horizontal = 18.dp,
-                                                    vertical = 8.dp,
-                                                ),
                                         ) {
                                             Text(
                                                 text =
@@ -679,8 +494,8 @@ fun GuardianHomeScreen(
                                                     FontWeight.SemiBold,
                                             )
                                         }
-                                    }
-                                }
+                                    },
+                                ) 
                         }
                     }
                 }
@@ -1351,27 +1166,4 @@ private fun Long.toWonText():
     String {
 
     return "${NumberFormat.getNumberInstance(Locale.KOREA).format(this)}원"
-}
-
-private fun String?.toHomeHourlyRateText():
-    String {
-
-    val amount =
-        this
-            ?.toDoubleOrNull()
-            ?.takeIf {
-                it >
-                    0.0
-            }
-            ?: return "시급 미입력"
-
-    return "시급 ${
-        NumberFormat
-            .getNumberInstance(
-                Locale.KOREA,
-            )
-            .format(
-                amount,
-            )
-    }원"
 }

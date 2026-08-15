@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -703,216 +702,62 @@ private fun PatientAssignmentStatusSection(
     onCompletedCareHistory:
         (String) -> Unit,
 ) {
-    Surface(
-        modifier =
-            Modifier.fillMaxWidth(),
+    val normalizedStatus =
+        careStatus
+            .trim()
+            .uppercase()
 
-        color =
-            Color.White,
+    GuardianAssignmentSummaryCard(
+        caregiverName =
+            assignment
+                ?.caregiverName,
 
-        shape =
-            RoundedCornerShape(
-                14.dp,
-            ),
+        periodText =
+            assignment
+                ?.let {
+                    "${it.startDate} ~ ${it.endDate}"
+                },
 
-        border =
-            BorderStroke(
-                width =
-                    1.dp,
+        emptyMessage =
+            if (
+                normalizedStatus ==
+                "COMPLETED" ||
+                normalizedStatus ==
+                "DISCHARGED"
+            ) {
+                "완료된 돌봄 기록을 확인할 수 있습니다."
+            } else {
+                "현재 배정된 간병인이 없습니다."
+            },
 
-                color =
-                    MaterialTheme
-                        .colorScheme
-                        .outlineVariant,
-            ),
-    ) {
-        Column(
-            modifier =
-                Modifier.padding(
-                    12.dp,
-                ),
-
-            verticalArrangement =
-                Arrangement.spacedBy(
-                    6.dp,
-                ),
-        ) {
-            Text(
-                text =
-                    "간병인 배정",
-
-                style =
-                    MaterialTheme
-                        .typography
-                        .labelMedium,
-
-                color =
-                    MaterialTheme
-                        .colorScheme
-                        .onSurfaceVariant,
-
-                fontWeight =
-                    FontWeight.SemiBold,
-            )
-
+        supportingText =
             if (
                 assignment !=
-                null
+                null &&
+                pendingRequestCount >
+                1
             ) {
-                Row(
-                    modifier =
-                        Modifier.fillMaxWidth(),
-
-                    horizontalArrangement =
-                        Arrangement.SpaceBetween,
-
-                    verticalAlignment =
-                        Alignment.CenterVertically,
-                ) {
-                    Column(
-                        modifier =
-                            Modifier.weight(
-                                1f,
-                            ),
-
-                        verticalArrangement =
-                            Arrangement.spacedBy(
-                                3.dp,
-                            ),
-                    ) {
-                        Text(
-                            text =
-                                assignment
-                                    .caregiverName,
-
-                            fontWeight =
-                                FontWeight.Bold,
-                        )
-
-                        Text(
-                            text =
-                                "${assignment.startDate} ~ ${assignment.endDate}",
-
-                            style =
-                                MaterialTheme
-                                    .typography
-                                    .bodySmall,
-
-                            color =
-                                MaterialTheme
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                        )
-
-                        if (
-                            pendingRequestCount >
-                            1
-                        ) {
-                            Text(
-                                text =
-                                    "현재 수락 대기 요청 ${pendingRequestCount}건",
-
-                                style =
-                                    MaterialTheme
-                                        .typography
-                                        .bodySmall,
-
-                                color =
-                                    Color(
-                                        0xFFA16207,
-                                    ),
-
-                                fontWeight =
-                                    FontWeight.SemiBold,
-                            )
-                        }
-                    }
-
-                    Spacer(
-                        modifier =
-                            Modifier.width(
-                                12.dp,
-                            ),
-                    )
-
-                    PatientCareActionButton(
-                        careStatus =
-                            careStatus,
-
-                        completedAssignmentId =
-                            completedAssignmentId,
-
-                        onCaregiverAction =
-                            onCaregiverAction,
-
-                        onCompletedCareHistory =
-                            onCompletedCareHistory,
-                    )
-                }
+                "현재 수락 대기 요청 ${pendingRequestCount}건"
             } else {
-                Row(
-                    modifier =
-                        Modifier.fillMaxWidth(),
+                null
+            },
 
-                    horizontalArrangement =
-                        Arrangement.SpaceBetween,
+        action = {
+            PatientCareActionButton(
+                careStatus =
+                    careStatus,
 
-                    verticalAlignment =
-                        Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text =
-                            if (
-                                careStatus
-                                    .trim()
-                                    .uppercase() ==
-                                "COMPLETED"
-                            ) {
-                                "완료된 돌봄 기록을 확인할 수 있습니다."
-                            } else {
-                                "현재 배정된 간병인이 없습니다."
-                            },
+                completedAssignmentId =
+                    completedAssignmentId,
 
-                        modifier =
-                            Modifier.weight(
-                                1f,
-                            ),
+                onCaregiverAction =
+                    onCaregiverAction,
 
-                        style =
-                            MaterialTheme
-                                .typography
-                                .bodySmall,
-
-                        color =
-                            MaterialTheme
-                                .colorScheme
-                                .onSurfaceVariant,
-                    )
-
-                    Spacer(
-                        modifier =
-                            Modifier.width(
-                                12.dp,
-                            ),
-                    )
-
-                    PatientCareActionButton(
-                        careStatus =
-                            careStatus,
-
-                        completedAssignmentId =
-                            completedAssignmentId,
-
-                        onCaregiverAction =
-                            onCaregiverAction,
-
-                        onCompletedCareHistory =
-                            onCompletedCareHistory,
-                    )
-                }
-            }
-        }
-    }
+                onCompletedCareHistory =
+                    onCompletedCareHistory,
+            )
+        },
+    )
 }
 
 @Composable

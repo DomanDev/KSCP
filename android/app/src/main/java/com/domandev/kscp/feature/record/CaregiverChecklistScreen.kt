@@ -26,6 +26,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,11 +53,18 @@ private val checklistDateFormatter =
 fun CaregiverChecklistScreen(
     assignmentRepository:
         CaregiverAssignmentRepository,
+
     patientRepository:
         CaregiverPatientRepository,
+
     careRecordRepository:
         CaregiverCareRecordRepository,
-    modifier: Modifier = Modifier,
+
+    preselectedAssignmentId:
+        String? = null,
+
+    modifier:
+        Modifier = Modifier,
 ) {
     val checklistViewModel:
         CaregiverChecklistViewModel =
@@ -78,6 +86,36 @@ fun CaregiverChecklistScreen(
             .uiState
             .collectAsStateWithLifecycle()
             .value
+
+    LaunchedEffect(
+        preselectedAssignmentId,
+        uiState.hasLoaded,
+        uiState.patients,
+    ) {
+        val assignmentId =
+            preselectedAssignmentId
+                ?: return@LaunchedEffect
+
+        /*
+        * 환자 목록 로딩이 완료된 뒤
+        * 전달받은 assignment가 실제 목록에
+        * 존재할 때만 자동 선택한다.
+        */
+        if (
+            uiState.hasLoaded &&
+            uiState.patients.any {
+                it.assignmentId ==
+                    assignmentId
+            } &&
+            uiState.selectedAssignmentId !=
+            assignmentId
+        ) {
+            checklistViewModel
+                .selectPatient(
+                    assignmentId,
+                )
+        }
+    }
 
     LazyColumn(
         modifier =

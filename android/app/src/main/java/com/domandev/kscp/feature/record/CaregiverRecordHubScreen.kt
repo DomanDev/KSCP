@@ -40,6 +40,8 @@ fun CaregiverRecordHubScreen(
         CaregiverCareRecordRepository,
     preselectedAssignmentId:
         String? = null,
+    preselectedChecklistAssignmentId:
+        String? = null,
     modifier:
         Modifier = Modifier,
 ) {
@@ -52,23 +54,30 @@ fun CaregiverRecordHubScreen(
 
     LaunchedEffect(
         preselectedAssignmentId,
+        preselectedChecklistAssignmentId,
     ) {
         selectedMode =
-            if (
-                preselectedAssignmentId !=
-                null
-            ) {
+            when {
                 /*
                 * 환자 관리 → 돌봄 기록
-                * 특정 환자의 일일 돌봄 기록으로 이동
                 */
-                RecordMode.DAILY_RECORD
-            } else {
+                preselectedAssignmentId !=
+                    null ->
+                    RecordMode.DAILY_RECORD
+
                 /*
-                * 하단 기록 탭 또는 사이드바에서
-                * 일반적으로 진입
+                * 홈 오늘 체크리스트
+                * → 환자 카드 클릭
                 */
-                RecordMode.CHECKLIST
+                preselectedChecklistAssignmentId !=
+                    null ->
+                    RecordMode.CHECKLIST
+
+                /*
+                * 일반 기록 메뉴
+                */
+                else ->
+                    RecordMode.CHECKLIST
             }
     }
 
@@ -128,10 +137,16 @@ fun CaregiverRecordHubScreen(
                     CaregiverChecklistScreen(
                         assignmentRepository =
                             assignmentRepository,
+
                         patientRepository =
                             patientRepository,
+
                         careRecordRepository =
                             careRecordRepository,
+
+                        preselectedAssignmentId =
+                            preselectedChecklistAssignmentId,
+
                         modifier =
                             Modifier.fillMaxSize(),
                     )

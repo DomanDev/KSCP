@@ -843,6 +843,13 @@ fun CaregiverAppShell(
             )
         }
 
+    var selectedChecklistAssignmentId
+        by rememberSaveable {
+            mutableStateOf<String?>(
+                null,
+            )
+        }
+
     var openRequestedAssignmentsOnly
         by rememberSaveable {
             mutableStateOf(
@@ -905,11 +912,10 @@ fun CaregiverAppShell(
                 tabId ==
                 "records"
             ) {
-                /*
-                * 일반 기록 진입은 특정 환자
-                * 자동 선택을 해제한다.
-                */
                 selectedCareRecordAssignmentId =
+                    null
+
+                selectedChecklistAssignmentId =
                     null
             }
 
@@ -1033,6 +1039,9 @@ fun CaregiverAppShell(
                                 selectedCareRecordAssignmentId =
                                     null
 
+                                selectedChecklistAssignmentId =
+                                    null
+
                                 selectedTab =
                                     "records"
                             }
@@ -1058,6 +1067,25 @@ fun CaregiverAppShell(
                                     tabId
                             }
                         }
+                    },
+
+                    onOpenChecklistPatient = {
+                        assignmentId ->
+
+                        /*
+                        * 홈의 오늘 체크리스트 환자를
+                        * 직접 선택해서 들어가는 경로.
+                        *
+                        * 일일 돌봄 기록 선택값은 제거한다.
+                        */
+                        selectedCareRecordAssignmentId =
+                            null
+
+                        selectedChecklistAssignmentId =
+                            assignmentId
+
+                        selectedTab =
+                            "records"
                     },
 
                     modifier =
@@ -1097,8 +1125,13 @@ fun CaregiverAppShell(
 
                     onOpenRecords = {
                         assignmentId ->
+
+                        selectedChecklistAssignmentId =
+                            null
+
                         selectedCareRecordAssignmentId =
                             assignmentId
+
                         selectedTab =
                             "records"
                     },
@@ -1118,12 +1151,19 @@ fun CaregiverAppShell(
                 CaregiverRecordHubScreen(
                     assignmentRepository =
                         assignmentRepository,
+
                     patientRepository =
                         patientRepository,
+
                     careRecordRepository =
                         careRecordRepository,
+
                     preselectedAssignmentId =
                         selectedCareRecordAssignmentId,
+
+                    preselectedChecklistAssignmentId =
+                        selectedChecklistAssignmentId,
+
                     modifier =
                         modifier,
                 )

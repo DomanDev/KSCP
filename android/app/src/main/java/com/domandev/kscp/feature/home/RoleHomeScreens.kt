@@ -526,6 +526,9 @@ fun CaregiverHomeScreen(
     onNavigate:
         (String) -> Unit,
 
+    onOpenChecklistPatient:
+        (String) -> Unit,
+
     modifier:
         Modifier = Modifier,
 ) {
@@ -764,6 +767,14 @@ fun CaregiverHomeScreen(
                     "records-checklist",
                 )
             },
+
+            onOpenPatientChecklist = {
+                assignmentId ->
+
+                onOpenChecklistPatient(
+                    assignmentId,
+                )
+            },
         )
 
     }
@@ -776,6 +787,9 @@ private fun CaregiverTodayChecklistCard(
 
     onOpenChecklist:
         () -> Unit,
+
+    onOpenPatientChecklist:
+        (String) -> Unit,
 ) {
     Card(
         modifier =
@@ -1092,6 +1106,12 @@ private fun CaregiverTodayChecklistCard(
                             CaregiverTodayChecklistPatientCard(
                                 patient =
                                     patient,
+
+                                onClick = {
+                                    onOpenPatientChecklist(
+                                        patient.assignmentId,
+                                    )
+                                },
                             )
                         }
 
@@ -1132,10 +1152,18 @@ private fun CaregiverTodayChecklistCard(
 private fun CaregiverTodayChecklistPatientCard(
     patient:
         CaregiverHomeChecklistPatientSummary,
+
+    onClick:
+        () -> Unit,
 ) {
     Card(
         modifier =
-            Modifier.fillMaxWidth(),
+            Modifier
+                .fillMaxWidth()
+                .clickable(
+                    onClick =
+                        onClick,
+                ),
 
         colors =
             CardDefaults.cardColors(

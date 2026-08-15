@@ -178,7 +178,7 @@ class GuardianAiScheduleViewModel(
 
                         selectedView =
                             GuardianAiPlanView
-                                .WEEKLY,
+                                .VIP,
 
                         isLoading =
                             false,
@@ -237,7 +237,7 @@ class GuardianAiScheduleViewModel(
 
                 selectedView =
                     GuardianAiPlanView
-                        .WEEKLY,
+                        .VIP,
 
                 feedbackMessage =
                     null,
@@ -267,7 +267,7 @@ class GuardianAiScheduleViewModel(
 
                 selectedView =
                     GuardianAiPlanView
-                        .WEEKLY,
+                        .VIP,
             )
         }
     }

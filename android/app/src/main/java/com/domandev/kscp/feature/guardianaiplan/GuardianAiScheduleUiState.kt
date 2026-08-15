@@ -94,7 +94,7 @@ data class GuardianAiScheduleUiState(
 
     val selectedView:
         GuardianAiPlanView =
-        GuardianAiPlanView.WEEKLY,
+        GuardianAiPlanView.VIP,
 
     val isLoading:
         Boolean = true,

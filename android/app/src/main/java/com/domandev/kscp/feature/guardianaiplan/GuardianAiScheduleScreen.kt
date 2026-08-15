@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -1484,6 +1485,15 @@ private fun GuardianWeeklyScheduleContent(
         return
     }
 
+    var selectedDayIndex by
+        rememberSaveable(
+            schedule.id,
+        ) {
+            mutableStateOf<Int?>(
+                null,
+            )
+        }
+
     Column(
         modifier =
             Modifier.fillMaxWidth(),
@@ -1500,106 +1510,214 @@ private fun GuardianWeeklyScheduleContent(
                 day ->
 
                 GuardianDayScheduleCard(
-                    scheduleId =
-                        schedule.id,
-
-                    dayIndex =
-                        index,
-
                     day =
                         day,
 
-                    initiallyExpanded =
-                        index == 0,
+                    onClick = {
+                        selectedDayIndex =
+                            index
+                    },
                 )
             }
     }
+
+    selectedDayIndex
+        ?.let {
+            dayIndex ->
+
+            schedule
+                .weeklySchedule
+                .getOrNull(
+                    dayIndex,
+                )
+                ?.let {
+                    day ->
+
+                    GuardianDayScheduleDialog(
+                        day =
+                            day,
+
+                        onDismiss = {
+                            selectedDayIndex =
+                                null
+                        },
+                    )
+                }
+        }
 }
 
 @Composable
 private fun GuardianDayScheduleCard(
-    scheduleId: String,
-    dayIndex: Int,
     day:
         GuardianDaySchedule,
-    initiallyExpanded:
-        Boolean,
-) {
-    var expanded by
-        rememberSaveable(
-            scheduleId,
-            dayIndex,
-        ) {
-            mutableStateOf(
-                initiallyExpanded,
-            )
-        }
 
+    onClick:
+        () -> Unit,
+) {
     CareOutlinedCard(
         modifier =
             Modifier.fillMaxWidth(),
     ) {
-        Column {
-            TextButton(
-                onClick = {
-                    expanded =
-                        !expanded
-                },
+        TextButton(
+            onClick =
+                onClick,
 
+            modifier =
+                Modifier.fillMaxWidth(),
+        ) {
+            Row(
                 modifier =
-                    Modifier
-                        .fillMaxWidth(),
+                    Modifier.fillMaxWidth(),
+
+                horizontalArrangement =
+                    Arrangement.SpaceBetween,
             ) {
                 Text(
                     text =
-                        "${day.day} · 일정 ${day.tasks.size}개",
+                        day.day,
 
                     fontWeight =
                         FontWeight.Bold,
                 )
+
+                Text(
+                    text =
+                        "일정 ${day.tasks.size}개 ›",
+
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .primary,
+
+                    fontWeight =
+                        FontWeight.SemiBold,
+                )
             }
+        }
+    }
+}
 
-            if (
-                expanded
+@Composable
+private fun GuardianDayScheduleDialog(
+    day:
+        GuardianDaySchedule,
+
+    onDismiss:
+        () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest =
+            onDismiss,
+
+        containerColor =
+            MaterialTheme
+                .colorScheme
+                .surface,
+
+        tonalElevation =
+            0.dp,
+
+        title = {
+            Column(
+                verticalArrangement =
+                    Arrangement.spacedBy(
+                        4.dp,
+                    ),
             ) {
-                HorizontalDivider()
+                Text(
+                    text =
+                        "${day.day} 상세 일정",
 
+                    fontWeight =
+                        FontWeight.Bold,
+                )
+
+                Text(
+                    text =
+                        "총 ${day.tasks.size}개 일정",
+
+                    style =
+                        MaterialTheme
+                            .typography
+                            .bodySmall,
+
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .onSurfaceVariant,
+                )
+            }
+        },
+
+        text = {
+            LazyColumn(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(
+                            max =
+                                560.dp,
+                        ),
+            ) {
                 if (
                     day.tasks
                         .isEmpty()
                 ) {
-                    Text(
-                        text =
-                            "등록된 일정이 없습니다.",
+                    item {
+                        Text(
+                            text =
+                                "등록된 일정이 없습니다.",
 
-                        modifier =
-                            Modifier.padding(
-                                16.dp,
-                            ),
-                    )
+                            modifier =
+                                Modifier.padding(
+                                    vertical =
+                                        12.dp,
+                                ),
+
+                            color =
+                                MaterialTheme
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                        )
+                    }
                 } else {
-                    day.tasks
-                        .forEachIndexed {
-                            index,
-                            task ->
+                    itemsIndexed(
+                        items =
+                            day.tasks,
+                    ) {
+                        index,
+                        task ->
 
-                            GuardianScheduleTaskCard(
-                                task =
-                                    task,
-                            )
+                        GuardianScheduleTaskCard(
+                            task =
+                                task,
+                        )
 
-                            if (
-                                index !=
-                                day.tasks
-                                    .lastIndex
-                            ) {
-                                HorizontalDivider()
-                            }
+                        if (
+                            index !=
+                            day.tasks
+                                .lastIndex
+                        ) {
+                            HorizontalDivider()
                         }
+                    }
                 }
             }
-        }
-    }
+        },
+
+        confirmButton = {
+            TextButton(
+                onClick =
+                    onDismiss,
+            ) {
+                Text(
+                    "닫기",
+                )
+            }
+        },
+
+        dismissButton = {},
+    )
 }
 
 @Composable

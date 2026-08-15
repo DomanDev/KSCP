@@ -1192,7 +1192,7 @@ private fun String.toGuardianPatientStatusColors():
 }
 
 @Composable
-private fun GuardianPatientStatusBadge(
+internal fun GuardianPatientStatusBadge(
     status:
         String,
 

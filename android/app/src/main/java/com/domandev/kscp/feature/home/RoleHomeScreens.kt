@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextAlign
 import com.domandev.kscp.feature.guardianpatient.GuardianCareProgress
 import com.domandev.kscp.feature.guardianpatient.toGuardianCareStatusLabel
+import com.domandev.kscp.feature.guardianpatient.GuardianPatientStatusBadge
 import com.domandev.kscp.data.remote.dto.UserDto
 import com.domandev.kscp.data.repository.CaregiverAssignmentRepository
 import com.domandev.kscp.data.repository.CaregiverCareRecordRepository
@@ -369,22 +370,9 @@ fun GuardianHomeScreen(
                                             FontWeight.Bold,
                                     )
 
-                                    Text(
-                                        text =
-                                            patient.status,
-
-                                        style =
-                                            MaterialTheme
-                                                .typography
-                                                .labelMedium,
-
-                                        color =
-                                            MaterialTheme
-                                                .colorScheme
-                                                .primary,
-
-                                        fontWeight =
-                                            FontWeight.SemiBold,
+                                    GuardianPatientStatusBadge(
+                                        status =
+                                            patient.careStatus,
                                     )
                                 }
 
@@ -498,39 +486,19 @@ fun GuardianHomeScreen(
                                                 verticalAlignment =
                                                     Alignment.CenterVertically,
                                             ) {
-                                                Row(
+                                                Text(
+                                                    text =
+                                                        assignment
+                                                            .caregiverName,
+
                                                     modifier =
                                                         Modifier.weight(
                                                             1f,
                                                         ),
 
-                                                    horizontalArrangement =
-                                                        Arrangement.spacedBy(
-                                                            8.dp,
-                                                        ),
-
-                                                    verticalAlignment =
-                                                        Alignment.CenterVertically,
-                                                ) {
-                                                    Text(
-                                                        text =
-                                                            assignment
-                                                                .caregiverName,
-
-                                                        fontWeight =
-                                                            FontWeight.Bold,
-                                                    )
-
-                                                    GuardianHomeAssignmentStatusBadge(
-                                                        status =
-                                                            assignment.status,
-
-                                                        isCompletionRequested =
-                                                            assignment
-                                                                .caregiverCompletionRequestedAt !=
-                                                                null,
-                                                    )
-                                                }
+                                                    fontWeight =
+                                                        FontWeight.Bold,
+                                                )
 
                                                 OutlinedButton(
                                                     onClick = {
@@ -1383,178 +1351,6 @@ private fun Long.toWonText():
     String {
 
     return "${NumberFormat.getNumberInstance(Locale.KOREA).format(this)}원"
-}
-
-@Composable
-private fun GuardianHomeAssignmentStatusBadge(
-    status:
-        String,
-
-    isCompletionRequested:
-        Boolean,
-) {
-    val normalizedStatus =
-        status
-            .trim()
-            .uppercase()
-
-    val label =
-        if (
-            normalizedStatus ==
-                "ACTIVE" &&
-            isCompletionRequested
-        ) {
-            "완료 확인 대기"
-        } else {
-            normalizedStatus
-                .toGuardianCareStatusLabel()
-        }
-
-    val backgroundColor =
-        when (
-            normalizedStatus
-        ) {
-            "ACTIVE" ->
-                if (
-                    isCompletionRequested
-                ) {
-                    Color(
-                        0xFFFFF7ED,
-                    )
-                } else {
-                    Color(
-                        0xFFECFDF5,
-                    )
-                }
-
-            "ACCEPTED" ->
-                Color(
-                    0xFFEFF6FF,
-                )
-
-            "REQUESTED" ->
-                Color(
-                    0xFFFFFBEB,
-                )
-
-            else ->
-                MaterialTheme
-                    .colorScheme
-                    .surfaceVariant
-        }
-
-    val borderColor =
-        when (
-            normalizedStatus
-        ) {
-            "ACTIVE" ->
-                if (
-                    isCompletionRequested
-                ) {
-                    Color(
-                        0xFFFED7AA,
-                    )
-                } else {
-                    Color(
-                        0xFFA7F3D0,
-                    )
-                }
-
-            "ACCEPTED" ->
-                Color(
-                    0xFFBFDBFE,
-                )
-
-            "REQUESTED" ->
-                Color(
-                    0xFFFDE68A,
-                )
-
-            else ->
-                MaterialTheme
-                    .colorScheme
-                    .outlineVariant
-        }
-
-    val textColor =
-        when (
-            normalizedStatus
-        ) {
-            "ACTIVE" ->
-                if (
-                    isCompletionRequested
-                ) {
-                    Color(
-                        0xFFC2410C,
-                    )
-                } else {
-                    Color(
-                        0xFF047857,
-                    )
-                }
-
-            "ACCEPTED" ->
-                Color(
-                    0xFF1D4ED8,
-                )
-
-            "REQUESTED" ->
-                Color(
-                    0xFFB45309,
-                )
-
-            else ->
-                MaterialTheme
-                    .colorScheme
-                    .onSurfaceVariant
-        }
-
-    Surface(
-        color =
-            backgroundColor,
-
-        contentColor =
-            textColor,
-
-        shape =
-            RoundedCornerShape(
-                8.dp,
-            ),
-
-        border =
-            BorderStroke(
-                width =
-                    1.dp,
-
-                color =
-                    borderColor,
-            ),
-    ) {
-        Text(
-            text =
-                label,
-
-            modifier =
-                Modifier.padding(
-                    horizontal =
-                        8.dp,
-
-                    vertical =
-                        4.dp,
-                ),
-
-            style =
-                MaterialTheme
-                    .typography
-                    .labelSmall,
-
-            color =
-                textColor,
-
-            fontWeight =
-                FontWeight.SemiBold,
-        )
-    }
 }
 
 private fun String?.toHomeHourlyRateText():

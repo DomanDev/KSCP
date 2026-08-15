@@ -3,6 +3,7 @@ package com.domandev.kscp.feature.guardiansurvey
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,10 +25,23 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import com.domandev.kscp.feature.guardianpatient.GuardianPatientRegistrationStep
+import com.domandev.kscp.feature.guardianpatient.guardianPatientRegistrationSteps
 import com.domandev.kscp.data.repository.GuardianSurveyQuestion
 import com.domandev.kscp.data.repository.GuardianSurveyQuestionType
 import com.domandev.kscp.data.repository.GuardianSurveyRepository
-import com.domandev.kscp.ui.components.CareDialogActions
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -62,11 +76,65 @@ fun GuardianSurveyDialog(
             .collectAsStateWithLifecycle()
             .value
 
+    var currentStep by
+        rememberSaveable(
+            patientId,
+        ) {
+            mutableIntStateOf(
+                0,
+            )
+        }
+
+    val normalizedStep =
+        currentStep.coerceIn(
+            0,
+            guardianPatientRegistrationSteps
+                .lastIndex,
+        )
+
+    val registrationStep =
+        guardianPatientRegistrationSteps[
+            normalizedStep
+        ]
+
+    val isLastStep =
+        normalizedStep ==
+            guardianPatientRegistrationSteps
+                .lastIndex
+
+    val isSurveyEditable =
+        !uiState.hasExistingSurvey ||
+            uiState.isEditingExistingSurvey
+
+    val listState =
+        rememberLazyListState()
+
     LaunchedEffect(
         patientId,
     ) {
         surveyViewModel
             .loadSurvey()
+    }
+
+    LaunchedEffect(
+        normalizedStep,
+        uiState.survey?.id,
+    ) {
+        if (
+            uiState.survey !=
+            null
+        ) {
+            listState.scrollToItem(
+                0,
+            )
+        }
+    }
+
+    LaunchedEffect(
+        uiState.isEditingExistingSurvey,
+    ) {
+        currentStep =
+            0
     }
 
     AlertDialog(
@@ -102,6 +170,11 @@ fun GuardianSurveyDialog(
                     Column(
                         modifier =
                             Modifier.fillMaxWidth(),
+
+                        verticalArrangement =
+                            Arrangement.spacedBy(
+                                12.dp,
+                            ),
                     ) {
                         CircularProgressIndicator()
 
@@ -124,6 +197,7 @@ fun GuardianSurveyDialog(
                         Text(
                             text =
                                 uiState.errorMessage,
+
                             color =
                                 MaterialTheme
                                     .colorScheme
@@ -135,24 +209,30 @@ fun GuardianSurveyDialog(
                                 surveyViewModel::
                                     loadSurvey,
                         ) {
-                            Text("다시 시도")
+                            Text(
+                                "다시 시도",
+                            )
                         }
                     }
                 }
 
-                uiState.hasExistingSurvey &&
-                    !uiState.isEditingExistingSurvey -> {
-
-                    ExistingSurveyContent(
+                uiState.survey !=
+                    null -> {
+                    SteppedSurveyContent(
                         uiState =
                             uiState,
-                    )
-                }
 
-                else -> {
-                    NewSurveyContent(
-                        uiState =
-                            uiState,
+                        currentStep =
+                            normalizedStep,
+
+                        step =
+                            registrationStep,
+
+                        listState =
+                            listState,
+
+                        editable =
+                            isSurveyEditable,
 
                         onTextChange =
                             surveyViewModel::
@@ -187,120 +267,197 @@ fun GuardianSurveyDialog(
                                 updateEmergencyDecision,
                     )
                 }
-            }
-        },
-        confirmButton = {
-            when {
-                uiState.isLoading -> {
-                    TextButton(
-                        onClick =
-                            onDismiss,
-                    ) {
-                        Text(
-                            "닫기",
-                        )
-                    }
-                }
 
-                uiState.hasExistingSurvey &&
-                    uiState
-                        .isEditingExistingSurvey -> {
-
-                    CareDialogActions(
-                        primaryLabel =
-                            "수정 완료",
-
-                        onPrimaryClick =
-                            surveyViewModel::
-                                submitExistingSurveyUpdate,
-
-                        secondaryLabel =
-                            "수정 취소",
-
-                        onSecondaryClick =
-                            surveyViewModel::
-                                cancelExistingSurveyEdit,
-
-                        primaryEnabled =
-                            !uiState.isSubmitting,
-
-                        secondaryEnabled =
-                            !uiState.isSubmitting,
-
-                        isPrimaryLoading =
-                            uiState.isSubmitting,
-                    )
-                }
-
-                uiState.hasExistingSurvey &&
-                    uiState
-                        .existingDetail
-                        ?.canEdit ==
-                    true -> {
-
-                    CareDialogActions(
-                        primaryLabel =
-                            "설문 수정",
-
-                        onPrimaryClick =
-                            surveyViewModel::
-                                startExistingSurveyEdit,
-
-                        secondaryLabel =
-                            "닫기",
-
-                        onSecondaryClick =
-                            onDismiss,
-                    )
-                }
-
-                uiState.hasExistingSurvey -> {
-                    TextButton(
-                        onClick =
-                            onDismiss,
-                    ) {
-                        Text(
-                            "닫기",
-                        )
-                    }
-                }
-
-                uiState.survey !=
+                uiState.existingDetail !=
                     null -> {
-
-                    CareDialogActions(
-                        primaryLabel =
-                            "설문 저장",
-
-                        onPrimaryClick =
-                            surveyViewModel::
-                                submitSurvey,
-
-                        secondaryLabel =
-                            "닫기",
-
-                        onSecondaryClick =
-                            onDismiss,
-
-                        primaryEnabled =
-                            !uiState.isSubmitting,
-
-                        secondaryEnabled =
-                            !uiState.isSubmitting,
-
-                        isPrimaryLoading =
-                            uiState.isSubmitting,
+                    ExistingSurveyContent(
+                        uiState =
+                            uiState,
                     )
                 }
 
                 else -> {
+                    Text(
+                        text =
+                            "설문 정보를 표시할 수 없습니다.",
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            when {
+                uiState.isLoading ||
+                    uiState.survey ==
+                    null -> {
                     TextButton(
                         onClick =
                             onDismiss,
+
+                        enabled =
+                            !uiState.isSubmitting,
                     ) {
                         Text(
                             "닫기",
                         )
+                    }
+                }
+
+                else -> {
+                    Row(
+                        horizontalArrangement =
+                            Arrangement.spacedBy(
+                                8.dp,
+                            ),
+                    ) {
+                        if (
+                            normalizedStep >
+                            0
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    currentStep =
+                                        normalizedStep -
+                                            1
+                                },
+
+                                enabled =
+                                    !uiState.isSubmitting,
+                            ) {
+                                Text(
+                                    "이전",
+                                )
+                            }
+                        }
+
+                        if (
+                            !isLastStep
+                        ) {
+                            Button(
+                                onClick = {
+                                    currentStep =
+                                        normalizedStep +
+                                            1
+                                },
+
+                                enabled =
+                                    !uiState.isSubmitting,
+                            ) {
+                                Text(
+                                    "다음",
+                                )
+                            }
+                        } else {
+                            when {
+                                uiState.hasExistingSurvey &&
+                                    uiState.isEditingExistingSurvey -> {
+                                    Button(
+                                        onClick =
+                                            surveyViewModel::
+                                                submitExistingSurveyUpdate,
+
+                                        enabled =
+                                            !uiState.isSubmitting,
+                                    ) {
+                                        if (
+                                            uiState.isSubmitting
+                                        ) {
+                                            CircularProgressIndicator(
+                                                modifier =
+                                                    Modifier.size(
+                                                        18.dp,
+                                                    ),
+
+                                                strokeWidth =
+                                                    2.dp,
+                                            )
+                                        } else {
+                                            Text(
+                                                "수정 완료",
+                                            )
+                                        }
+                                    }
+                                }
+
+                                uiState.hasExistingSurvey &&
+                                    uiState
+                                        .existingDetail
+                                        ?.canEdit ==
+                                    true -> {
+                                    Button(
+                                        onClick =
+                                            surveyViewModel::
+                                                startExistingSurveyEdit,
+
+                                        enabled =
+                                            !uiState.isSubmitting,
+                                    ) {
+                                        Text(
+                                            "설문 수정",
+                                        )
+                                    }
+                                }
+
+                                !uiState.hasExistingSurvey -> {
+                                    Button(
+                                        onClick =
+                                            surveyViewModel::
+                                                submitSurvey,
+
+                                        enabled =
+                                            !uiState.isSubmitting,
+                                    ) {
+                                        if (
+                                            uiState.isSubmitting
+                                        ) {
+                                            CircularProgressIndicator(
+                                                modifier =
+                                                    Modifier.size(
+                                                        18.dp,
+                                                    ),
+
+                                                strokeWidth =
+                                                    2.dp,
+                                            )
+                                        } else {
+                                            Text(
+                                                "설문 저장",
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        TextButton(
+                            onClick = {
+                                if (
+                                    uiState.isEditingExistingSurvey
+                                ) {
+                                    surveyViewModel
+                                        .cancelExistingSurveyEdit()
+                                } else {
+                                    onDismiss()
+                                }
+                            },
+
+                            enabled =
+                                !uiState.isSubmitting,
+                        ) {
+                            Text(
+                                if (
+                                    uiState.isEditingExistingSurvey
+                                ) {
+                                    "수정 취소"
+                                } else {
+                                    "닫기"
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -311,9 +468,21 @@ fun GuardianSurveyDialog(
 }
 
 @Composable
-private fun NewSurveyContent(
+private fun SteppedSurveyContent(
     uiState:
         GuardianSurveyUiState,
+
+    currentStep:
+        Int,
+
+    step:
+        GuardianPatientRegistrationStep,
+
+    listState:
+        androidx.compose.foundation.lazy.LazyListState,
+
+    editable:
+        Boolean,
 
     onTextChange:
         (String, String) -> Unit,
@@ -343,68 +512,101 @@ private fun NewSurveyContent(
         uiState.survey
             ?: return
 
+    val questions =
+        survey.questions
+            .filter {
+                question ->
+
+                question
+                    .toRegistrationStep() ==
+                    step
+            }
+
+    val hasProfileContent =
+        step ==
+            GuardianPatientRegistrationStep.CONTACT ||
+            step ==
+            GuardianPatientRegistrationStep.HOME ||
+            step ==
+            GuardianPatientRegistrationStep.COGNITIVE
+
     LazyColumn(
+        state =
+            listState,
+
         modifier =
             Modifier.heightIn(
-                max = 560.dp,
+                max =
+                    580.dp,
             ),
+
         verticalArrangement =
             Arrangement.spacedBy(
-                18.dp,
+                14.dp,
             ),
     ) {
         item {
-            Text(
-                text =
-                    survey.title,
-                style =
-                    MaterialTheme
-                        .typography
-                        .titleMedium,
-                fontWeight =
-                    FontWeight.Bold,
-            )
+            SurveyStepHeader(
+                currentStep =
+                    currentStep,
 
-            survey.description
-                ?.takeIf {
-                    it.isNotBlank()
-                }
-                ?.let {
-                    Text(
-                        text = it,
-                        color =
-                            MaterialTheme
-                                .colorScheme
-                                .onSurfaceVariant,
-                    )
-                }
+                step =
+                    step,
+
+                editable =
+                    editable,
+            )
         }
 
-        item {
-            SurveyRequiredProfileSection(
-                profileInput =
-                    uiState.profileInput,
+        if (
+            currentStep ==
+            0 &&
+            uiState.hasExistingSurvey
+        ) {
+            item {
+                ExistingSurveyMeta(
+                    uiState =
+                        uiState,
+                )
+            }
+        }
 
-                onPrimaryGuardianNameChange =
-                    onPrimaryGuardianNameChange,
+        if (
+            hasProfileContent
+        ) {
+            item {
+                SurveyProfileStepContent(
+                    step =
+                        step,
 
-                onPrimaryGuardianPhoneChange =
-                    onPrimaryGuardianPhoneChange,
+                    profileInput =
+                        uiState.profileInput,
 
-                onSafetyDeviceToggle =
-                    onSafetyDeviceToggle,
+                    editable =
+                        editable,
 
-                onEmergencyDecisionChange =
-                    onEmergencyDecisionChange,
+                    isSubmitting =
+                        uiState.isSubmitting,
 
-                enabled =
-                    !uiState.isSubmitting,
-            )
+                    onPrimaryGuardianNameChange =
+                        onPrimaryGuardianNameChange,
+
+                    onPrimaryGuardianPhoneChange =
+                        onPrimaryGuardianPhoneChange,
+
+                    onSafetyDeviceToggle =
+                        onSafetyDeviceToggle,
+
+                    onEmergencyDecisionChange =
+                        onEmergencyDecisionChange,
+                )
+            }
         }
 
         items(
             items =
-                survey.questions,
+                questions,
+
             key = {
                 it.id
             },
@@ -414,42 +616,73 @@ private fun NewSurveyContent(
             SurveyQuestionInput(
                 question =
                     question,
+
                 answer =
                     uiState.answers[
                         question.key
                     ] ?: GuardianSurveyAnswerInput(),
+
                 onTextChange = {
                     value ->
+
                     onTextChange(
                         question.key,
                         value,
                     )
                 },
+
                 onSingleChoice = {
                     value ->
+
                     onSingleChoice(
                         question.key,
                         value,
                     )
                 },
+
                 onMultipleChoice = {
                     value ->
+
                     onMultipleChoice(
                         question.key,
                         value,
                     )
                 },
+
                 onBooleanChange = {
                     value ->
+
                     onBooleanChange(
                         question.key,
                         value,
                     )
                 },
+
                 enabled =
                     !uiState.isSubmitting,
+
+                readOnly =
+                    !editable,
             )
         }
+
+        if (
+            questions.isEmpty() &&
+            !hasProfileContent
+        ) {
+            item {
+                Text(
+                    text =
+                        "이 단계에 등록된 설문 항목이 없습니다.",
+
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .onSurfaceVariant,
+                )
+            }
+        }
+
         uiState.errorMessage
             ?.let {
                 message ->
@@ -458,27 +691,221 @@ private fun NewSurveyContent(
                     Text(
                         text =
                             message,
+
                         color =
                             MaterialTheme
                                 .colorScheme
                                 .error,
+
+                        fontWeight =
+                            FontWeight.SemiBold,
                     )
                 }
             }
+
         uiState.successMessage
             ?.let {
                 message ->
 
                 item {
                     Text(
-                        text = message,
+                        text =
+                            message,
+
                         color =
                             MaterialTheme
                                 .colorScheme
                                 .primary,
+
+                        fontWeight =
+                            FontWeight.SemiBold,
                     )
                 }
             }
+    }
+}
+
+@Composable
+private fun SurveyStepHeader(
+    currentStep:
+        Int,
+
+    step:
+        GuardianPatientRegistrationStep,
+
+    editable:
+        Boolean,
+) {
+    Column(
+        verticalArrangement =
+            Arrangement.spacedBy(
+                10.dp,
+            ),
+    ) {
+        Row(
+            modifier =
+                Modifier.fillMaxWidth(),
+
+            horizontalArrangement =
+                Arrangement.SpaceBetween,
+        ) {
+            Column(
+                modifier =
+                    Modifier.weight(
+                        1f,
+                    ),
+            ) {
+                Text(
+                    text =
+                        step.title,
+
+                    style =
+                        MaterialTheme
+                            .typography
+                            .titleLarge,
+
+                    fontWeight =
+                        FontWeight.Bold,
+                )
+
+                Text(
+                    text =
+                        step.subtitle,
+
+                    style =
+                        MaterialTheme
+                            .typography
+                            .bodySmall,
+
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .onSurfaceVariant,
+                )
+            }
+
+            Text(
+                text =
+                    "${currentStep + 1}/${guardianPatientRegistrationSteps.size}",
+
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .primary,
+
+                fontWeight =
+                    FontWeight.Bold,
+            )
+        }
+
+        if (
+            editable
+        ) {
+            Text(
+                text =
+                    "* 표시 항목은 필수 입력입니다.",
+
+                style =
+                    MaterialTheme
+                        .typography
+                        .bodySmall,
+
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .primary,
+
+                fontWeight =
+                    FontWeight.SemiBold,
+            )
+        }
+
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(
+                        6.dp,
+                    )
+                    .clip(
+                        RoundedCornerShape(
+                            999.dp,
+                        ),
+                    )
+                    .background(
+                        MaterialTheme
+                            .colorScheme
+                            .surfaceVariant,
+                    ),
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth(
+                            (
+                                currentStep +
+                                    1
+                                ).toFloat() /
+                                guardianPatientRegistrationSteps
+                                    .size
+                                    .toFloat(),
+                        )
+                        .fillMaxHeight()
+                        .background(
+                            MaterialTheme
+                                .colorScheme
+                                .primary,
+                        ),
+            )
+        }
+
+        LazyRow(
+            horizontalArrangement =
+                Arrangement.spacedBy(
+                    12.dp,
+                ),
+        ) {
+            items(
+                items =
+                    guardianPatientRegistrationSteps,
+            ) {
+                item ->
+
+                Text(
+                    text =
+                        item.shortLabel,
+
+                    style =
+                        MaterialTheme
+                            .typography
+                            .labelSmall,
+
+                    fontWeight =
+                        if (
+                            item ==
+                            step
+                        ) {
+                            FontWeight.Bold
+                        } else {
+                            FontWeight.Normal
+                        },
+
+                    color =
+                        if (
+                            item ==
+                            step
+                        ) {
+                            MaterialTheme
+                                .colorScheme
+                                .primary
+                        } else {
+                            MaterialTheme
+                                .colorScheme
+                                .onSurfaceVariant
+                        },
+                )
+            }
+        }
     }
 }
 
@@ -498,9 +925,18 @@ private val emergencyDecisionOptions =
     )
 
 @Composable
-private fun SurveyRequiredProfileSection(
+private fun SurveyProfileStepContent(
+    step:
+        GuardianPatientRegistrationStep,
+
     profileInput:
         GuardianSurveyProfileInput,
+
+    editable:
+        Boolean,
+
+    isSubmitting:
+        Boolean,
 
     onPrimaryGuardianNameChange:
         (String) -> Unit,
@@ -513,183 +949,199 @@ private fun SurveyRequiredProfileSection(
 
     onEmergencyDecisionChange:
         (String) -> Unit,
-
-    enabled: Boolean,
 ) {
-    Column(
-        modifier =
-            Modifier.fillMaxWidth(),
-        verticalArrangement =
-            Arrangement.spacedBy(
-                12.dp,
-            ),
+    when (
+        step
     ) {
-        Text(
-            text =
-                "보호자 · 안전 필수정보",
-            style =
-                MaterialTheme
-                    .typography
-                    .titleMedium,
-            fontWeight =
-                FontWeight.Bold,
-        )
+        GuardianPatientRegistrationStep.CONTACT -> {
+            Column(
+                modifier =
+                    Modifier.fillMaxWidth(),
 
-        Text(
-            text =
-                "웹과 동일한 케어 정보 구조를 유지하기 위해 설문 제출 전 필요한 정보입니다.",
-            color =
-                MaterialTheme
-                    .colorScheme
-                    .onSurfaceVariant,
-        )
+                verticalArrangement =
+                    Arrangement.spacedBy(
+                        12.dp,
+                    ),
+            ) {
+                OutlinedTextField(
+                    value =
+                        profileInput
+                            .primaryGuardianName,
 
-        OutlinedTextField(
-            value =
-                profileInput
-                    .primaryGuardianName,
-            onValueChange =
-                onPrimaryGuardianNameChange,
-            modifier =
-                Modifier.fillMaxWidth(),
-            label = {
-                Text(
-                    "주 보호자 성함 *",
+                    onValueChange =
+                        onPrimaryGuardianNameChange,
+
+                    modifier =
+                        Modifier.fillMaxWidth(),
+
+                    label = {
+                        Text(
+                            "주 보호자 성함 *",
+                        )
+                    },
+
+                    enabled =
+                        !isSubmitting,
+
+                    readOnly =
+                        !editable,
+
+                    singleLine =
+                        true,
                 )
-            },
-            enabled =
-                enabled,
-            singleLine =
-                true,
-        )
 
-        OutlinedTextField(
-            value =
-                profileInput
-                    .primaryGuardianPhone,
-            onValueChange =
-                onPrimaryGuardianPhoneChange,
-            modifier =
-                Modifier.fillMaxWidth(),
-            label = {
-                Text(
-                    "주 보호자 연락처 *",
+                OutlinedTextField(
+                    value =
+                        profileInput
+                            .primaryGuardianPhone,
+
+                    onValueChange =
+                        onPrimaryGuardianPhoneChange,
+
+                    modifier =
+                        Modifier.fillMaxWidth(),
+
+                    label = {
+                        Text(
+                            "주 보호자 연락처 *",
+                        )
+                    },
+
+                    keyboardOptions =
+                        KeyboardOptions(
+                            keyboardType =
+                                KeyboardType.Phone,
+                        ),
+
+                    enabled =
+                        !isSubmitting,
+
+                    readOnly =
+                        !editable,
+
+                    singleLine =
+                        true,
                 )
-            },
-            placeholder = {
-                Text(
-                    "010-0000-0000",
-                )
-            },
-            keyboardOptions =
-                KeyboardOptions(
-                    keyboardType =
-                        KeyboardType.Phone,
-                ),
-            enabled =
-                enabled,
-            singleLine =
-                true,
-        )
-
-        Text(
-            text =
-                "안전장치 *",
-            fontWeight =
-                FontWeight.SemiBold,
-        )
-
-        Column(
-            verticalArrangement =
-                Arrangement.spacedBy(
-                    6.dp,
-                ),
-        ) {
-            surveySafetyDeviceOptions
-                .forEach {
-                    option ->
-
-                    val noneSelected =
-                        "없음" in
-                            profileInput
-                                .safetyDevices
-
-                    FilterChip(
-                        selected =
-                            option in
-                                profileInput
-                                    .safetyDevices,
-                        onClick = {
-                            onSafetyDeviceToggle(
-                                option,
-                            )
-                        },
-                        label = {
-                            Text(
-                                option,
-                            )
-                        },
-                        enabled =
-                            enabled &&
-                                (
-                                    option ==
-                                        "없음" ||
-                                    !noneSelected
-                                ),
-                    )
-                }
+            }
         }
 
-        Text(
-            text =
-                "119 호출 권한 *",
-            fontWeight =
-                FontWeight.SemiBold,
-        )
+        GuardianPatientRegistrationStep.HOME -> {
+            Column(
+                modifier =
+                    Modifier.fillMaxWidth(),
 
-        Row(
-            horizontalArrangement =
-                Arrangement.spacedBy(
-                    8.dp,
-                ),
-        ) {
-            emergencyDecisionOptions
-                .forEach {
-                    option ->
+                verticalArrangement =
+                    Arrangement.spacedBy(
+                        8.dp,
+                    ),
+            ) {
+                Text(
+                    text =
+                        "안전장치 *",
 
-                    FilterChip(
-                        selected =
-                            profileInput
-                                .emergencyDecision ==
-                                option,
-                        onClick = {
-                            onEmergencyDecisionChange(
-                                option,
+                    fontWeight =
+                        FontWeight.SemiBold,
+                )
+
+                Column(
+                    verticalArrangement =
+                        Arrangement.spacedBy(
+                            6.dp,
+                        ),
+                ) {
+                    surveySafetyDeviceOptions
+                        .forEach {
+                            option ->
+
+                            FilterChip(
+                                selected =
+                                    option in
+                                        profileInput
+                                            .safetyDevices,
+
+                                onClick = {
+                                    if (
+                                        editable
+                                    ) {
+                                        onSafetyDeviceToggle(
+                                            option,
+                                        )
+                                    }
+                                },
+
+                                label = {
+                                    Text(
+                                        option,
+                                    )
+                                },
+
+                                enabled =
+                                    !isSubmitting,
                             )
-                        },
-                        label = {
-                            Text(
-                                option,
-                            )
-                        },
-                        enabled =
-                            enabled,
-                    )
+                        }
                 }
+            }
         }
 
-        Text(
-            text =
-                "환자 생년월일·성별·관계·주소는 환자 기본정보에 저장된 값을 사용합니다.",
-            style =
-                MaterialTheme
-                    .typography
-                    .bodySmall,
-            color =
-                MaterialTheme
-                    .colorScheme
-                    .onSurfaceVariant,
-        )
+        GuardianPatientRegistrationStep.COGNITIVE -> {
+            Column(
+                modifier =
+                    Modifier.fillMaxWidth(),
+
+                verticalArrangement =
+                    Arrangement.spacedBy(
+                        8.dp,
+                    ),
+            ) {
+                Text(
+                    text =
+                        "119 호출 권한 *",
+
+                    fontWeight =
+                        FontWeight.SemiBold,
+                )
+
+                Row(
+                    horizontalArrangement =
+                        Arrangement.spacedBy(
+                            8.dp,
+                        ),
+                ) {
+                    emergencyDecisionOptions
+                        .forEach {
+                            option ->
+
+                            FilterChip(
+                                selected =
+                                    profileInput
+                                        .emergencyDecision ==
+                                        option,
+
+                                onClick = {
+                                    if (
+                                        editable
+                                    ) {
+                                        onEmergencyDecisionChange(
+                                            option,
+                                        )
+                                    }
+                                },
+
+                                label = {
+                                    Text(
+                                        option,
+                                    )
+                                },
+
+                                enabled =
+                                    !isSubmitting,
+                            )
+                        }
+                }
+            }
+        }
+
+        else -> Unit
     }
 }
 
@@ -708,6 +1160,8 @@ private fun SurveyQuestionInput(
     onBooleanChange:
         (Boolean) -> Unit,
     enabled: Boolean,
+    readOnly:
+        Boolean = false,
 ) {
     Column(
         modifier =
@@ -726,6 +1180,7 @@ private fun SurveyQuestionInput(
                 },
             fontWeight =
                 FontWeight.SemiBold,
+                
         )
 
         when (question.type) {
@@ -739,6 +1194,7 @@ private fun SurveyQuestionInput(
                     modifier =
                         Modifier.fillMaxWidth(),
                     enabled = enabled,
+                    readOnly = readOnly,
                     singleLine = true,
                     placeholder = {
                         if (
@@ -761,6 +1217,7 @@ private fun SurveyQuestionInput(
                     modifier =
                         Modifier.fillMaxWidth(),
                     enabled = enabled,
+                    readOnly = readOnly,
                     minLines = 3,
                     maxLines = 6,
                 )
@@ -775,6 +1232,7 @@ private fun SurveyQuestionInput(
                     modifier =
                         Modifier.fillMaxWidth(),
                     enabled = enabled,
+                    readOnly = readOnly,
                     singleLine = true,
                     keyboardOptions =
                         KeyboardOptions(
@@ -802,9 +1260,13 @@ private fun SurveyQuestionInput(
                                     answer.text ==
                                         choice,
                                 onClick = {
-                                    onSingleChoice(
-                                        choice,
-                                    )
+                                    if (
+                                        !readOnly
+                                    ) {
+                                        onSingleChoice(
+                                            choice,
+                                        )
+                                    }
                                 },
                                 label = {
                                     Text(choice)
@@ -833,9 +1295,13 @@ private fun SurveyQuestionInput(
                                         answer
                                             .selectedChoices,
                                 onClick = {
-                                    onMultipleChoice(
-                                        choice,
-                                    )
+                                    if (
+                                        !readOnly
+                                    ) {
+                                        onMultipleChoice(
+                                            choice,
+                                        )
+                                    }
                                 },
                                 label = {
                                     Text(choice)
@@ -859,9 +1325,13 @@ private fun SurveyQuestionInput(
                                 .booleanValue ==
                                 true,
                         onClick = {
-                            onBooleanChange(
-                                true,
-                            )
+                            if (
+                                !readOnly
+                            ) {
+                                onBooleanChange(
+                                    true,
+                                )
+                            }
                         },
                         label = {
                             Text("예")
@@ -875,9 +1345,13 @@ private fun SurveyQuestionInput(
                                 .booleanValue ==
                                 false,
                         onClick = {
-                            onBooleanChange(
-                                false,
-                            )
+                            if (
+                                !readOnly
+                            ) {
+                                onBooleanChange(
+                                    false,
+                                )
+                            }
                         },
                         label = {
                             Text("아니오")
@@ -1115,3 +1589,233 @@ private fun String.toStatusLabel():
             this
     }
 }
+
+@Composable
+private fun ExistingSurveyMeta(
+    uiState:
+        GuardianSurveyUiState,
+) {
+    val detail =
+        uiState.existingDetail
+            ?: return
+
+    Column(
+        verticalArrangement =
+            Arrangement.spacedBy(
+                4.dp,
+            ),
+    ) {
+        Text(
+            text =
+                "설문 상태: ${
+                    detail.response.status
+                        .toStatusLabel()
+                }",
+
+            color =
+                MaterialTheme
+                    .colorScheme
+                    .primary,
+
+            fontWeight =
+                FontWeight.SemiBold,
+        )
+
+        detail.response
+            .submittedAt
+            ?.let {
+                submittedAt ->
+
+                Text(
+                    text =
+                        "제출일: ${
+                            submittedAt
+                                .substringBefore(
+                                    "T",
+                                )
+                        }",
+
+                    style =
+                        MaterialTheme
+                            .typography
+                            .bodySmall,
+
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .onSurfaceVariant,
+                )
+            }
+
+        if (
+            !detail.canEdit
+        ) {
+            Text(
+                text =
+                    detail.editBlockReason
+                        ?: "현재 설문은 수정할 수 없습니다.",
+
+                style =
+                    MaterialTheme
+                        .typography
+                        .bodySmall,
+
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .error,
+            )
+        }
+    }
+}
+
+private fun GuardianSurveyQuestion
+    .toRegistrationStep():
+    GuardianPatientRegistrationStep {
+
+    val normalizedKey =
+        key
+            .trim()
+            .lowercase()
+            .replace(
+                "_",
+                "",
+            )
+            .replace(
+                "-",
+                "",
+            )
+            .replace(
+                " ",
+                "",
+            )
+
+    return when {
+        normalizedKey in
+            basicSurveyKeys ->
+            GuardianPatientRegistrationStep.BASIC
+
+        normalizedKey in
+            contactSurveyKeys ->
+            GuardianPatientRegistrationStep.CONTACT
+
+        normalizedKey in
+            homeSurveyKeys ->
+            GuardianPatientRegistrationStep.HOME
+
+        normalizedKey in
+            healthSurveyKeys ||
+            normalizedKey.startsWith(
+                "adl",
+            ) ||
+            normalizedKey.startsWith(
+                "iadl",
+            ) ->
+            GuardianPatientRegistrationStep.HEALTH
+
+        normalizedKey in
+            medicationSurveyKeys ->
+            GuardianPatientRegistrationStep.MEDICATION
+
+        normalizedKey in
+            routineSurveyKeys ->
+            GuardianPatientRegistrationStep.ROUTINE
+
+        normalizedKey in
+            cognitiveSurveyKeys ->
+            GuardianPatientRegistrationStep.COGNITIVE
+
+        else ->
+            GuardianPatientRegistrationStep.WORK
+    }
+}
+
+private val basicSurveyKeys =
+    setOf(
+        "diagnosis",
+        "allergy",
+        "insurancetype",
+        "longtermcaregrade",
+        "diseaseprecaution",
+        "bloodtype",
+        "height",
+        "weight",
+    )
+
+private val contactSurveyKeys =
+    setOf(
+        "primaryguardianname",
+        "primaryguardianphone",
+        "subguardianname",
+        "subguardianphone",
+        "emergencyname",
+        "emergencyphone",
+        "doctorname",
+        "hospitalname",
+        "hospitalphone",
+        "pharmacyname",
+    )
+
+private val homeSurveyKeys =
+    setOf(
+        "address",
+        "elevator",
+        "floor",
+        "stairs",
+        "doorthreshold",
+        "safetydevices",
+        "bedtype",
+        "heatingcooling",
+        "pets",
+        "nearbyfacilities",
+    )
+
+private val healthSurveyKeys =
+    setOf(
+        "cognitivestatus",
+        "consciousness",
+        "mobilitytype",
+        "mealtype",
+        "foodpreference",
+    )
+
+private val medicationSurveyKeys =
+    setOf(
+        "medicationname",
+        "medicationdose",
+        "medicationtime",
+        "medicationaftermeal",
+        "medicationnote",
+        "specialtreatments",
+        "insulinnote",
+        "recentadmission",
+        "recentsurgery",
+        "regularcarecycle",
+        "nextappointment",
+    )
+
+private val routineSurveyKeys =
+    setOf(
+        "dailyroutine",
+        "mealpreparation",
+        "bowelpattern",
+        "diaperchange",
+        "constipationhistory",
+        "nightbathroomcount",
+        "positionchangecycle",
+        "pressuresore",
+        "fallhistory",
+        "bathcycle",
+        "sleeppatterndetail",
+    )
+
+private val cognitiveSurveyKeys =
+    setOf(
+        "communication",
+        "visionhearing",
+        "memoryjudgement",
+        "riskbehaviors",
+        "emergencyhospital",
+        "emergencydecision",
+        "unexpectedmanual",
+    )

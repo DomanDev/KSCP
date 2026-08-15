@@ -739,20 +739,29 @@ fun GuardianPatientDetailScreen(
                     )
                 }
 
-                TextButton(
+                OutlinedButton(
                     onClick =
                         detailViewModel::
                             openSurvey,
+
+                    shape =
+                        RoundedCornerShape(
+                            12.dp,
+                        ),
                 ) {
                     Text(
-                        if (
-                            uiState.survey ==
-                            null
-                        ) {
-                            "설문 작성 ›"
-                        } else {
-                            "설문 상세 보기 ›"
-                        },
+                        text =
+                            if (
+                                uiState.survey ==
+                                null
+                            ) {
+                                "설문 작성"
+                            } else {
+                                "상세보기"
+                            },
+
+                        fontWeight =
+                            FontWeight.SemiBold,
                     )
                 }
             }
@@ -1191,71 +1200,103 @@ private fun PatientAssignmentHistoryCard(
             }
 
             Text(
-                text =
-                    assignment
-                        .hourlyRate
-                        .toPatientRateText(),
+    text =
+        "시급: ${
+            assignment
+                .hourlyRate
+                ?.toDoubleOrNull()
+                ?.takeIf {
+                    it > 0.0
+                }
+                ?.let {
+                    amount ->
 
-                color =
-                    MaterialTheme
-                        .colorScheme
-                        .onSurfaceVariant,
-            )
+                    "${
+                        NumberFormat
+                            .getNumberInstance(
+                                Locale.KOREA,
+                            )
+                            .format(
+                                amount,
+                            )
+                    }원"
+                }
+                ?: "-"
+        }",
 
-            Text(
-                text =
-                    "${assignment.startDate} ~ ${assignment.endDate}",
+    style =
+        MaterialTheme
+            .typography
+            .bodySmall,
 
-                style =
-                    MaterialTheme
-                        .typography
-                        .bodySmall,
+    color =
+        MaterialTheme
+            .colorScheme
+            .onSurfaceVariant,
+)
 
-                color =
-                    MaterialTheme
-                        .colorScheme
-                        .onSurfaceVariant,
-            )
+Text(
+    text =
+        "배정 기간: ${assignment.startDate} ~ ${assignment.endDate}",
 
+    style =
+        MaterialTheme
+            .typography
+            .bodySmall,
+
+    color =
+        MaterialTheme
+            .colorScheme
+            .onSurfaceVariant,
+)
+
+Text(
+    text =
+        "완료일: ${
             assignment
                 .completedAt
-                ?.let {
-                    completedAt ->
-
-                    Text(
-                        text =
-                            "완료일: ${
-                                completedAt
-                                    .substringBefore(
-                                        "T",
-                                    )
-                            }",
-
-                        style =
-                            MaterialTheme
-                                .typography
-                                .bodySmall,
-
-                        color =
-                            MaterialTheme
-                                .colorScheme
-                                .onSurfaceVariant,
-                    )
+                ?.substringBefore(
+                    "T",
+                )
+                ?.takeIf {
+                    it.isNotBlank()
                 }
+                ?: "-"
+        }",
 
+    style =
+        MaterialTheme
+            .typography
+            .bodySmall,
+
+    color =
+        MaterialTheme
+            .colorScheme
+            .onSurfaceVariant,
+)
+
+Text(
+    text =
+        "메모: ${
             assignment
                 .memo
-                ?.let {
-                    Text(
-                        text =
-                            "메모: $it",
-
-                        style =
-                            MaterialTheme
-                                .typography
-                                .bodySmall,
-                    )
+                ?.trim()
+                ?.takeIf {
+                    it.isNotBlank()
                 }
+                ?: "-"
+        }",
+
+    style =
+        MaterialTheme
+            .typography
+            .bodySmall,
+
+    color =
+        MaterialTheme
+            .colorScheme
+            .onSurfaceVariant,
+)
         }
     }
 }

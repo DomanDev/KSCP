@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.domandev.kscp.feature.guardianpatient.toGuardianPatientGenderLabel
 import com.domandev.kscp.data.repository.GuardianAvailableCaregiver
 import com.domandev.kscp.data.repository.GuardianCaregiverRepository
 import com.domandev.kscp.data.repository.GuardianCaregiverReviews
@@ -1988,8 +1989,9 @@ private fun CaregiverProfileSection(
         Text(
             text =
                 "성별: ${
-                    caregiver.gender
-                        ?: "미등록"
+                    caregiver
+                        .gender
+                        .toGuardianPatientGenderLabel()
                 }",
         )
 

@@ -371,7 +371,10 @@ fun GuardianPatientDetailScreen(
 
                                 patient
                                     .gender
-                                    .toPatientDetailGenderText(),
+                                    .toGuardianPatientGenderLabel(
+                                        missingLabel =
+                                            "성별 미등록",
+                                    ),
 
                                 patient
                                     .diagnosis
@@ -1324,39 +1327,6 @@ private fun String?
             .years
 
     return "${age}세"
-}
-
-private fun String?
-    .toPatientDetailGenderText():
-    String {
-
-    val value =
-        this
-            ?.trim()
-            .orEmpty()
-
-    if (
-        value.isBlank()
-    ) {
-        return "성별 미등록"
-    }
-
-    return when (
-        value.uppercase(
-            Locale.ROOT,
-        )
-    ) {
-        "MALE",
-        "M" ->
-            "남"
-
-        "FEMALE",
-        "F" ->
-            "여"
-
-        else ->
-            value
-    }
 }
 
 private fun String?.toPatientRateText():

@@ -379,6 +379,13 @@ fun GuardianAppShell(
             )
         }
 
+    var pendingCompletedHistoryAssignmentId
+        by rememberSaveable {
+            mutableStateOf<String?>(
+                null,
+            )
+        }
+
     var selectedAiSchedulePatientId
         by rememberSaveable {
             mutableStateOf<String?>(
@@ -438,13 +445,12 @@ fun GuardianAppShell(
         onTabSelected = {
             selectedTab =
                 it
-
             selectedPatientDetailId =
                 null
-
             selectedAiSchedulePatientId =
                 null
-
+            pendingCompletedHistoryAssignmentId =
+                null
             showNotifications =
                 false
         },
@@ -647,6 +653,30 @@ fun GuardianAppShell(
                             patientId
                     },
 
+                    onCaregiverAction = {
+                        pendingCompletedHistoryAssignmentId =
+                            null
+
+                        selectedPatientDetailId =
+                            null
+
+                        selectedTab =
+                            "caregivers"
+                    },
+
+                    onCompletedCareHistory = {
+                        assignmentId ->
+
+                        pendingCompletedHistoryAssignmentId =
+                            assignmentId
+
+                        selectedPatientDetailId =
+                            null
+
+                        selectedTab =
+                            "caregivers"
+                    },
+
                     refreshKey =
                         patientListRefreshKey,
 
@@ -679,6 +709,14 @@ fun GuardianAppShell(
 
                     surveyRepository =
                         guardianSurveyRepository,
+
+                    initialCompletedHistoryAssignmentId =
+                        pendingCompletedHistoryAssignmentId,
+
+                    onInitialCompletedHistoryConsumed = {
+                        pendingCompletedHistoryAssignmentId =
+                            null
+                    },
 
                     modifier =
                         modifier,

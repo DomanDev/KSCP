@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -52,6 +53,12 @@ fun GuardianCaregiversScreen(
     surveyRepository:
         GuardianSurveyRepository,
 
+    initialCompletedHistoryAssignmentId:
+        String? = null,
+
+    onInitialCompletedHistoryConsumed:
+        () -> Unit = {},
+
     modifier:
         Modifier = Modifier,
 ) {
@@ -75,6 +82,38 @@ fun GuardianCaregiversScreen(
             .uiState
             .collectAsStateWithLifecycle()
             .value
+
+    LaunchedEffect(
+        initialCompletedHistoryAssignmentId,
+        uiState.assignments,
+    ) {
+        val assignmentId =
+            initialCompletedHistoryAssignmentId
+                ?: return@LaunchedEffect
+
+        val targetExists =
+            uiState.assignments
+                .any {
+                    assignment ->
+
+                    assignment.id ==
+                        assignmentId &&
+                        assignment.status ==
+                        "COMPLETED"
+                }
+
+        if (
+            !targetExists
+        ) {
+            return@LaunchedEffect
+        }
+
+        viewModel.openCompletedHistory(
+            assignmentId,
+        )
+
+        onInitialCompletedHistoryConsumed()
+    }
 
     when {
         uiState.isLoading -> {

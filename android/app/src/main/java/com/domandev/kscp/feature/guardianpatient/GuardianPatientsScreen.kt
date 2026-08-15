@@ -44,6 +44,10 @@ fun GuardianPatientsScreen(
         GuardianCaregiverRepository,
     onPatientDetail:
         (String) -> Unit,
+    onCaregiverAction:
+        () -> Unit,
+    onCompletedCareHistory:
+        (String) -> Unit,
     refreshKey:
         Int = 0,
     modifier:
@@ -85,14 +89,26 @@ fun GuardianPatientsScreen(
     }
 
     GuardianPatientsContent(
-        uiState = uiState,
+        uiState =
+            uiState,
+
         onRetry =
             viewModel::loadPatients,
+
         onPatientClick =
             onPatientDetail,
+
         onCreateClick =
             viewModel::openCreateDialog,
-        modifier = modifier,
+
+        onCaregiverAction =
+            onCaregiverAction,
+
+        onCompletedCareHistory =
+            onCompletedCareHistory,
+
+        modifier =
+            modifier,
     )
 
     if (
@@ -165,6 +181,10 @@ private fun GuardianPatientsContent(
     onPatientClick:
         (String) -> Unit,
     onCreateClick: () -> Unit,
+    onCaregiverAction:
+        () -> Unit,
+    onCompletedCareHistory:
+        (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when {
@@ -441,6 +461,21 @@ private fun GuardianPatientsContent(
                                 patient.careStatus,
                         )
 
+                    val latestCompletedAssignment =
+                        patientAssignments
+                            .filter {
+                                assignment ->
+
+                                assignment.status ==
+                                    "COMPLETED"
+                            }
+                            .maxByOrNull {
+                                assignment ->
+
+                                assignment.completedAt
+                                    ?: assignment.requestedAt
+                            }
+
                     val pendingRequestCount =
                         patientAssignments
                             .count {
@@ -457,6 +492,10 @@ private fun GuardianPatientsContent(
 
                         currentAssignment =
                             currentAssignment,
+
+                        completedAssignmentId =
+                            latestCompletedAssignment
+                                ?.id,
 
                         pendingRequestCount =
                             pendingRequestCount,
@@ -486,16 +525,18 @@ private fun GuardianPatientsContent(
 private fun GuardianPatientCard(
     patient:
         GuardianPatient,
-
     careStatus:
         String,
-
     currentAssignment:
         GuardianCaregiverAssignment?,
-
+    completedAssignmentId:
+        String?,
+    onCaregiverAction:
+        () -> Unit,
+    onCompletedCareHistory:
+        (String) -> Unit,
     pendingRequestCount:
         Int,
-
     onDetailClick:
         () -> Unit,
 ) {
@@ -573,8 +614,17 @@ private fun GuardianPatientCard(
                 assignment =
                     currentAssignment,
 
+                completedAssignmentId =
+                    completedAssignmentId,
+
                 pendingRequestCount =
                     pendingRequestCount,
+
+                onCaregiverAction =
+                    onCaregiverAction,
+
+                onCompletedCareHistory =
+                    onCompletedCareHistory,
             )
 
             Spacer(
@@ -635,8 +685,17 @@ private fun PatientAssignmentStatusSection(
     assignment:
         GuardianCaregiverAssignment?,
 
+    completedAssignmentId:
+        String?,
+
     pendingRequestCount:
         Int,
+
+    onCaregiverAction:
+        () -> Unit,
+
+    onCompletedCareHistory:
+        (String) -> Unit,
 ) {
     Surface(
         modifier =
@@ -713,9 +772,18 @@ private fun PatientAssignmentStatusSection(
                             FontWeight.Bold,
                     )
 
-                    GuardianAssignmentStatusBadge(
-                        assignment =
-                            assignment,
+                    PatientCareActionButton(
+                        careStatus =
+                            careStatus,
+
+                        completedAssignmentId =
+                            completedAssignmentId,
+
+                        onCaregiverAction =
+                            onCaregiverAction,
+
+                        onCompletedCareHistory =
+                            onCompletedCareHistory,
                     )
                 }
 
@@ -769,7 +837,16 @@ private fun PatientAssignmentStatusSection(
                 ) {
                     Text(
                         text =
-                            "현재 배정된 간병인이 없습니다.",
+                            if (
+                                careStatus
+                                    .trim()
+                                    .uppercase() ==
+                                "COMPLETED"
+                            ) {
+                                "완료된 돌봄 기록을 확인할 수 있습니다."
+                            } else {
+                                "현재 배정된 간병인이 없습니다."
+                            },
 
                         style =
                             MaterialTheme
@@ -782,28 +859,120 @@ private fun PatientAssignmentStatusSection(
                                 .onSurfaceVariant,
                     )
 
-                    GuardianPatientStatusBadge(
-                        status =
-                            if (
-                                careStatus ==
-                                "COMPLETED"
-                            ) {
-                                "COMPLETED"
-                            } else {
-                                "REGISTERED"
-                            },
+                    PatientCareActionButton(
+                        careStatus =
+                            careStatus,
 
-                        labelOverride =
-                            if (
-                                careStatus ==
-                                "COMPLETED"
-                            ) {
-                                "돌봄 완료"
-                            } else {
-                                "간병인 미배정"
-                            },
+                        completedAssignmentId =
+                            completedAssignmentId,
+
+                        onCaregiverAction =
+                            onCaregiverAction,
+
+                        onCompletedCareHistory =
+                            onCompletedCareHistory,
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PatientCareActionButton(
+    careStatus:
+        String,
+
+    completedAssignmentId:
+        String?,
+
+    onCaregiverAction:
+        () -> Unit,
+
+    onCompletedCareHistory:
+        (String) -> Unit,
+) {
+    val normalizedStatus =
+        careStatus
+            .trim()
+            .uppercase()
+
+    when (
+        normalizedStatus
+    ) {
+        "COMPLETED",
+        "DISCHARGED" -> {
+            OutlinedButton(
+                onClick = {
+                    completedAssignmentId
+                        ?.let {
+                            assignmentId ->
+
+                            onCompletedCareHistory(
+                                assignmentId,
+                            )
+                        }
+                },
+
+                enabled =
+                    completedAssignmentId !=
+                        null,
+
+                shape =
+                    RoundedCornerShape(
+                        12.dp,
+                    ),
+            ) {
+                Text(
+                    text =
+                        "돌봄 기록",
+
+                    fontWeight =
+                        FontWeight.SemiBold,
+                )
+            }
+        }
+
+        "REQUESTED",
+        "ACCEPTED",
+        "ASSIGNED",
+        "ACTIVE" -> {
+            OutlinedButton(
+                onClick =
+                    onCaregiverAction,
+
+                shape =
+                    RoundedCornerShape(
+                        12.dp,
+                    ),
+            ) {
+                Text(
+                    text =
+                        "요청 현황",
+
+                    fontWeight =
+                        FontWeight.SemiBold,
+                )
+            }
+        }
+
+        else -> {
+            Button(
+                onClick =
+                    onCaregiverAction,
+
+                shape =
+                    RoundedCornerShape(
+                        12.dp,
+                    ),
+            ) {
+                Text(
+                    text =
+                        "간병인 배정",
+
+                    fontWeight =
+                        FontWeight.SemiBold,
+                )
             }
         }
     }

@@ -77,6 +77,11 @@ data class CaregiverAssignment(
                 STATUS_ACTIVE &&
                 !isCompletionRequested
 
+    val canViewPatientDetail: Boolean
+        get() =
+            status in
+                PATIENT_DETAIL_VISIBLE_STATUSES
+
     val canViewSchedule: Boolean
         get() =
             reportRevisionId != null &&
@@ -101,6 +106,12 @@ data class CaregiverAssignment(
 
         const val STATUS_COMPLETED =
             "COMPLETED"
+
+        private val PATIENT_DETAIL_VISIBLE_STATUSES =
+            setOf(
+                STATUS_ACCEPTED,
+                STATUS_ACTIVE,
+            )
 
         private val SCHEDULE_VISIBLE_STATUSES =
             setOf(

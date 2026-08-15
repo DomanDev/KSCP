@@ -794,12 +794,8 @@ private fun AssignmentDetailDialog(
                         ),
                 ) {
                     if (
-                        assignment.status ==
-                            CaregiverAssignment
-                                .STATUS_ACCEPTED ||
-                        assignment.status ==
-                            CaregiverAssignment
-                                .STATUS_ACTIVE
+                        assignment
+                            .canViewPatientDetail
                     ) {
                         OutlinedButton(
                             onClick =

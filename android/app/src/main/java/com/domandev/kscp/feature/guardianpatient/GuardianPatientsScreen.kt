@@ -505,6 +505,11 @@ private fun GuardianPatientsContent(
                                 patient.id,
                             )
                         },
+                        onCaregiverAction =
+                            onCaregiverAction,
+
+                        onCompletedCareHistory =
+                            onCompletedCareHistory,
                     )
                 }
 

@@ -46,6 +46,12 @@ type PatientTab =
 
 type AiScheduleView = "vip" | "weekly" | "today";
 
+const CARE_SCHEDULE_TYPE_LABELS: Record<string, string> = {
+  comprehensive: "기본 돌봄형",
+  cognitive: "인지·정서 안정형",
+  functional: "기능 회복·활동 유지형",
+};
+
 type MemoCategory = "일반" | "요청" | "질문" | "관찰" | "중요";
 
 type Caregiver = {
@@ -87,6 +93,7 @@ type TimelineItem = {
 
 type AiSchedule = {
   version: string;
+  scheduleTypeIds: string[];
   status: string;
   createdAt: string;
   summary: string;
@@ -109,6 +116,7 @@ type AiSchedule = {
 type UserResultApiResponse = {
   id: string;
   patient_id: string | null;
+  schedule_type_ids: string[];
   result: unknown;
   approved_at: string | null;
   created_at: string;
@@ -375,6 +383,7 @@ function mapApprovedResultToSchedule(
 
   return {
     version: `v${versionNumber}`,
+    scheduleTypeIds: row.schedule_type_ids ?? [],
     status: "완료",
     createdAt: formatDateTimeText(row.approved_at ?? row.created_at),
     summary:
@@ -2139,9 +2148,12 @@ function AiScheduleTab({ patient }: { patient: Patient }) {
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <p className="font-bold text-slate-800">
-                    {schedule.version}
-                  </p>
+                  <div className="min-w-0">
+                    <p className="font-bold text-slate-800">
+                      {schedule.version}
+                    </p>
+                    <ScheduleTypeBadges typeIds={schedule.scheduleTypeIds} className="mt-2" />
+                  </div>
 
                   <span
                     className={`rounded-md border px-2 py-1 text-xs font-semibold ${
@@ -2180,6 +2192,10 @@ function AiScheduleTab({ patient }: { patient: Patient }) {
                   {selectedSchedule.status}
                 </span>
               </div>
+              <ScheduleTypeBadges
+                typeIds={selectedSchedule.scheduleTypeIds}
+                className="mt-3"
+              />
             </div>
 
             <Link
@@ -2254,54 +2270,112 @@ function VipScheduleView({ schedule }: { schedule: AiSchedule }) {
   );
 }
 
+function ScheduleTypeBadges({
+  typeIds,
+  className = "",
+}: {
+  typeIds: string[];
+  className?: string;
+}) {
+  const labels = (typeIds.length > 0 ? typeIds : ["comprehensive"]).map(
+    (typeId) => CARE_SCHEDULE_TYPE_LABELS[typeId] ?? typeId,
+  );
+
+  return (
+    <div className={`flex flex-wrap gap-1.5 ${className}`}>
+      {labels.map((label) => (
+        <span
+          key={label}
+          className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700"
+        >
+          {label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function WeeklyScheduleView({
   schedule,
 }: {
   schedule: AiSchedule;
 }) {
+  const [expandedDays, setExpandedDays] = useState<Set<number>>(
+    () => new Set(schedule.weeklySchedule.map((_, index) => index)),
+  );
+
+  function toggleDay(index: number) {
+    setExpandedDays((current) => {
+      const next = new Set(current);
+      if (next.has(index)) {
+        next.delete(index);
+      } else {
+        next.add(index);
+      }
+      return next;
+    });
+  }
+
   return (
-    <section className="overflow-hidden rounded-3xl border border-[#ead7c8] bg-white shadow-sm">
-      <div className="border-b border-[#ead7c8] px-5 py-4">
+    <section className="rounded-3xl border border-[#ead7c8] bg-white p-5 shadow-sm">
+      <div className="mb-4">
         <h2 className="font-bold text-slate-800">
           주간 상세 스케줄
         </h2>
+        <p className="mt-1 text-xs text-slate-400">
+          요일을 선택해 오전·오후·저녁 일정을 확인할 수 있습니다.
+        </p>
       </div>
 
-      <div className="overflow-x-auto p-5">
-        <table className="w-full min-w-[760px] text-left text-sm">
-          <thead className="bg-slate-50 text-slate-500">
-            <tr>
-              <th className="px-4 py-3 font-semibold">요일</th>
-              <th className="px-4 py-3 font-semibold">오전</th>
-              <th className="px-4 py-3 font-semibold">오후</th>
-              <th className="px-4 py-3 font-semibold">저녁</th>
-            </tr>
-          </thead>
+      <div className="space-y-3">
+        {schedule.weeklySchedule.map((item, index) => {
+          const isExpanded = expandedDays.has(index);
+          const contentId = `patient-weekly-schedule-${schedule.version}-${index}`;
 
-          <tbody className="divide-y divide-[#f0e2d6]">
-            {schedule.weeklySchedule.map((item) => (
-              <tr key={item.day}>
-                <td className="px-4 py-4 font-bold text-slate-800">
-                  {item.day}
-                </td>
+          return (
+            <article
+              key={`${item.day}-${index}`}
+              className="overflow-hidden rounded-2xl border border-[#ead7c8]"
+            >
+              <button
+                type="button"
+                aria-expanded={isExpanded}
+                aria-controls={contentId}
+                onClick={() => toggleDay(index)}
+                className={`flex w-full items-center justify-between gap-4 bg-[#fffaf6] px-4 py-3 text-left transition hover:bg-[#fff4eb] ${
+                  isExpanded ? "border-b border-[#ead7c8]" : ""
+                }`}
+              >
+                <span className="font-bold text-slate-800">{item.day}</span>
+                <span className="flex items-center gap-3 text-xs font-semibold text-slate-500">
+                  상세 일정
+                  <span className="inline-flex size-7 items-center justify-center rounded-full border border-[#dfc7b5] bg-white text-base text-[#1f3b2d]">
+                    {isExpanded ? "−" : "+"}
+                  </span>
+                </span>
+              </button>
 
-                <td className="px-4 py-4 text-slate-600">
-                  {item.morning}
-                </td>
-
-                <td className="px-4 py-4 text-slate-600">
-                  {item.afternoon}
-                </td>
-
-                <td className="px-4 py-4 text-slate-600">
-                  {item.evening}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+              {isExpanded && (
+                <div id={contentId} className="grid gap-3 p-4 md:grid-cols-3">
+                  <SchedulePeriod label="오전" value={item.morning} />
+                  <SchedulePeriod label="오후" value={item.afternoon} />
+                  <SchedulePeriod label="저녁" value={item.evening} />
+                </div>
+              )}
+            </article>
+          );
+        })}
       </div>
     </section>
+  );
+}
+
+function SchedulePeriod({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl bg-slate-50 px-4 py-3">
+      <p className="text-xs font-bold text-[#b85c3d]">{label}</p>
+      <p className="mt-2 text-sm leading-6 text-slate-600">{value}</p>
+    </div>
   );
 }
 

@@ -34,12 +34,14 @@ fun CaregiverPatientDetailDialog(
     patientRepository:
         CaregiverPatientRepository,
     onDismiss: () -> Unit,
+    showSurveySummary:
+        Boolean,
 ) {
     val patientViewModel:
         CaregiverPatientDetailViewModel =
         viewModel(
             key =
-                "caregiver-patient-$patientId",
+                "caregiver-patient-$patientId-$showSurveySummary",
             factory =
                 CaregiverPatientDetailViewModel
                     .Factory(
@@ -47,6 +49,8 @@ fun CaregiverPatientDetailDialog(
                             patientId,
                         patientRepository =
                             patientRepository,
+                        showSurveySummary =
+                            showSurveySummary,
                     ),
         )
 
@@ -136,6 +140,8 @@ fun CaregiverPatientDetailDialog(
                             surveyMessage =
                                 uiState
                                     .surveyMessage,
+                            showSurveySummary =
+                                showSurveySummary,
                         )
                     }
                 }
@@ -156,9 +162,15 @@ fun CaregiverPatientDetailDialog(
 private fun PatientContent(
     patient:
         CaregiverAssignedPatient,
+
     surveySummary:
         CaregiverSurveySummary?,
-    surveyMessage: String?,
+
+    surveyMessage:
+        String?,
+
+    showSurveySummary:
+        Boolean,
 ) {
     Text(
         text =
@@ -287,95 +299,108 @@ private fun PatientContent(
         )
     }
 
-    HorizontalDivider(
-        modifier =
-            Modifier.padding(
-                vertical = 16.dp,
-            ),
-    )
-
-    Text(
-        text = "최신 설문 요약",
-        style =
-            MaterialTheme
-                .typography
-                .titleMedium,
-        fontWeight =
-            FontWeight.Bold,
-    )
-
-    Spacer(
-        modifier =
-            Modifier.height(
-                10.dp,
-            ),
-    )
-
-    if (surveySummary == null) {
-        Text(
-            text =
-                surveyMessage
-                    ?: "저장된 설문 정보가 없습니다.",
-            color =
-                MaterialTheme
-                    .colorScheme
-                    .onSurfaceVariant,
+    if (
+        showSurveySummary
+    ) {
+        HorizontalDivider(
+            modifier =
+                Modifier.padding(
+                    vertical = 16.dp,
+                ),
         )
-    } else {
-        surveySummary.sections
-            .forEach {
-                section ->
 
-                Surface(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                bottom = 10.dp,
-                            ),
-                    color =
-                        MaterialTheme
-                            .colorScheme
-                            .surfaceVariant,
-                    shape =
-                        MaterialTheme
-                            .shapes
-                            .medium,
-                ) {
-                    Column(
+        Text(
+            text = "최신 설문 요약",
+            style =
+                MaterialTheme
+                    .typography
+                    .titleMedium,
+            fontWeight =
+                FontWeight.Bold,
+        )
+
+        Spacer(
+            modifier =
+                Modifier.height(
+                    10.dp,
+                ),
+        )
+
+        if (
+            surveySummary ==
+            null
+        ) {
+            Text(
+                text =
+                    surveyMessage
+                        ?: "저장된 설문 정보가 없습니다.",
+
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .onSurfaceVariant,
+            )
+        } else {
+            surveySummary.sections
+                .forEach {
+                    section ->
+
+                    Surface(
                         modifier =
-                            Modifier.padding(
-                                14.dp,
-                            ),
-                    ) {
-                        Text(
-                            text =
-                                section.title,
-                            fontWeight =
-                                FontWeight.Bold,
-                        )
-
-                        Spacer(
-                            modifier =
-                                Modifier.height(
-                                    8.dp,
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    bottom =
+                                        10.dp,
                                 ),
-                        )
 
-                        section.items
-                            .forEach {
-                                item ->
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .surfaceVariant,
 
-                                DetailRow(
-                                    label =
-                                        item.label,
-                                    value =
-                                        item.value,
-                                )
-                            }
+                        shape =
+                            MaterialTheme
+                                .shapes
+                                .medium,
+                    ) {
+                        Column(
+                            modifier =
+                                Modifier.padding(
+                                    14.dp,
+                                ),
+                        ) {
+                            Text(
+                                text =
+                                    section.title,
+
+                                fontWeight =
+                                    FontWeight.Bold,
+                            )
+
+                            Spacer(
+                                modifier =
+                                    Modifier.height(
+                                        8.dp,
+                                    ),
+                            )
+
+                            section.items
+                                .forEach {
+                                    item ->
+
+                                    DetailRow(
+                                        label =
+                                            item.label,
+
+                                        value =
+                                            item.value,
+                                    )
+                                }
+                        }
                     }
                 }
-            }
+        }
     }
 }
 

@@ -13,7 +13,12 @@ import kotlinx.coroutines.launch
 import retrofit2.HttpException
 
 class CaregiverPatientDetailViewModel(
-    private val patientId: String,
+    private val patientId:
+        String,
+
+    private val showSurveySummary:
+        Boolean,
+
     private val patientRepository:
         CaregiverPatientRepository,
 ) : ViewModel() {
@@ -34,16 +39,23 @@ class CaregiverPatientDetailViewModel(
     }
 
     fun load() {
-        if (_uiState.value.isLoading) {
+        if (
+            _uiState.value.isLoading
+        ) {
             return
         }
 
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
-                    isLoading = true,
-                    errorMessage = null,
-                    surveyMessage = null,
+                    isLoading =
+                        true,
+
+                    errorMessage =
+                        null,
+
+                    surveyMessage =
+                        null,
                 )
             }
 
@@ -55,37 +67,52 @@ class CaregiverPatientDetailViewModel(
                         )
 
                 val surveySummary =
-                    try {
-                        patientRepository
-                            .getSurveySummary(
-                                patientId,
-                            )
-                    } catch (
-                        exception: HttpException
+                    if (
+                        showSurveySummary
                     ) {
-                        if (
-                            exception.code() ==
-                            404
+                        try {
+                            patientRepository
+                                .getSurveySummary(
+                                    patientId,
+                                )
+                        } catch (
+                            exception:
+                                HttpException
+                        ) {
+                            if (
+                                exception.code() ==
+                                404
+                            ) {
+                                null
+                            } else {
+                                throw exception
+                            }
+                        } catch (
+                            _: Exception
                         ) {
                             null
-                        } else {
-                            throw exception
                         }
-                    } catch (
-                        _: Exception
-                    ) {
+                    } else {
                         null
                     }
 
                 _uiState.update {
                     it.copy(
-                        patient = patient,
+                        patient =
+                            patient,
+
                         surveySummary =
                             surveySummary,
-                        isLoading = false,
-                        hasLoaded = true,
+
+                        isLoading =
+                            false,
+
+                        hasLoaded =
+                            true,
+
                         surveyMessage =
                             if (
+                                showSurveySummary &&
                                 surveySummary ==
                                 null
                             ) {
@@ -96,12 +123,17 @@ class CaregiverPatientDetailViewModel(
                     )
                 }
             } catch (
-                exception: Exception
+                exception:
+                    Exception
             ) {
                 _uiState.update {
                     it.copy(
-                        isLoading = false,
-                        hasLoaded = true,
+                        isLoading =
+                            false,
+
+                        hasLoaded =
+                            true,
+
                         errorMessage =
                             exception
                                 .toUserMessage(),
@@ -111,15 +143,21 @@ class CaregiverPatientDetailViewModel(
         }
     }
 
-    private fun Exception.toUserMessage():
+    private fun Exception
+        .toUserMessage():
         String {
+
         return when (this) {
             is IOException ->
                 "서버에 연결할 수 없습니다. 인터넷 연결을 확인해 주세요."
 
             is HttpException ->
-                when (code()) {
-                    401, 403 ->
+                when (
+                    code()
+                ) {
+                    401,
+                    403,
+                    ->
                         "로그인 정보가 만료되었거나 환자 조회 권한이 없습니다."
 
                     404 ->
@@ -135,24 +173,39 @@ class CaregiverPatientDetailViewModel(
     }
 
     class Factory(
-        private val patientId: String,
+        private val patientId:
+            String,
+
+        private val showSurveySummary:
+            Boolean,
+
         private val patientRepository:
             CaregiverPatientRepository,
     ) : ViewModelProvider.Factory {
 
-        @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(
-            modelClass: Class<T>,
-        ): T {
+        @Suppress(
+            "UNCHECKED_CAST",
+        )
+        override fun <T : ViewModel>
+            create(
+                modelClass:
+                    Class<T>,
+            ): T {
+
             if (
-                modelClass.isAssignableFrom(
-                    CaregiverPatientDetailViewModel::
-                        class.java,
-                )
+                modelClass
+                    .isAssignableFrom(
+                        CaregiverPatientDetailViewModel::
+                            class.java,
+                    )
             ) {
                 return CaregiverPatientDetailViewModel(
                     patientId =
                         patientId,
+
+                    showSurveySummary =
+                        showSurveySummary,
+
                     patientRepository =
                         patientRepository,
                 ) as T

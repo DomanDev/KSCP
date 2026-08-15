@@ -557,7 +557,7 @@ fun CaregiverHomeScreen(
 
         centerHeader =
             true,
-            
+
         isLoading =
             uiState.isLoading,
 
@@ -594,7 +594,7 @@ fun CaregiverHomeScreen(
 
                     onClick = {
                         onNavigate(
-                            "requests",
+                            "patients",
                         )
                     },
                 )

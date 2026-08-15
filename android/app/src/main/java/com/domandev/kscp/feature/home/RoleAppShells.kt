@@ -76,6 +76,7 @@ import com.domandev.kscp.feature.notification.NotificationScreen
 import com.domandev.kscp.feature.notification.NotificationViewModel
 import com.domandev.kscp.feature.guardianbilling.GuardianBillingScreen
 import com.domandev.kscp.feature.guardianpatient.GuardianPatientDetailScreen
+import com.domandev.kscp.feature.patient.CaregiverPatientsScreen
 import kotlinx.coroutines.launch
 
 private data class RoleTab(
@@ -172,6 +173,12 @@ private val caregiverBottomTabs =
             label = "요청",
             pageTitle = "배정 요청",
             icon = RoleMenuIcons.AssignmentRequests,
+        ),
+        RoleTab(
+            id = "patients",
+            label = "환자 관리",
+            pageTitle = "환자 관리",
+            icon = RoleMenuIcons.Patients,
         ),
         RoleTab(
             id = "schedule",
@@ -319,6 +326,11 @@ private fun resolveCaregiverNotificationTab(
             "requests"
 
         path.startsWith(
+            "/caregiver/patients",
+        ) ->
+            "patients"
+
+        path.startsWith(
             "/caregiver/schedule",
         ) ||
             path.startsWith(
@@ -340,9 +352,6 @@ private fun resolveCaregiverNotificationTab(
             ) ||
             path.startsWith(
                 "/caregiver/care-history",
-            ) ||
-            path.startsWith(
-                "/caregiver/patients",
             ) ->
             "records"
 
@@ -979,6 +988,23 @@ fun CaregiverAppShell(
                     patientRepository =
                         patientRepository,
                     modifier = modifier,
+                )
+
+            "patients" ->
+                CaregiverPatientsScreen(
+                    patientRepository =
+                        patientRepository,
+
+                    assignmentRepository =
+                        assignmentRepository,
+
+                    onOpenRecords = {
+                        selectedTab =
+                            "records"
+                    },
+
+                    modifier =
+                        modifier,
                 )
 
             "schedule" ->

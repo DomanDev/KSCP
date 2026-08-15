@@ -73,11 +73,7 @@ class CaregiverPatientSurveySummaryViewModel(
                         surveySummary =
                             summary,
                         expandedSectionTitles =
-                            summary.sections
-                                .firstOrNull()
-                                ?.title
-                                ?.let { setOf(it) }
-                                ?: emptySet(),
+                            emptySet(),
                         isLoading = false,
                         hasLoaded = true,
                         errorMessage = null,

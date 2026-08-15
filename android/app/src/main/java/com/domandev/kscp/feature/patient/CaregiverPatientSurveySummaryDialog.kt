@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ExpandLess
@@ -25,9 +28,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.domandev.kscp.data.repository.CaregiverPatientRepository
@@ -61,6 +66,13 @@ fun CaregiverPatientSurveySummaryDialog(
             .uiState
             .collectAsStateWithLifecycle()
             .value
+
+    LaunchedEffect(
+        patientId,
+    ) {
+        surveyViewModel
+            .load()
+    }
 
     Dialog(
         onDismissRequest =
@@ -138,37 +150,106 @@ fun CaregiverPatientSurveySummaryDialog(
                 when {
                     uiState.isLoading &&
                         !uiState.hasLoaded -> {
+
                         Column(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(24.dp),
+                                    .padding(
+                                        24.dp,
+                                    ),
+
                             horizontalAlignment =
                                 Alignment.CenterHorizontally,
                         ) {
                             CircularProgressIndicator()
+
                             Spacer(
                                 modifier =
-                                    Modifier.height(12.dp),
+                                    Modifier.height(
+                                        12.dp,
+                                    ),
                             )
-                            Text("설문 정보를 불러오는 중입니다.")
+
+                            Text(
+                                "설문 정보를 불러오는 중입니다.",
+                            )
                         }
                     }
 
-                    uiState.errorMessage != null -> {
+                    uiState.errorMessage !=
+                        null -> {
+
                         Column(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(24.dp),
+                                    .padding(
+                                        24.dp,
+                                    ),
+
+                            horizontalAlignment =
+                                Alignment.CenterHorizontally,
                         ) {
                             Text(
                                 text =
-                                    uiState.errorMessage,
+                                    uiState
+                                        .errorMessage,
+
                                 color =
                                     MaterialTheme
                                         .colorScheme
                                         .error,
+                            )
+
+                            Spacer(
+                                modifier =
+                                    Modifier.height(
+                                        14.dp,
+                                    ),
+                            )
+
+                            OutlinedButton(
+                                onClick =
+                                    surveyViewModel::load,
+                            ) {
+                                Text(
+                                    "다시 시도",
+                                )
+                            }
+                        }
+                    }
+
+                    uiState.surveySummary ==
+                        null ||
+                        uiState
+                            .surveySummary
+                            .sections
+                            .isEmpty() -> {
+
+                        Column(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        horizontal =
+                                            24.dp,
+
+                                        vertical =
+                                            40.dp,
+                                    ),
+
+                            horizontalAlignment =
+                                Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text =
+                                    "표시할 설문 정보가 없습니다.",
+
+                                color =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .onSurfaceVariant,
                             )
                         }
                     }
@@ -178,26 +259,46 @@ fun CaregiverPatientSurveySummaryDialog(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(24.dp),
+                                    .heightIn(
+                                        max =
+                                            480.dp,
+                                    )
+                                    .padding(
+                                        horizontal =
+                                            20.dp,
+
+                                        vertical =
+                                            18.dp,
+                                    ),
+
                             verticalArrangement =
-                                Arrangement.spacedBy(16.dp),
+                                Arrangement.spacedBy(
+                                    14.dp,
+                                ),
                         ) {
                             items(
-                                uiState
-                                    .surveySummary
-                                    ?.sections
-                                    .orEmpty(),
+                                items =
+                                    uiState
+                                        .surveySummary
+                                        .sections,
+
+                                key = {
+                                    it.title
+                                },
                             ) {
                                 section ->
+
                                 SurveySectionCard(
                                     section =
                                         section,
+
                                     expanded =
                                         uiState
                                             .expandedSectionTitles
                                             .contains(
                                                 section.title,
                                             ),
+
                                     onToggle = {
                                         surveyViewModel
                                             .toggleSection(
@@ -206,23 +307,34 @@ fun CaregiverPatientSurveySummaryDialog(
                                     },
                                 )
                             }
-
-                            item {
-                                Row(
-                                    modifier =
-                                        Modifier.fillMaxWidth(),
-                                    horizontalArrangement =
-                                        Arrangement.End,
-                                ) {
-                                    TextButton(
-                                        onClick =
-                                            onDismiss,
-                                    ) {
-                                        Text("닫기")
-                                    }
-                                }
-                            }
                         }
+                    }
+                }
+
+                HorizontalDivider()
+
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal =
+                                    20.dp,
+
+                                vertical =
+                                    12.dp,
+                            ),
+
+                    horizontalArrangement =
+                        Arrangement.End,
+                ) {
+                    TextButton(
+                        onClick =
+                            onDismiss,
+                    ) {
+                        Text(
+                            "닫기",
+                        )
                     }
                 }
             }
@@ -239,10 +351,29 @@ private fun SurveySectionCard(
     onToggle: () -> Unit,
 ) {
     Surface(
-        shape =
-            RoundedCornerShape(20.dp),
         modifier =
             Modifier.fillMaxWidth(),
+
+        shape =
+            RoundedCornerShape(
+                18.dp,
+            ),
+
+        color =
+            MaterialTheme
+                .colorScheme
+                .surface,
+
+        border =
+            BorderStroke(
+                width =
+                    1.dp,
+
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .outlineVariant,
+            ),
     ) {
         Column(
             modifier =
@@ -289,35 +420,73 @@ private fun SurveySectionCard(
                         Modifier.height(12.dp),
                 )
 
-                Column(
-                    verticalArrangement =
-                        Arrangement.spacedBy(10.dp),
-                ) {
+                Column {
                     section.items
-                        .forEach {
+                        .forEachIndexed {
+                            index,
                             item ->
-                            Column {
+
+                            if (
+                                index >
+                                0
+                            ) {
+                                HorizontalDivider(
+                                    color =
+                                        MaterialTheme
+                                            .colorScheme
+                                            .outlineVariant,
+                                )
+                            }
+
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            vertical =
+                                                12.dp,
+                                        ),
+
+                                horizontalArrangement =
+                                    Arrangement.spacedBy(
+                                        12.dp,
+                                    ),
+
+                                verticalAlignment =
+                                    Alignment.Top,
+                            ) {
                                 Text(
                                     text =
                                         item.label,
+
+                                    modifier =
+                                        Modifier.weight(
+                                            0.38f,
+                                        ),
+
                                     style =
                                         MaterialTheme
                                             .typography
-                                            .labelLarge,
+                                            .bodySmall,
+
+                                    fontWeight =
+                                        FontWeight.SemiBold,
+
                                     color =
                                         MaterialTheme
                                             .colorScheme
                                             .onSurfaceVariant,
                                 )
 
-                                Spacer(
-                                    modifier =
-                                        Modifier.height(2.dp),
-                                )
-
                                 Text(
                                     text =
                                         item.value,
+
+                                    modifier =
+                                        Modifier.weight(
+                                            0.62f,
+                                        ),
+
                                     style =
                                         MaterialTheme
                                             .typography

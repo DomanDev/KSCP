@@ -53,13 +53,23 @@ fun CaregiverRecordHubScreen(
     LaunchedEffect(
         preselectedAssignmentId,
     ) {
-        if (
-            preselectedAssignmentId !=
-            null
-        ) {
-            selectedMode =
+        selectedMode =
+            if (
+                preselectedAssignmentId !=
+                null
+            ) {
+                /*
+                * 환자 관리 → 돌봄 기록
+                * 특정 환자의 일일 돌봄 기록으로 이동
+                */
                 RecordMode.DAILY_RECORD
-        }
+            } else {
+                /*
+                * 하단 기록 탭 또는 사이드바에서
+                * 일반적으로 진입
+                */
+                RecordMode.CHECKLIST
+            }
     }
 
     Column(

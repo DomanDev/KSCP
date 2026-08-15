@@ -879,8 +879,26 @@ fun CaregiverAppShell(
                 null
             },
         onTabSelected = {
-            selectedTab = it
-            showNotifications = false
+            tabId ->
+
+            if (
+                tabId ==
+                "records"
+            ) {
+                /*
+                * 하단 탭/사이드바에서 일반적으로
+                * 돌봄 기록 화면에 진입하는 경우에는
+                * 특정 환자 자동 선택 요청을 제거한다.
+                */
+                selectedCareRecordAssignmentId =
+                    null
+            }
+
+            selectedTab =
+                tabId
+
+            showNotifications =
+                false
         },
         onNotificationClick = {
             showNotifications = true
@@ -973,6 +991,14 @@ fun CaregiverAppShell(
 
                     onNavigate = {
                         tabId ->
+
+                        if (
+                            tabId ==
+                            "records"
+                        ) {
+                            selectedCareRecordAssignmentId =
+                                null
+                        }
 
                         selectedTab =
                             tabId

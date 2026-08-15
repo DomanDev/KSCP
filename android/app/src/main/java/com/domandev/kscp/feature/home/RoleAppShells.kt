@@ -104,7 +104,7 @@ private val guardianBottomTabs =
         ),
         RoleTab(
             id = "care-plan",
-            label = "스케줄",
+            label = "AI 스케줄",
             pageTitle = "AI 케어 스케줄",
             icon = RoleMenuIcons.CarePlan,
         ),
@@ -115,10 +115,10 @@ private val guardianBottomTabs =
             icon = RoleMenuIcons.CaregiverMatching,
         ),
         RoleTab(
-            id = "profile",
-            label = "프로필",
-            pageTitle = "프로필",
-            icon = RoleMenuIcons.Profile,
+            id = "billing",
+            label = "청구",
+            pageTitle = "청구",
+            icon = RoleMenuIcons.Billing,
         ),
     )
 
@@ -177,23 +177,25 @@ private val caregiverBottomTabs =
             icon = RoleMenuIcons.Patients,
         ),
         RoleTab(
+            id = "care-plans",
+            label = "케어 계획",
+            pageTitle = "케어 계획",
+            icon = RoleMenuIcons.CarePlan,
+        ),
+        RoleTab(
+            id = "records",
+            label = "돌봄 기록",
+            pageTitle = "돌봄 기록",
+            icon = RoleMenuIcons.CareRecords,
+        ),
+        RoleTab(
             id = "schedule",
             label = "일정",
             pageTitle = "내 스케줄",
             icon = RoleMenuIcons.Schedule,
         ),
-        RoleTab(
-            id = "records",
-            label = "기록",
-            pageTitle = "돌봄 기록",
-            icon = RoleMenuIcons.CareRecords,
-        ),
-        RoleTab(
-            id = "profile",
-            label = "프로필",
-            pageTitle = "프로필",
-            icon = RoleMenuIcons.Profile,
-        ),
+        
+
     )
 
 private val caregiverDrawerTabs =

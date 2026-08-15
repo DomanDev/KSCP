@@ -632,9 +632,7 @@ function TodayChecklistPanel({
   const completedRows = checklistRows.filter(
     (item) => !item.loadFailed && item.checklistSummary.state === "COMPLETED",
   );
-  const noTaskRows = checklistRows.filter(
-    (item) => !item.loadFailed && item.checklistSummary.state === "NO_TASKS",
-  );
+  const visibleRows = [...pendingRows, ...completedRows];
   const failedRows = checklistRows.filter((item) => item.loadFailed);
 
   return (
@@ -687,65 +685,30 @@ function TodayChecklistPanel({
         </div>
       </div>
 
-      {state !== "loading" && (
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          <ChecklistStateMetric
-            label="진행 필요"
-            count={pendingRows.length}
-            tone="pending"
-          />
-          <ChecklistStateMetric
-            label="오늘 완료"
-            count={completedRows.length}
-            tone="completed"
-          />
-          <ChecklistStateMetric
-            label="일정 없음"
-            count={noTaskRows.length}
-            tone="empty"
-          />
-        </div>
-      )}
-
       <div className="mt-4 space-y-3">
         {state === "loading" ? (
           <DashboardEmptyState
             text="체크리스트를 불러오는 중입니다."
           />
-        ) : rows.length === 0 ? (
+        ) : visibleRows.length === 0 ? (
           <DashboardEmptyState
-            text="오늘 기록할 진행 중 배정이 없습니다."
+            text="오늘 수행할 체크리스트가 없습니다."
           />
         ) : (
           <>
             <div className="flex items-center justify-between gap-3 pt-1">
-              <h3 className="text-sm font-bold text-slate-800">진행이 필요한 환자</h3>
+              <h3 className="text-sm font-bold text-slate-800">오늘 체크리스트 대상</h3>
               <span className="text-xs font-semibold text-[#b85c3d]">
-                {pendingRows.length}명
+                {visibleRows.length}명
               </span>
             </div>
 
-            {pendingRows.length === 0 ? (
-              <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-5 text-center text-sm font-semibold text-emerald-700">
-                오늘 진행할 체크리스트를 모두 완료했습니다.
-              </div>
-            ) : (
-              pendingRows.map((item) => (
-                <DashboardChecklistPatientRow
-                  key={item.row.patient.assignment_id}
-                  item={item}
-                />
-              ))
-            )}
-
-            <ChecklistPatientGroup
-              label="오늘 완료"
-              rows={completedRows}
-            />
-            <ChecklistPatientGroup
-              label="오늘 일정 없음"
-              rows={noTaskRows}
-            />
+            {visibleRows.map((item) => (
+              <DashboardChecklistPatientRow
+                key={item.row.patient.assignment_id}
+                item={item}
+              />
+            ))}
 
             {failedRows.length > 0 && (
               <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-700">
@@ -759,29 +722,6 @@ function TodayChecklistPanel({
   );
 }
 
-function ChecklistStateMetric({
-  label,
-  count,
-  tone,
-}: {
-  label: string;
-  count: number;
-  tone: "pending" | "completed" | "empty";
-}) {
-  const toneClass = {
-    pending: "border-orange-200 bg-orange-50 text-orange-700",
-    completed: "border-emerald-200 bg-emerald-50 text-emerald-700",
-    empty: "border-slate-200 bg-slate-50 text-slate-600",
-  }[tone];
-
-  return (
-    <div className={`min-w-0 rounded-xl border px-2 py-3 text-center ${toneClass}`}>
-      <p className="truncate text-[11px] font-semibold sm:text-xs">{label}</p>
-      <p className="mt-1 text-lg font-bold">{count}</p>
-    </div>
-  );
-}
-
 function DashboardChecklistPatientRow({
   item,
 }: {
@@ -790,6 +730,7 @@ function DashboardChecklistPatientRow({
   };
 }) {
   const progress = item.checklistSummary;
+  const isCompleted = progress.state === "COMPLETED";
   const nextTask = getTodayScheduleTasks(item.row.schedule).find(
     isScheduleChecklistTask,
   );
@@ -800,84 +741,54 @@ function DashboardChecklistPatientRow({
   return (
     <Link
       href={href}
-      className="block rounded-2xl border border-orange-200 bg-orange-50/40 p-4 transition hover:border-[#b85c3d] hover:bg-[#fffaf6]"
+      className={`block rounded-2xl border p-4 transition ${
+        isCompleted
+          ? "border-emerald-200 bg-emerald-50/50 hover:border-emerald-400 hover:bg-emerald-50"
+          : "border-orange-200 bg-orange-50/40 hover:border-[#b85c3d] hover:bg-[#fffaf6]"
+      }`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <p className="font-bold text-slate-800">{item.row.patient.patient_name}</p>
-            <span className="rounded-md border border-orange-200 bg-white px-2 py-0.5 text-[11px] font-bold text-orange-700">
-              진행 필요
+            <span className={`rounded-md border bg-white px-2 py-0.5 text-[11px] font-bold ${
+              isCompleted
+                ? "border-emerald-200 text-emerald-700"
+                : "border-orange-200 text-orange-700"
+            }`}>
+              {isCompleted ? "오늘 완료" : "진행 필요"}
             </span>
           </div>
           <p className="mt-2 text-xs text-slate-500">
             {progress.completed} / {progress.total} 완료
           </p>
-          {nextTask && (
+          {!isCompleted && nextTask && (
             <p className="mt-2 truncate text-xs text-slate-600">
               다음 일정 {nextTask.time || "시간 미정"} · {nextTask.title || "케어 항목"}
             </p>
           )}
         </div>
 
-        <span className="shrink-0 rounded-lg bg-[#b85c3d] px-3 py-2 text-xs font-bold text-white">
-          {progress.completed === 0 ? "시작하기" : "계속하기"}
+        <span className={`shrink-0 rounded-lg px-3 py-2 text-xs font-bold text-white ${
+          isCompleted ? "bg-emerald-600" : "bg-[#b85c3d]"
+        }`}>
+          {isCompleted
+            ? "완료 확인"
+            : progress.completed === 0
+              ? "시작하기"
+              : "계속하기"}
         </span>
       </div>
 
       <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white">
         <div
-          className="h-full rounded-full bg-[#b85c3d]"
+          className={`h-full rounded-full ${
+            isCompleted ? "bg-emerald-500" : "bg-[#b85c3d]"
+          }`}
           style={{ width: `${progress.rate}%` }}
         />
       </div>
     </Link>
-  );
-}
-
-function ChecklistPatientGroup({
-  label,
-  rows,
-}: {
-  label: string;
-  rows: Array<
-    TodayCareRecordRow & {
-      checklistSummary: ReturnType<typeof getTodayChecklistSummary>;
-    }
-  >;
-}) {
-  if (rows.length === 0) {
-    return null;
-  }
-
-  return (
-    <details className="overflow-hidden rounded-2xl border border-[#ead7c8] bg-white">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-[#fffaf6]">
-        <span>{label}</span>
-        <span className="text-xs text-slate-400">{rows.length}명 · 펼쳐보기</span>
-      </summary>
-      <div className="divide-y divide-[#f0e2d6] border-t border-[#ead7c8]">
-        {rows.map((item) => (
-          <Link
-            key={item.row.patient.assignment_id}
-            href={
-              "/caregiver/checklist" +
-              `?patientId=${encodeURIComponent(item.row.patient.patient_id)}`
-            }
-            className="flex items-center justify-between gap-3 px-4 py-3 text-sm transition hover:bg-[#fffaf6]"
-          >
-            <span className="font-semibold text-slate-700">
-              {item.row.patient.patient_name}
-            </span>
-            <span className="text-xs text-slate-400">
-              {item.checklistSummary.total > 0
-                ? `${item.checklistSummary.completed} / ${item.checklistSummary.total} 완료`
-                : "일정 없음"}
-            </span>
-          </Link>
-        ))}
-      </div>
-    </details>
   );
 }
 

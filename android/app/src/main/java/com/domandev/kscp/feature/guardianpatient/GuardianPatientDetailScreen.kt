@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -211,6 +210,15 @@ fun GuardianPatientDetailScreen(
             )
         }
 
+    var isAssignmentHistoryExpanded by
+        rememberSaveable(
+            patient.id,
+        ) {
+            mutableStateOf(
+                false,
+            )
+        }
+
     LazyColumn(
         modifier =
             modifier
@@ -247,7 +255,7 @@ fun GuardianPatientDetailScreen(
                 Column(
                     modifier =
                         Modifier.padding(
-                            18.dp,
+                            16.dp,
                         ),
 
                     verticalArrangement =
@@ -265,59 +273,82 @@ fun GuardianPatientDetailScreen(
                         verticalAlignment =
                             Alignment.CenterVertically,
                     ) {
-                        Row(
+                        Column(
                             modifier =
-                                Modifier.fillMaxWidth(),
+                                Modifier.weight(
+                                    1f,
+                                ),
 
-                            horizontalArrangement =
-                                Arrangement.SpaceBetween,
-
-                            verticalAlignment =
-                                Alignment.CenterVertically,
+                            verticalArrangement =
+                                Arrangement.spacedBy(
+                                    5.dp,
+                                ),
                         ) {
-                            Text(
-                                text =
-                                    patient.name,
-
-                                modifier =
-                                    Modifier.weight(
-                                        1f,
+                            Row(
+                                horizontalArrangement =
+                                    Arrangement.spacedBy(
+                                        8.dp,
                                     ),
 
-                                style =
-                                    MaterialTheme
-                                        .typography
-                                        .headlineSmall,
-
-                                fontWeight =
-                                    FontWeight.Bold,
-                            )
-
-                            OutlinedButton(
-                                onClick = {
-                                    onAiScheduleClick(
-                                        patient.id,
-                                    )
-                                },
-
-                                shape =
-                                    RoundedCornerShape(
-                                        12.dp,
-                                    ),
+                                verticalAlignment =
+                                    Alignment.CenterVertically,
                             ) {
                                 Text(
                                     text =
-                                        "AI 케어 스케줄 관리",
+                                        patient.name,
 
                                     style =
                                         MaterialTheme
                                             .typography
-                                            .labelMedium,
+                                            .headlineSmall,
 
                                     fontWeight =
-                                        FontWeight.SemiBold,
+                                        FontWeight.Bold,
+                                )
+
+                                GuardianPatientStatusBadge(
+                                    status =
+                                        uiState.careStatus,
                                 )
                             }
+
+                            Text(
+                                text =
+                                    listOf(
+                                        patient
+                                            .birthDate
+                                            .toPatientDetailAgeText(),
+
+                                        patient
+                                            .gender
+                                            .toGuardianPatientGenderLabel(
+                                                missingLabel =
+                                                    "성별 미등록",
+                                            ),
+
+                                        patient
+                                            .diagnosis
+                                            ?.trim()
+                                            ?.takeIf {
+                                                it.isNotBlank()
+                                            }
+                                            ?: "진단 미등록",
+                                    )
+                                        .joinToString(
+                                            separator =
+                                                " · ",
+                                        ),
+
+                                style =
+                                    MaterialTheme
+                                        .typography
+                                        .bodySmall,
+
+                                color =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                            )
                         }
 
                         OutlinedButton(
@@ -334,7 +365,7 @@ fun GuardianPatientDetailScreen(
                         ) {
                             Text(
                                 text =
-                                    "AI 케어 스케줄 관리",
+                                    "AI 케어 스케줄",
 
                                 style =
                                     MaterialTheme
@@ -346,59 +377,6 @@ fun GuardianPatientDetailScreen(
                             )
                         }
                     }
-
-                    Text(
-                        text =
-                            uiState
-                                .careStatus
-                                .toGuardianCareStatusLabel(),
-
-                        color =
-                            MaterialTheme
-                                .colorScheme
-                                .primary,
-
-                        fontWeight =
-                            FontWeight.SemiBold,
-                    )
-
-                    Text(
-                        text =
-                            listOf(
-                                patient
-                                    .birthDate
-                                    .toPatientDetailAgeText(),
-
-                                patient
-                                    .gender
-                                    .toGuardianPatientGenderLabel(
-                                        missingLabel =
-                                            "성별 미등록",
-                                    ),
-
-                                patient
-                                    .diagnosis
-                                    ?.trim()
-                                    ?.takeIf {
-                                        it.isNotBlank()
-                                    }
-                                    ?: "진단 미등록",
-                            )
-                                .joinToString(
-                                    separator =
-                                        " · ",
-                                ),
-
-                        style =
-                            MaterialTheme
-                                .typography
-                                .bodyMedium,
-
-                        color =
-                            MaterialTheme
-                                .colorScheme
-                                .onSurfaceVariant,
-                    )
 
                     uiState.successMessage
                         ?.let {
@@ -597,64 +575,8 @@ fun GuardianPatientDetailScreen(
             }
         }
 
-        item {
-            Text(
-                text =
-                    "배정 현황",
+        
 
-                style =
-                    MaterialTheme
-                        .typography
-                        .titleMedium,
-
-                fontWeight =
-                    FontWeight.Bold,
-            )
-        }
-
-        if (
-            uiState.assignments
-                .isEmpty()
-        ) {
-            item {
-                CareOutlinedCard(
-                    modifier =
-                        Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text =
-                            "배정 요청 이력이 없습니다.",
-
-                        modifier =
-                            Modifier.padding(
-                                16.dp,
-                            ),
-
-                        color =
-                            MaterialTheme
-                                .colorScheme
-                                .onSurfaceVariant,
-                    )
-                }
-            }
-        } else {
-            items(
-                items =
-                    uiState.assignments,
-
-                key = {
-                    it.id
-                },
-            ) {
-                assignment ->
-
-                PatientAssignmentHistoryCard(
-                    assignment =
-                        assignment,
-                )
-            }
-        }
-    
 
         item {
             PatientDetailSection(
@@ -836,6 +758,47 @@ fun GuardianPatientDetailScreen(
             }
         }
 
+        item {
+            PatientDetailSection(
+                title =
+                    "배정 이력",
+
+                expanded =
+                    isAssignmentHistoryExpanded,
+
+                onExpandedChange = {
+                    isExpanded ->
+
+                    isAssignmentHistoryExpanded =
+                        isExpanded
+                },
+            ) {
+                if (
+                    uiState.assignments
+                        .isEmpty()
+                ) {
+                    Text(
+                        text =
+                            "배정 요청 이력이 없습니다.",
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .onSurfaceVariant,
+                    )
+                } else {
+                    uiState.assignments
+                        .forEach {
+                            assignment ->
+
+                            PatientAssignmentHistoryCard(
+                                assignment =
+                                    assignment,
+                            )
+                        }
+                }
+            }
+        }
     }  
 
         
@@ -1208,18 +1171,22 @@ private fun PatientAssignmentHistoryCard(
                         FontWeight.Bold,
                 )
 
-                Text(
-                    text =
-                        assignment
-                            .displayStatus,
+                GuardianPatientStatusBadge(
+                    status =
+                        assignment.status,
 
-                    color =
-                        MaterialTheme
-                            .colorScheme
-                            .primary,
-
-                    fontWeight =
-                        FontWeight.SemiBold,
+                    labelOverride =
+                        if (
+                            assignment.status ==
+                                "ACTIVE" &&
+                            assignment
+                                .caregiverCompletionRequestedAt !=
+                                null
+                        ) {
+                            "완료 확인 대기"
+                        } else {
+                            null
+                        },
                 )
             }
 
@@ -1249,6 +1216,32 @@ private fun PatientAssignmentHistoryCard(
                         .colorScheme
                         .onSurfaceVariant,
             )
+
+            assignment
+                .completedAt
+                ?.let {
+                    completedAt ->
+
+                    Text(
+                        text =
+                            "완료일: ${
+                                completedAt
+                                    .substringBefore(
+                                        "T",
+                                    )
+                            }",
+
+                        style =
+                            MaterialTheme
+                                .typography
+                                .bodySmall,
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .onSurfaceVariant,
+                    )
+                }
 
             assignment
                 .memo

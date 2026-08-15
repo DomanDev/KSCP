@@ -17,6 +17,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -653,7 +654,7 @@ fun CaregiverHomeScreen(
 
                     onClick = {
                         onNavigate(
-                            "records",
+                            "records-checklist",
                         )
                     },
                 )
@@ -691,7 +692,7 @@ fun CaregiverHomeScreen(
                     .fillMaxWidth()
                     .clickable {
                         onNavigate(
-                            "requests",
+                            "requests-requested",
                         )
                     },
             shape =
@@ -750,6 +751,516 @@ fun CaregiverHomeScreen(
                         MaterialTheme
                             .colorScheme
                             .onSurfaceVariant,
+                )
+            }
+        }
+
+        CaregiverTodayChecklistCard(
+            uiState =
+                uiState,
+
+            onOpenChecklist = {
+                onNavigate(
+                    "records-checklist",
+                )
+            },
+        )
+
+    }
+}
+
+@Composable
+private fun CaregiverTodayChecklistCard(
+    uiState:
+        CaregiverHomeUiState,
+
+    onOpenChecklist:
+        () -> Unit,
+) {
+    Card(
+        modifier =
+            Modifier.fillMaxWidth(),
+
+        shape =
+            RoundedCornerShape(
+                22.dp,
+            ),
+
+        colors =
+            CardDefaults.cardColors(
+                containerColor =
+                    Color.White,
+            ),
+
+        elevation =
+            CardDefaults.cardElevation(
+                defaultElevation =
+                    2.dp,
+            ),
+
+        border =
+            BorderStroke(
+                width =
+                    1.dp,
+
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .outlineVariant
+                        .copy(
+                            alpha =
+                                0.5f,
+                        ),
+            ),
+    ) {
+        Column(
+            modifier =
+                Modifier.padding(
+                    16.dp,
+                ),
+
+            verticalArrangement =
+                Arrangement.spacedBy(
+                    14.dp,
+                ),
+        ) {
+            /*
+             * 제목
+             */
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth(),
+
+                horizontalArrangement =
+                    Arrangement.SpaceBetween,
+
+                verticalAlignment =
+                    Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier =
+                        Modifier.weight(
+                            1f,
+                        ),
+
+                    verticalArrangement =
+                        Arrangement.spacedBy(
+                            4.dp,
+                        ),
+                ) {
+                    Text(
+                        text =
+                            "오늘의 체크리스트",
+
+                        style =
+                            MaterialTheme
+                                .typography
+                                .titleMedium,
+
+                        fontWeight =
+                            FontWeight.Bold,
+                    )
+
+                    Text(
+                        text =
+                            "저장된 돌봄 기록을 기준으로 집계합니다.",
+
+                        style =
+                            MaterialTheme
+                                .typography
+                                .bodySmall,
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .onSurfaceVariant,
+                    )
+                }
+
+                TextButton(
+                    onClick =
+                        onOpenChecklist,
+                ) {
+                    Text(
+                        text =
+                            "전체 보기 ›",
+
+                        fontWeight =
+                            FontWeight.SemiBold,
+                    )
+                }
+            }
+
+            /*
+             * 전체 완료율
+             */
+            Card(
+                modifier =
+                    Modifier.fillMaxWidth(),
+
+                colors =
+                    CardDefaults.cardColors(
+                        containerColor =
+                            MaterialTheme
+                                .colorScheme
+                                .surfaceVariant
+                                .copy(
+                                    alpha =
+                                        0.35f,
+                                ),
+                    ),
+
+                elevation =
+                    CardDefaults.cardElevation(
+                        defaultElevation =
+                            0.dp,
+                    ),
+            ) {
+                Column(
+                    modifier =
+                        Modifier.padding(
+                            16.dp,
+                        ),
+
+                    verticalArrangement =
+                        Arrangement.spacedBy(
+                            10.dp,
+                        ),
+                ) {
+                    Row(
+                        modifier =
+                            Modifier.fillMaxWidth(),
+
+                        horizontalArrangement =
+                            Arrangement.SpaceBetween,
+
+                        verticalAlignment =
+                            Alignment.Bottom,
+                    ) {
+                        Column(
+                            verticalArrangement =
+                                Arrangement.spacedBy(
+                                    4.dp,
+                                ),
+                        ) {
+                            Text(
+                                text =
+                                    "전체 완료율",
+
+                                style =
+                                    MaterialTheme
+                                        .typography
+                                        .bodySmall,
+
+                                color =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                            )
+
+                            Text(
+                                text =
+                                    if (
+                                        uiState.hasLoaded
+                                    ) {
+                                        "${uiState.checklistCompletionRate}%"
+                                    } else {
+                                        "-"
+                                    },
+
+                                style =
+                                    MaterialTheme
+                                        .typography
+                                        .headlineSmall,
+
+                                color =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .primary,
+
+                                fontWeight =
+                                    FontWeight.Bold,
+                            )
+                        }
+
+                        Text(
+                            text =
+                                if (
+                                    uiState.hasLoaded
+                                ) {
+                                    "${uiState.checklistCompletedCount} / ${uiState.checklistTotalCount}"
+                                } else {
+                                    "- / -"
+                                },
+
+                            style =
+                                MaterialTheme
+                                    .typography
+                                    .bodyMedium,
+
+                            fontWeight =
+                                FontWeight.SemiBold,
+
+                            color =
+                                MaterialTheme
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                        )
+                    }
+
+                    LinearProgressIndicator(
+                        progress = {
+                            if (
+                                uiState.hasLoaded
+                            ) {
+                                uiState
+                                    .checklistCompletionRate /
+                                    100f
+                            } else {
+                                0f
+                            }
+                        },
+
+                        modifier =
+                            Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            /*
+             * 환자 목록
+             */
+            when {
+                !uiState.hasLoaded -> {
+                    Text(
+                        text =
+                            "체크리스트를 불러오는 중입니다.",
+
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    vertical =
+                                        12.dp,
+                                ),
+
+                        textAlign =
+                            TextAlign.Center,
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .onSurfaceVariant,
+                    )
+                }
+
+                uiState
+                    .todayChecklistPatients
+                    .isEmpty() -> {
+
+                    Text(
+                        text =
+                            "오늘 해야 할 진행 중 체크리스트가 없습니다.",
+
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    vertical =
+                                        12.dp,
+                                ),
+
+                        textAlign =
+                            TextAlign.Center,
+
+                        color =
+                            MaterialTheme
+                                .colorScheme
+                                .onSurfaceVariant,
+                    )
+                }
+
+                else -> {
+                    uiState
+                        .todayChecklistPatients
+                        .take(
+                            4,
+                        )
+                        .forEach {
+                            patient ->
+
+                            CaregiverTodayChecklistPatientCard(
+                                patient =
+                                    patient,
+                            )
+                        }
+
+                    if (
+                        uiState
+                            .todayChecklistPatients
+                            .size >
+                        4
+                    ) {
+                        Text(
+                            text =
+                                "외 ${uiState.todayChecklistPatients.size - 4}명의 체크리스트가 있습니다.",
+
+                            modifier =
+                                Modifier.fillMaxWidth(),
+
+                            textAlign =
+                                TextAlign.Center,
+
+                            style =
+                                MaterialTheme
+                                    .typography
+                                    .bodySmall,
+
+                            color =
+                                MaterialTheme
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CaregiverTodayChecklistPatientCard(
+    patient:
+        CaregiverHomeChecklistPatientSummary,
+) {
+    Card(
+        modifier =
+            Modifier.fillMaxWidth(),
+
+        colors =
+            CardDefaults.cardColors(
+                containerColor =
+                    MaterialTheme
+                        .colorScheme
+                        .surface,
+            ),
+
+        elevation =
+            CardDefaults.cardElevation(
+                defaultElevation =
+                    0.dp,
+            ),
+
+        border =
+            BorderStroke(
+                width =
+                    1.dp,
+
+                color =
+                    MaterialTheme
+                        .colorScheme
+                        .outlineVariant,
+            ),
+    ) {
+        Column(
+            modifier =
+                Modifier.padding(
+                    14.dp,
+                ),
+
+            verticalArrangement =
+                Arrangement.spacedBy(
+                    8.dp,
+                ),
+        ) {
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth(),
+
+                horizontalArrangement =
+                    Arrangement.SpaceBetween,
+
+                verticalAlignment =
+                    Alignment.CenterVertically,
+            ) {
+                Text(
+                    text =
+                        patient.patientName,
+
+                    fontWeight =
+                        FontWeight.Bold,
+                )
+
+                Text(
+                    text =
+                        if (
+                            patient.loadFailed
+                        ) {
+                            "조회 실패"
+                        } else {
+                            "${patient.completionRate}%"
+                        },
+
+                    color =
+                        if (
+                            patient.loadFailed
+                        ) {
+                            MaterialTheme
+                                .colorScheme
+                                .error
+                        } else {
+                            MaterialTheme
+                                .colorScheme
+                                .primary
+                        },
+
+                    fontWeight =
+                        FontWeight.Bold,
+                )
+            }
+
+            if (
+                patient.loadFailed
+            ) {
+                Text(
+                    text =
+                        "저장된 체크 상태를 불러오지 못했습니다.",
+
+                    style =
+                        MaterialTheme
+                            .typography
+                            .bodySmall,
+
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    text =
+                        "${patient.completedCount}개 완료 · ${patient.remainingCount}개 남음",
+
+                    style =
+                        MaterialTheme
+                            .typography
+                            .bodySmall,
+
+                    color =
+                        MaterialTheme
+                            .colorScheme
+                            .onSurfaceVariant,
+                )
+
+                LinearProgressIndicator(
+                    progress = {
+                        patient
+                            .completionRate /
+                            100f
+                    },
+
+                    modifier =
+                        Modifier.fillMaxWidth(),
                 )
             }
         }

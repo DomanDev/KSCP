@@ -65,6 +65,7 @@ import com.domandev.kscp.data.repository.GuardianSurveyRepository
 import com.domandev.kscp.data.repository.GuardianCaregiverRepository
 import com.domandev.kscp.data.repository.NotificationRepository
 import com.domandev.kscp.feature.assignment.CaregiverAssignmentsScreen
+import com.domandev.kscp.feature.assignment.AssignmentFilter
 import com.domandev.kscp.feature.profile.CaregiverProfileHubScreen
 import com.domandev.kscp.feature.profile.ProfileScreen
 import com.domandev.kscp.feature.schedule.CaregiverScheduleScreen
@@ -842,6 +843,13 @@ fun CaregiverAppShell(
             )
         }
 
+    var openRequestedAssignmentsOnly
+        by rememberSaveable {
+            mutableStateOf(
+                false,
+            )
+        }
+
     var showNotifications
         by rememberSaveable {
             mutableStateOf(
@@ -883,12 +891,23 @@ fun CaregiverAppShell(
 
             if (
                 tabId ==
+                "requests"
+            ) {
+                /*
+                * 사이드바/하단 일반 진입은
+                * 전체 필터에서 시작
+                */
+                openRequestedAssignmentsOnly =
+                    false
+            }
+
+            if (
+                tabId ==
                 "records"
             ) {
                 /*
-                * 하단 탭/사이드바에서 일반적으로
-                * 돌봄 기록 화면에 진입하는 경우에는
-                * 특정 환자 자동 선택 요청을 제거한다.
+                * 일반 기록 진입은 특정 환자
+                * 자동 선택을 해제한다.
                 */
                 selectedCareRecordAssignmentId =
                     null
@@ -992,16 +1011,53 @@ fun CaregiverAppShell(
                     onNavigate = {
                         tabId ->
 
-                        if (
-                            tabId ==
-                            "records"
-                        ) {
-                            selectedCareRecordAssignmentId =
-                                null
-                        }
-
-                        selectedTab =
+                        when (
                             tabId
+                        ) {
+                            /*
+                            * 홈의 '받은 배정 요청'
+                            */
+                            "requests-requested" -> {
+                                openRequestedAssignmentsOnly =
+                                    true
+
+                                selectedTab =
+                                    "requests"
+                            }
+
+                            /*
+                            * 홈의 체크리스트 완료율 /
+                            * 오늘의 체크리스트
+                            */
+                            "records-checklist" -> {
+                                selectedCareRecordAssignmentId =
+                                    null
+
+                                selectedTab =
+                                    "records"
+                            }
+
+                            else -> {
+                                if (
+                                    tabId ==
+                                    "requests"
+                                ) {
+                                    openRequestedAssignmentsOnly =
+                                        false
+                                }
+
+                                if (
+                                    tabId ==
+                                    "records"
+                                ) {
+                                    selectedCareRecordAssignmentId =
+                                        null
+                                }
+
+                                selectedTab =
+                                    tabId
+                            }
+                        }
                     },
 
                     modifier =
@@ -1012,9 +1068,23 @@ fun CaregiverAppShell(
                 CaregiverAssignmentsScreen(
                     assignmentRepository =
                         assignmentRepository,
+
                     patientRepository =
                         patientRepository,
-                    modifier = modifier,
+
+                    initialFilter =
+                        if (
+                            openRequestedAssignmentsOnly
+                        ) {
+                            AssignmentFilter
+                                .REQUESTED
+                        } else {
+                            AssignmentFilter
+                                .ALL
+                        },
+
+                    modifier =
+                        modifier,
                 )
 
             "patients" ->

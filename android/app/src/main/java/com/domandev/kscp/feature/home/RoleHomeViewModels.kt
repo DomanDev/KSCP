@@ -539,6 +539,11 @@ class CaregiverHomeViewModel(
             var checklistLoadFailed =
                 false
 
+            val checklistPatientSummaries =
+                mutableListOf<
+                    CaregiverHomeChecklistPatientSummary
+                >()
+
             val checklistPatients =
                 buildCaregiverChecklistPatients(
                     schedules =
@@ -548,9 +553,22 @@ class CaregiverHomeViewModel(
                         today,
                 )
                     .filter {
-                        it.assignmentStatus ==
-                            CaregiverAssignment
-                                .STATUS_ACTIVE
+                        patient ->
+
+                        /*
+                        * 오늘 실제로 체크해야 하는 환자만
+                        * 홈 체크리스트에 표시한다.
+                        *
+                        * canEdit:
+                        * ACTIVE 상태이면서
+                        * 돌봄 완료 요청 대기가 아닌 상태
+                        *
+                        * items.isNotEmpty():
+                        * 오늘 체크할 항목이 1개 이상 존재
+                        */
+                        patient.canEdit &&
+                            patient.items
+                                .isNotEmpty()
                     }
 
             checklistPatients
@@ -564,8 +582,11 @@ class CaregiverHomeViewModel(
                             }
                             .toSet()
 
-                    checklistTotal +=
-                        currentItemIds.size
+                    var patientCompletedCount =
+                        0
+
+                    var patientLoadFailed =
+                        false
 
                     try {
                         val stored =
@@ -578,20 +599,42 @@ class CaregiverHomeViewModel(
                                         today.toString(),
                                 )
 
-                        checklistCompleted +=
-                            stored.checkedItemIds
+                        patientCompletedCount =
+                            stored
+                                .checkedItemIds
+                                .distinct()
                                 .count {
                                     it in
                                         currentItemIds
                                 }
+
+                        checklistCompleted +=
+                            patientCompletedCount
+
+                        checklistTotal +=
+                            currentItemIds.size
                     } catch (
-                        exception: HttpException
+                        exception:
+                            HttpException
                     ) {
                         if (
-                            exception.code() !=
+                            exception.code() ==
                             404
                         ) {
+                            /*
+                            * 아직 오늘 기록을 한 번도
+                            * 저장하지 않은 환자.
+                            *
+                            * 완료는 0개지만 오늘 해야 할
+                            * 전체 항목에는 포함한다.
+                            */
+                            checklistTotal +=
+                                currentItemIds.size
+                        } else {
                             checklistLoadFailed =
+                                true
+
+                            patientLoadFailed =
                                 true
                         }
                     } catch (
@@ -599,7 +642,28 @@ class CaregiverHomeViewModel(
                     ) {
                         checklistLoadFailed =
                             true
+
+                        patientLoadFailed =
+                            true
                     }
+
+                    checklistPatientSummaries +=
+                        CaregiverHomeChecklistPatientSummary(
+                            assignmentId =
+                                patient.assignmentId,
+
+                            patientName =
+                                patient.patientName,
+
+                            completedCount =
+                                patientCompletedCount,
+
+                            totalCount =
+                                currentItemIds.size,
+
+                            loadFailed =
+                                patientLoadFailed,
+                        )
                 }
 
             val warnings =
@@ -661,6 +725,9 @@ class CaregiverHomeViewModel(
 
                     checklistTotalCount =
                         checklistTotal,
+
+                    todayChecklistPatients =
+                        checklistPatientSummaries,
 
                     weeklyPlannedHours =
                         weeklyPlannedHours,

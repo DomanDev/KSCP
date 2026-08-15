@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -76,9 +77,16 @@ import kotlinx.serialization.json.JsonPrimitive
 fun CaregiverAssignmentsScreen(
     assignmentRepository:
         CaregiverAssignmentRepository,
+
     patientRepository:
         CaregiverPatientRepository,
-    modifier: Modifier = Modifier,
+
+    initialFilter:
+        AssignmentFilter =
+            AssignmentFilter.ALL,
+
+    modifier:
+        Modifier = Modifier,
 ) {
     val assignmentsViewModel:
         CaregiverAssignmentsViewModel =
@@ -95,6 +103,16 @@ fun CaregiverAssignmentsScreen(
             .uiState
             .collectAsStateWithLifecycle()
             .value
+
+    LaunchedEffect(
+        initialFilter,
+    ) {
+        assignmentsViewModel
+            .selectFilter(
+                initialFilter,
+            )
+    }
+
     var patientDetailAssignment by
         remember {
             mutableStateOf<

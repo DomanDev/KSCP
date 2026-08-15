@@ -68,6 +68,51 @@ data class GuardianHomeUiState(
         String? = null,
 )
 
+data class CaregiverHomeChecklistPatientSummary(
+    val assignmentId:
+        String,
+
+    val patientName:
+        String,
+
+    val completedCount:
+        Int,
+
+    val totalCount:
+        Int,
+
+    val loadFailed:
+        Boolean = false,
+) {
+    val remainingCount:
+        Int
+        get() =
+            (
+                totalCount -
+                    completedCount
+                )
+                .coerceAtLeast(
+                    0,
+                )
+
+    val completionRate:
+        Int
+        get() =
+            if (
+                totalCount ==
+                0
+            ) {
+                0
+            } else {
+                (
+                    completedCount *
+                        100f /
+                        totalCount
+                    )
+                    .toInt()
+            }
+}
+
 data class CaregiverHomeUiState(
     val assignedPatientCount:
         Int = 0,
@@ -86,6 +131,12 @@ data class CaregiverHomeUiState(
 
     val checklistTotalCount:
         Int = 0,
+
+    val todayChecklistPatients:
+        List<
+            CaregiverHomeChecklistPatientSummary
+        > =
+        emptyList(),
 
     val weeklyPlannedHours:
         Double = 0.0,

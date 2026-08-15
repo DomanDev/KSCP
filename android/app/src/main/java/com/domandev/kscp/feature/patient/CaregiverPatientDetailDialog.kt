@@ -14,7 +14,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,7 +25,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.domandev.kscp.data.repository.CaregiverAssignedPatient
 import com.domandev.kscp.data.repository.CaregiverPatientRepository
-import com.domandev.kscp.data.repository.CaregiverSurveySummary
 
 @Composable
 fun CaregiverPatientDetailDialog(
@@ -34,14 +32,12 @@ fun CaregiverPatientDetailDialog(
     patientRepository:
         CaregiverPatientRepository,
     onDismiss: () -> Unit,
-    showSurveySummary:
-        Boolean,
 ) {
     val patientViewModel:
         CaregiverPatientDetailViewModel =
         viewModel(
             key =
-                "caregiver-patient-$patientId-$showSurveySummary",
+                "caregiver-patient-$patientId",
             factory =
                 CaregiverPatientDetailViewModel
                     .Factory(
@@ -49,8 +45,6 @@ fun CaregiverPatientDetailDialog(
                             patientId,
                         patientRepository =
                             patientRepository,
-                        showSurveySummary =
-                            showSurveySummary,
                     ),
         )
 
@@ -134,14 +128,6 @@ fun CaregiverPatientDetailDialog(
                         PatientContent(
                             patient =
                                 uiState.patient,
-                            surveySummary =
-                                uiState
-                                    .surveySummary,
-                            surveyMessage =
-                                uiState
-                                    .surveyMessage,
-                            showSurveySummary =
-                                showSurveySummary,
                         )
                     }
                 }
@@ -162,15 +148,6 @@ fun CaregiverPatientDetailDialog(
 private fun PatientContent(
     patient:
         CaregiverAssignedPatient,
-
-    surveySummary:
-        CaregiverSurveySummary?,
-
-    surveyMessage:
-        String?,
-
-    showSurveySummary:
-        Boolean,
 ) {
     Text(
         text =
@@ -297,110 +274,6 @@ private fun PatientContent(
             patient.assignmentMemo
                 ?: "등록된 메모가 없습니다.",
         )
-    }
-
-    if (
-        showSurveySummary
-    ) {
-        HorizontalDivider(
-            modifier =
-                Modifier.padding(
-                    vertical = 16.dp,
-                ),
-        )
-
-        Text(
-            text = "최신 설문 요약",
-            style =
-                MaterialTheme
-                    .typography
-                    .titleMedium,
-            fontWeight =
-                FontWeight.Bold,
-        )
-
-        Spacer(
-            modifier =
-                Modifier.height(
-                    10.dp,
-                ),
-        )
-
-        if (
-            surveySummary ==
-            null
-        ) {
-            Text(
-                text =
-                    surveyMessage
-                        ?: "저장된 설문 정보가 없습니다.",
-
-                color =
-                    MaterialTheme
-                        .colorScheme
-                        .onSurfaceVariant,
-            )
-        } else {
-            surveySummary.sections
-                .forEach {
-                    section ->
-
-                    Surface(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(
-                                    bottom =
-                                        10.dp,
-                                ),
-
-                        color =
-                            MaterialTheme
-                                .colorScheme
-                                .surfaceVariant,
-
-                        shape =
-                            MaterialTheme
-                                .shapes
-                                .medium,
-                    ) {
-                        Column(
-                            modifier =
-                                Modifier.padding(
-                                    14.dp,
-                                ),
-                        ) {
-                            Text(
-                                text =
-                                    section.title,
-
-                                fontWeight =
-                                    FontWeight.Bold,
-                            )
-
-                            Spacer(
-                                modifier =
-                                    Modifier.height(
-                                        8.dp,
-                                    ),
-                            )
-
-                            section.items
-                                .forEach {
-                                    item ->
-
-                                    DetailRow(
-                                        label =
-                                            item.label,
-
-                                        value =
-                                            item.value,
-                                    )
-                                }
-                        }
-                    }
-                }
-        }
     }
 }
 

@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -60,9 +61,15 @@ private val dailyRecordDateFormatter =
 fun CaregiverDailyRecordScreen(
     assignmentRepository:
         CaregiverAssignmentRepository,
+
     careRecordRepository:
         CaregiverCareRecordRepository,
-    modifier: Modifier = Modifier,
+
+    preselectedAssignmentId:
+        String? = null,
+
+    modifier:
+        Modifier = Modifier,
 ) {
     val dailyRecordViewModel:
         CaregiverDailyRecordViewModel =
@@ -82,6 +89,31 @@ fun CaregiverDailyRecordScreen(
             .uiState
             .collectAsStateWithLifecycle()
             .value
+
+    LaunchedEffect(
+        preselectedAssignmentId,
+        uiState.isLoadingAssignments,
+        uiState.assignments,
+    ) {
+        val assignmentId =
+            preselectedAssignmentId
+                ?: return@LaunchedEffect
+
+        if (
+            !uiState.isLoadingAssignments &&
+            uiState.assignments.any {
+                it.id ==
+                    assignmentId
+            } &&
+            uiState.selectedAssignmentId !=
+            assignmentId
+        ) {
+            dailyRecordViewModel
+                .selectAssignment(
+                    assignmentId,
+                )
+        }
+    }
 
     val isRecordEditable =
         uiState.canEditSelectedRecord

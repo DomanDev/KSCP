@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.domandev.kscp.data.repository.CaregiverAssignmentRepository
@@ -37,7 +38,10 @@ fun CaregiverRecordHubScreen(
         CaregiverPatientRepository,
     careRecordRepository:
         CaregiverCareRecordRepository,
-    modifier: Modifier = Modifier,
+    preselectedAssignmentId:
+        String? = null,
+    modifier:
+        Modifier = Modifier,
 ) {
     var selectedMode by
         rememberSaveable {
@@ -45,6 +49,18 @@ fun CaregiverRecordHubScreen(
                 RecordMode.CHECKLIST,
             )
         }
+
+    LaunchedEffect(
+        preselectedAssignmentId,
+    ) {
+        if (
+            preselectedAssignmentId !=
+            null
+        ) {
+            selectedMode =
+                RecordMode.DAILY_RECORD
+        }
+    }
 
     Column(
         modifier =
@@ -114,8 +130,13 @@ fun CaregiverRecordHubScreen(
                     CaregiverDailyRecordScreen(
                         assignmentRepository =
                             assignmentRepository,
+
                         careRecordRepository =
                             careRecordRepository,
+
+                        preselectedAssignmentId =
+                            preselectedAssignmentId,
+
                         modifier =
                             Modifier.fillMaxSize(),
                     )

@@ -57,7 +57,7 @@ fun CaregiverPatientsScreen(
         CaregiverAssignmentRepository,
 
     onOpenRecords:
-        () -> Unit,
+        (String) -> Unit,
 
     modifier:
         Modifier = Modifier,
@@ -83,6 +83,13 @@ fun CaregiverPatientsScreen(
             .value
 
     var selectedPatientId
+        by rememberSaveable {
+            mutableStateOf<String?>(
+                null,
+            )
+        }
+
+    var selectedSurveyPatientId
         by rememberSaveable {
             mutableStateOf<String?>(
                 null,
@@ -392,8 +399,17 @@ fun CaregiverPatientsScreen(
                                     )
                             },
 
-                            onOpenRecords =
-                                onOpenRecords,
+                            onOpenSurvey = {
+                                selectedSurveyPatientId =
+                                    row.patient
+                                        .patientId
+                            },
+
+                            onOpenRecords = {
+                                onOpenRecords(
+                                    row.assignment.id,
+                                )
+                            },
 
                             onRequestCompletion = {
                                 pendingAction =
@@ -448,19 +464,27 @@ fun CaregiverPatientsScreen(
                     patientRepository =
                         patientRepository,
 
-                    showSurveySummary =
-                        selectedRow
-                            .assignment
-                            .status ==
-                            CaregiverAssignment
-                                .STATUS_ACTIVE,
-
                     onDismiss = {
                         selectedPatientId =
                             null
                     },
                 )
             }
+        }
+
+    selectedSurveyPatientId
+        ?.let {
+            patientId ->
+            CaregiverPatientSurveySummaryDialog(
+                patientId =
+                    patientId,
+                patientRepository =
+                    patientRepository,
+                onDismiss = {
+                    selectedSurveyPatientId =
+                        null
+                },
+            )
         }
 
     pendingAction
@@ -498,22 +522,18 @@ fun CaregiverPatientsScreen(
 private fun CaregiverManagedPatientCard(
     row:
         CaregiverManagedPatient,
-
     todayKey:
         String,
-
     isProcessing:
         Boolean,
-
     onDetail:
         () -> Unit,
-
     onStart:
         () -> Unit,
-
+    onOpenSurvey:
+        () -> Unit,
     onOpenRecords:
         () -> Unit,
-
     onRequestCompletion:
         () -> Unit,
 ) {
@@ -591,10 +611,16 @@ private fun CaregiverManagedPatientCard(
                         text =
                             listOf(
                                 patient.birthDate
-                                    ?: "생년월일 미등록",
+                                    .toAgeLabel(),
 
                                 patient.gender
                                     .toCaregiverGenderLabel(),
+
+                                patient.diagnosis
+                                    ?.takeIf {
+                                        it.isNotBlank()
+                                    }
+                                    ?: "진단 정보 없음",
                             ).joinToString(
                                 " · ",
                             ),
@@ -622,18 +648,6 @@ private fun CaregiverManagedPatientCard(
                     Modifier.height(
                         12.dp,
                     ),
-            )
-
-            Text(
-                text =
-                    patient.diagnosis
-                        ?.takeIf {
-                            it.isNotBlank()
-                        }
-                        ?: "진단 정보 없음",
-
-                fontWeight =
-                    FontWeight.SemiBold,
             )
 
             val careTags =
@@ -812,32 +826,6 @@ private fun CaregiverManagedPatientCard(
                 CaregiverAssignment
                     .STATUS_ACTIVE -> {
 
-                    Spacer(
-                        modifier =
-                            Modifier.height(
-                                8.dp,
-                            ),
-                    )
-
-                    OutlinedButton(
-                        onClick =
-                            onOpenRecords,
-
-                        modifier =
-                            Modifier.fillMaxWidth(),
-
-                        enabled =
-                            !isProcessing &&
-                            !assignment
-                                .isCompletionRequested,
-                    ) {
-                        Text("돌봄 기록")
-                    }
-
-                    if (
-                        assignment
-                            .isCompletionRequested
-                    ) {
                         Spacer(
                             modifier =
                                 Modifier.height(
@@ -846,19 +834,18 @@ private fun CaregiverManagedPatientCard(
                         )
 
                         OutlinedButton(
-                            onClick = {},
+                            onClick =
+                                onOpenSurvey,
                             modifier =
                                 Modifier.fillMaxWidth(),
                             enabled =
-                                false,
+                                !isProcessing &&
+                                !assignment
+                                    .isCompletionRequested,
                         ) {
-                            Text(
-                                "보호자 확인 대기",
-                            )
+                            Text("설문 요약")
                         }
-                    } else if (
-                        canRequestCompletion
-                    ) {
+
                         Spacer(
                             modifier =
                                 Modifier.height(
@@ -866,27 +853,73 @@ private fun CaregiverManagedPatientCard(
                                 ),
                         )
 
-                        Button(
+                        OutlinedButton(
                             onClick =
-                                onRequestCompletion,
-
+                                onOpenRecords,
                             modifier =
                                 Modifier.fillMaxWidth(),
-
                             enabled =
-                                !isProcessing,
+                                !isProcessing &&
+                                !assignment
+                                    .isCompletionRequested,
                         ) {
-                            Text(
-                                if (
-                                    isProcessing
-                                ) {
-                                    "처리 중..."
-                                } else {
-                                    "돌봄 완료"
-                                },
-                            )
+                            Text("돌봄 기록")
                         }
-                    }
+
+                        if (
+                            assignment
+                                .isCompletionRequested
+                        ) {
+                            Spacer(
+                                modifier =
+                                    Modifier.height(
+                                        8.dp,
+                                    ),
+                            )
+
+                            OutlinedButton(
+                                onClick = {},
+                                modifier =
+                                    Modifier.fillMaxWidth(),
+                                enabled =
+                                    false,
+                            ) {
+                                Text(
+                                    "보호자 확인 대기",
+                                )
+                            }
+                        } else if (
+                            canRequestCompletion
+                        ) {
+                            Spacer(
+                                modifier =
+                                    Modifier.height(
+                                        8.dp,
+                                    ),
+                            )
+
+                            Button(
+                                onClick =
+                                    onRequestCompletion,
+
+                                modifier =
+                                    Modifier.fillMaxWidth(),
+
+                                enabled =
+                                    !isProcessing,
+                            ) {
+                                Text(
+                                    if (
+                                        isProcessing
+                                    ) {
+                                        "처리 중..."
+                                    } else {
+                                        "돌봄 완료"
+                                    },
+                                )
+                            }
+                        }
+                    
                 }
             }
         }
@@ -1124,6 +1157,50 @@ private fun PatientActionConfirmDialog(
             }
         },
     )
+}
+
+private fun String?.toAgeLabel():
+    String {
+
+    val birthDate =
+        this
+            ?.trim()
+            .orEmpty()
+
+    if (
+        birthDate.isBlank()
+    ) {
+        return "나이 미등록"
+    }
+
+    return runCatching {
+        val birth =
+            java.time.LocalDate
+                .parse(
+                    birthDate,
+                )
+
+        val today =
+            java.time.LocalDate
+                .now(
+                    java.time.ZoneId.of(
+                        "Asia/Seoul",
+                    ),
+                )
+
+        val years =
+            java.time.Period
+                .between(
+                    birth,
+                    today,
+                )
+                .years
+                .coerceAtLeast(0)
+
+        "${years}세"
+    }.getOrElse {
+        "나이 미등록"
+    }
 }
 
 private fun String?.toCaregiverGenderLabel():

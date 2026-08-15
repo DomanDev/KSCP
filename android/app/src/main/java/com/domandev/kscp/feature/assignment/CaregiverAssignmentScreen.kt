@@ -384,11 +384,6 @@ fun CaregiverAssignmentsScreen(
                 patientRepository =
                     patientRepository,
 
-                showSurveySummary =
-                    assignment.status ==
-                        CaregiverAssignment
-                            .STATUS_ACTIVE,
-
                 onDismiss = {
                     patientDetailAssignment =
                         null

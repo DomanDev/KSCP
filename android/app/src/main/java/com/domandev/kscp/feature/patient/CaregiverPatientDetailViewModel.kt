@@ -16,9 +16,6 @@ class CaregiverPatientDetailViewModel(
     private val patientId:
         String,
 
-    private val showSurveySummary:
-        Boolean,
-
     private val patientRepository:
         CaregiverPatientRepository,
 ) : ViewModel() {
@@ -54,6 +51,9 @@ class CaregiverPatientDetailViewModel(
                     errorMessage =
                         null,
 
+                    surveySummary =
+                        null,
+
                     surveyMessage =
                         null,
                 )
@@ -66,43 +66,13 @@ class CaregiverPatientDetailViewModel(
                             patientId,
                         )
 
-                val surveySummary =
-                    if (
-                        showSurveySummary
-                    ) {
-                        try {
-                            patientRepository
-                                .getSurveySummary(
-                                    patientId,
-                                )
-                        } catch (
-                            exception:
-                                HttpException
-                        ) {
-                            if (
-                                exception.code() ==
-                                404
-                            ) {
-                                null
-                            } else {
-                                throw exception
-                            }
-                        } catch (
-                            _: Exception
-                        ) {
-                            null
-                        }
-                    } else {
-                        null
-                    }
-
                 _uiState.update {
                     it.copy(
                         patient =
                             patient,
 
                         surveySummary =
-                            surveySummary,
+                            null,
 
                         isLoading =
                             false,
@@ -110,16 +80,11 @@ class CaregiverPatientDetailViewModel(
                         hasLoaded =
                             true,
 
+                        errorMessage =
+                            null,
+
                         surveyMessage =
-                            if (
-                                showSurveySummary &&
-                                surveySummary ==
-                                null
-                            ) {
-                                "저장된 설문 요약이 없거나 불러오지 못했습니다."
-                            } else {
-                                null
-                            },
+                            null,
                     )
                 }
             } catch (
@@ -176,9 +141,6 @@ class CaregiverPatientDetailViewModel(
         private val patientId:
             String,
 
-        private val showSurveySummary:
-            Boolean,
-
         private val patientRepository:
             CaregiverPatientRepository,
     ) : ViewModelProvider.Factory {
@@ -193,18 +155,14 @@ class CaregiverPatientDetailViewModel(
             ): T {
 
             if (
-                modelClass
-                    .isAssignableFrom(
-                        CaregiverPatientDetailViewModel::
-                            class.java,
-                    )
+                modelClass.isAssignableFrom(
+                    CaregiverPatientDetailViewModel::
+                        class.java,
+                )
             ) {
                 return CaregiverPatientDetailViewModel(
                     patientId =
                         patientId,
-
-                    showSurveySummary =
-                        showSurveySummary,
 
                     patientRepository =
                         patientRepository,

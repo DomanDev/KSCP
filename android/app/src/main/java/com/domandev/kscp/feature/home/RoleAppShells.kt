@@ -169,12 +169,6 @@ private val caregiverBottomTabs =
             icon = RoleMenuIcons.Dashboard,
         ),
         RoleTab(
-            id = "requests",
-            label = "요청",
-            pageTitle = "배정 요청",
-            icon = RoleMenuIcons.AssignmentRequests,
-        ),
-        RoleTab(
             id = "patients",
             label = "환자 관리",
             pageTitle = "환자 관리",
@@ -215,6 +209,12 @@ private val caregiverDrawerTabs =
             icon = RoleMenuIcons.AssignmentRequests,
         ),
         RoleTab(
+            id = "patients",
+            label = "환자 관리",
+            pageTitle = "환자 관리",
+            icon = RoleMenuIcons.Patients,
+        ),
+        RoleTab(
             id = "records",
             label = "돌봄 기록",
             pageTitle = "돌봄 기록",
@@ -225,12 +225,6 @@ private val caregiverDrawerTabs =
             label = "내 스케줄",
             pageTitle = "내 스케줄",
             icon = RoleMenuIcons.Schedule,
-        ),
-        RoleTab(
-            id = "profile",
-            label = "간병인 프로필",
-            pageTitle = "간병인 프로필",
-            icon = RoleMenuIcons.Profile,
         ),
         RoleTab(
             id = "messages",
@@ -841,6 +835,13 @@ fun CaregiverAppShell(
             mutableStateOf("home")
         }
 
+    var selectedCareRecordAssignmentId
+        by rememberSaveable {
+            mutableStateOf<String?>(
+                null,
+            )
+        }
+
     var showNotifications
         by rememberSaveable {
             mutableStateOf(
@@ -999,6 +1000,9 @@ fun CaregiverAppShell(
                         assignmentRepository,
 
                     onOpenRecords = {
+                        assignmentId ->
+                        selectedCareRecordAssignmentId =
+                            assignmentId
                         selectedTab =
                             "records"
                     },
@@ -1022,6 +1026,8 @@ fun CaregiverAppShell(
                         patientRepository,
                     careRecordRepository =
                         careRecordRepository,
+                    preselectedAssignmentId =
+                        selectedCareRecordAssignmentId,
                     modifier =
                         modifier,
                 )

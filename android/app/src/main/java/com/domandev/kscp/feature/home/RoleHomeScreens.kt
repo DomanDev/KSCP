@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -523,6 +524,9 @@ fun CaregiverHomeScreen(
     careRecordRepository:
         CaregiverCareRecordRepository,
 
+    refreshKey:
+        Int = 0,
+
     onNavigate:
         (String) -> Unit,
 
@@ -551,6 +555,25 @@ fun CaregiverHomeScreen(
             .uiState
             .collectAsStateWithLifecycle()
             .value
+
+    LaunchedEffect(
+        refreshKey,
+    ) {
+        /*
+        * 최초 화면 진입은 ViewModel의 init에서
+        * 이미 loadDashboard()를 실행한다.
+        *
+        * 이후 사이드바/하단 메뉴의 홈을 누를 때만
+        * refreshKey가 증가하므로 다시 조회한다.
+        */
+        if (
+            refreshKey >
+            0
+        ) {
+            homeViewModel
+                .loadDashboard()
+        }
+    }
 
     RoleDashboardContainer(
         title =

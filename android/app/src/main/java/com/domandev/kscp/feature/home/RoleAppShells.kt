@@ -847,6 +847,13 @@ fun CaregiverAppShell(
             mutableStateOf("home")
         }
 
+    var caregiverHomeRefreshKey
+        by rememberSaveable {
+            mutableStateOf(
+                0,
+            )
+        }
+
     var selectedCareRecordAssignmentId
         by rememberSaveable {
             mutableStateOf<String?>(
@@ -906,6 +913,14 @@ fun CaregiverAppShell(
             },
         onTabSelected = {
             tabId ->
+
+            if (
+                tabId ==
+                "home"
+            ) {
+                caregiverHomeRefreshKey +=
+                    1
+            }
 
             if (
                 tabId ==
@@ -1024,6 +1039,9 @@ fun CaregiverAppShell(
 
                     careRecordRepository =
                         careRecordRepository,
+
+                    refreshKey =
+                        caregiverHomeRefreshKey,
 
                     onNavigate = {
                         tabId ->

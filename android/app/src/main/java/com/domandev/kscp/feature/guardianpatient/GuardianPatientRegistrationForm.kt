@@ -1,6 +1,7 @@
 package com.domandev.kscp.feature.guardianpatient
 
 import com.domandev.kscp.data.repository.GuardianPatientCreateInput
+import com.domandev.kscp.data.repository.GuardianPatient
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.ResolverStyle
@@ -1700,6 +1701,116 @@ internal fun JsonObject
                     stringValue(
                         "memo",
                     )
+                },
+    )
+}
+
+internal fun GuardianPatient
+    .toRegistrationFormState():
+    GuardianPatientRegistrationFormState {
+
+    val profileForm =
+        profile
+            .toRegistrationFormState()
+
+    val currentGender =
+        gender
+            ?.trim()
+            .orEmpty()
+
+    val currentCognitiveStatus =
+        cognitiveStatus
+            ?.trim()
+            .orEmpty()
+
+    val currentMobilityStatus =
+        mobilityStatus
+            ?.trim()
+            .orEmpty()
+
+    return profileForm.copy(
+        name =
+            name
+                .trim()
+                .ifBlank {
+                    profileForm.name
+                },
+
+        birthDate =
+            birthDate
+                ?.trim()
+                .orEmpty()
+                .toRegistrationDisplayDate()
+                .ifBlank {
+                    profileForm.birthDate
+                },
+
+        gender =
+            if (
+                currentGender
+                    .isBlank()
+            ) {
+                profileForm.gender
+            } else {
+                currentGender
+                    .toRegistrationGender()
+            },
+
+        relation =
+            relation
+                ?.trim()
+                .orEmpty()
+                .ifBlank {
+                    profileForm.relation
+                },
+
+        diagnosis =
+            diagnosis
+                ?.trim()
+                .orEmpty()
+                .ifBlank {
+                    profileForm.diagnosis
+                },
+
+        address =
+            address
+                ?.trim()
+                .orEmpty()
+                .ifBlank {
+                    profileForm.address
+                },
+
+        cognitiveStatus =
+            if (
+                currentCognitiveStatus
+                    .isBlank()
+            ) {
+                profileForm
+                    .cognitiveStatus
+            } else {
+                currentCognitiveStatus
+                    .toRegistrationCognitiveLabel()
+            },
+
+        mobilityType =
+            if (
+                currentMobilityStatus
+                    .isBlank()
+            ) {
+                profileForm
+                    .mobilityType
+            } else {
+                currentMobilityStatus
+                    .toRegistrationMobilityLabel()
+            },
+
+        specialNote =
+            memo
+                ?.trim()
+                .orEmpty()
+                .ifBlank {
+                    profileForm
+                        .specialNote
                 },
     )
 }

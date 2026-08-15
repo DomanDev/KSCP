@@ -822,6 +822,9 @@ fun GuardianPatientDetailScreen(
             patientName =
                 patient.name,
 
+            patientRepository =
+                patientRepository,
+
             surveyRepository =
                 surveyRepository,
 

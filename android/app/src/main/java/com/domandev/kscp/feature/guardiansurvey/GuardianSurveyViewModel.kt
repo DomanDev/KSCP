@@ -3,30 +3,35 @@ package com.domandev.kscp.feature.guardiansurvey
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.domandev.kscp.data.repository.GuardianPatient
+import com.domandev.kscp.data.repository.GuardianPatientRepository
 import com.domandev.kscp.data.repository.GuardianPatientSurveyDetail
+import com.domandev.kscp.data.repository.GuardianPatientUpdateInput
 import com.domandev.kscp.data.repository.GuardianSurvey
-import com.domandev.kscp.data.repository.GuardianSurveyQuestion
-import com.domandev.kscp.data.repository.GuardianSurveyQuestionType
 import com.domandev.kscp.data.repository.GuardianSurveyRepository
 import com.domandev.kscp.data.repository.GuardianSurveyUpdateInput
+import com.domandev.kscp.feature.guardianpatient.GuardianPatientRegistrationFormState
+import com.domandev.kscp.feature.guardianpatient.guardianPatientRegistrationSteps
+import com.domandev.kscp.feature.guardianpatient.toPatientCreateInput
+import com.domandev.kscp.feature.guardianpatient.toRegistrationFormState
+import com.domandev.kscp.feature.guardianpatient.toRegistrationJson
+import com.domandev.kscp.feature.guardianpatient.toSurveyAnswers
+import com.domandev.kscp.feature.guardianpatient.validateRegistrationStep
 import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import retrofit2.HttpException
 
 class GuardianSurveyViewModel(
-    private val patientId: String,
+    private val patientId:
+        String,
+
+    private val patientRepository:
+        GuardianPatientRepository,
+
     private val surveyRepository:
         GuardianSurveyRepository,
 ) : ViewModel() {
@@ -40,18 +45,21 @@ class GuardianSurveyViewModel(
         StateFlow<GuardianSurveyUiState> =
         _uiState.asStateFlow()
 
-    private var originalEditAnswers:
-        Map<
-            String,
-            GuardianSurveyAnswerInput
-        >? = null
-
-    private var originalEditProfileInput:
-        GuardianSurveyProfileInput? = null
+    /*
+     * 기존 설문 수정 시작 시 서버에 저장된 원본 Form을 보관한다.
+     *
+     * 수정 중에는 _uiState.form만 변경하고 서버에는 저장하지 않는다.
+     * - 수정 확인: PATCH 성공 후 원본 제거
+     * - 수정 취소: originalEditForm으로 즉시 복구
+     */
+    private var originalEditForm:
+        GuardianPatientRegistrationFormState? =
+        null
 
     fun loadSurvey() {
         if (
-            _uiState.value.isSubmitting
+            _uiState.value
+                .isSubmitting
         ) {
             return
         }
@@ -59,9 +67,17 @@ class GuardianSurveyViewModel(
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
-                    isLoading = true,
-                    errorMessage = null,
-                    successMessage = null,
+                    isLoading =
+                        true,
+
+                    validationStepIndex =
+                        null,
+
+                    errorMessage =
+                        null,
+
+                    successMessage =
+                        null,
                 )
             }
 
@@ -72,7 +88,10 @@ class GuardianSurveyViewModel(
                             patientId,
                         )
 
-                if (existing != null) {
+                if (
+                    existing !=
+                    null
+                ) {
                     val survey =
                         surveyRepository
                             .getSurveyOrNull(
@@ -81,48 +100,59 @@ class GuardianSurveyViewModel(
                                     .surveyId,
                             )
 
-                    val existingAnswers =
-                        survey
-                            ?.questions
-                            ?.associate {
-                                question ->
-
-                                question.key to
-                                    question
-                                        .toAnswerInput(
-                                            existing
-                                                .response
-                                                .answers[
-                                                    question.key
-                                                ],
-                                        )
-                            }
-                            .orEmpty()
-
                     _uiState.update {
                         it.copy(
                             patient =
                                 existing.patient,
-                            survey = survey,
+
+                            survey =
+                                survey,
+
                             existingDetail =
                                 existing,
-                            answers =
-                                existingAnswers,
-                            isEditingExistingSurvey =
-                                false,
-                            hasEditDraftChanges =
-                                false,
-                            profileInput =
+
+                            /*
+                             * 환자 등록 당시 patient.profile에 저장했던
+                             * 8단계 전체 Form을 그대로 복원한다.
+                             *
+                             * GuardianPatient.toRegistrationFormState()는
+                             * profile + 현재 Patient 최상위 필드를 병합한다.
+                             */
+                            form =
                                 existing
                                     .patient
-                                    .toProfileInput(),
-                            isLoading = false,
+                                    .toRegistrationFormState(),
+
+                            isLoading =
+                                false,
+
+                            isEditingExistingSurvey =
+                                false,
+
+                            hasEditDraftChanges =
+                                false,
+
+                            isSubmitting =
+                                false,
+
+                            validationStepIndex =
+                                null,
+
+                            errorMessage =
+                                null,
                         )
                     }
+
+                    originalEditForm =
+                        null
 
                     return@launch
                 }
 
+                /*
+                 * 기존 survey_response가 없는 환자도
+                 * 기존 "설문 작성" 기능을 유지한다.
+                 */
                 val patient =
                     surveyRepository
                         .getPatient(
@@ -133,40 +163,51 @@ class GuardianSurveyViewModel(
                     surveyRepository
                         .getActiveSurvey()
 
-                val initialAnswers =
-                    activeSurvey
-                        .questions
-                        .associate {
-                            question ->
-
-                            question.key to
-                                question
-                                    .initialAnswer(
-                                        patient,
-                                    )
-                        }
-
                 _uiState.update {
                     it.copy(
-                        patient = patient,
-                        survey = activeSurvey,
-                        answers =
-                            initialAnswers,
-                        profileInput =
+                        patient =
+                            patient,
+
+                        survey =
+                            activeSurvey,
+
+                        existingDetail =
+                            null,
+
+                        form =
                             patient
-                                .toProfileInput(),
-                        existingDetail = null,
-                        isEditingExistingSurvey = false,
-                        hasEditDraftChanges = false,
-                        isLoading = false,
+                                .toRegistrationFormState(),
+
+                        isLoading =
+                            false,
+
+                        isEditingExistingSurvey =
+                            false,
+
+                        hasEditDraftChanges =
+                            false,
+
+                        isSubmitting =
+                            false,
+
+                        validationStepIndex =
+                            null,
+
+                        errorMessage =
+                            null,
                     )
                 }
+
+                originalEditForm =
+                    null
             } catch (
                 exception: Exception
             ) {
                 _uiState.update {
                     it.copy(
-                        isLoading = false,
+                        isLoading =
+                            false,
+
                         errorMessage =
                             exception
                                 .toLoadMessage(),
@@ -176,235 +217,31 @@ class GuardianSurveyViewModel(
         }
     }
 
-    fun updateTextAnswer(
-        questionKey: String,
-        value: String,
-    ) {
-        updateAnswer(
-            questionKey,
-        ) {
-            it.copy(
-                text = value,
-            )
-        }
-    }
-
-    fun selectSingleChoice(
-        questionKey: String,
-        choice: String,
-    ) {
-        updateAnswer(
-            questionKey,
-        ) {
-            it.copy(
-                text = choice,
-            )
-        }
-    }
-
-    fun toggleMultipleChoice(
-        questionKey: String,
-        choice: String,
-    ) {
-        updateAnswer(
-            questionKey,
-        ) {
-            val current =
-                it.selectedChoices
-
-            val updated =
-                if (
-                    choice in current
-                ) {
-                    current - choice
-                } else {
-                    current + choice
-                }
-
-            it.copy(
-                selectedChoices =
-                    updated,
-            )
-        }
-    }
-
-    fun updateBooleanAnswer(
-        questionKey: String,
-        value: Boolean,
-    ) {
-        updateAnswer(
-            questionKey,
-        ) {
-            it.copy(
-                booleanValue = value,
-            )
-        }
-    }
-
-    private fun updateAnswer(
-        questionKey: String,
+    /*
+     * 환자 등록 팝업과 설문 상세 팝업이
+     * 동일한 GuardianPatientRegistrationFormState를 사용한다.
+     *
+     * 기존 설문:
+     * - 읽기 전용 상태에서는 변경 차단
+     * - 수정 버튼을 누른 뒤에만 변경 허용
+     *
+     * 아직 설문이 없는 환자:
+     * - 바로 작성 가능
+     */
+    fun updateForm(
         transform:
             (
-                GuardianSurveyAnswerInput,
-            ) -> GuardianSurveyAnswerInput,
+                GuardianPatientRegistrationFormState,
+            ) -> GuardianPatientRegistrationFormState,
     ) {
+        val state =
+            _uiState.value
+
         if (
-            _uiState.value.isSubmitting ||
+            state.isSubmitting ||
             (
-                _uiState.value
-                    .hasExistingSurvey &&
-                !_uiState.value
-                    .isEditingExistingSurvey
-            )
-        ) {
-            return
-        }
-
-        _uiState.update {
-            val current =
-                it.answers[
-                    questionKey
-                ] ?: GuardianSurveyAnswerInput()
-
-            it.copy(
-                answers =
-                    it.answers +
-                        (
-                            questionKey to
-                                transform(
-                                    current,
-                                )
-                        ),
-
-                hasEditDraftChanges =
-                    if (
-                        it.isEditingExistingSurvey
-                    ) {
-                        true
-                    } else {
-                        it.hasEditDraftChanges
-                    },
-
-                errorMessage =
-                    null,
-            )
-        }
-    }
-
-    fun updatePrimaryGuardianName(
-        value: String,
-    ) {
-        updateProfileInput {
-            it.copy(
-                primaryGuardianName =
-                    value,
-            )
-        }
-    }
-
-    fun updatePrimaryGuardianPhone(
-        value: String,
-    ) {
-        updateProfileInput {
-            it.copy(
-                primaryGuardianPhone =
-                    value
-                        .formatPhoneNumber(),
-            )
-        }
-    }
-
-    fun updateEmergencyDecision(
-        value: String,
-    ) {
-        updateProfileInput {
-            it.copy(
-                emergencyDecision =
-                    value,
-            )
-        }
-    }
-
-    fun toggleSafetyDevice(
-        value: String,
-    ) {
-        if (
-            _uiState.value.isSubmitting ||
-            (
-                _uiState.value
-                    .hasExistingSurvey &&
-                !_uiState.value
-                    .isEditingExistingSurvey
-            )
-        ) {
-            return
-        }
-
-        _uiState.update {
-            val current =
-                it.profileInput
-                    .safetyDevices
-
-            val updated =
-                when {
-                    value == "없음" -> {
-                        if (
-                            "없음" in current
-                        ) {
-                            emptySet()
-                        } else {
-                            setOf("없음")
-                        }
-                    }
-
-                    "없음" in current -> {
-                        current
-                    }
-
-                    value in current -> {
-                        current - value
-                    }
-
-                    else -> {
-                        current + value
-                    }
-                }
-
-            it.copy(
-                profileInput =
-                    it.profileInput.copy(
-                        safetyDevices =
-                            updated,
-                    ),
-
-                hasEditDraftChanges =
-                    if (
-                        it.isEditingExistingSurvey
-                    ) {
-                        true
-                    } else {
-                        it.hasEditDraftChanges
-                    },
-
-                errorMessage =
-                    null,
-            )
-        }
-    }
-
-    private fun updateProfileInput(
-        transform:
-            (
-                GuardianSurveyProfileInput,
-            ) -> GuardianSurveyProfileInput,
-    ) {
-        if (
-            _uiState.value.isSubmitting ||
-            (
-                _uiState.value
-                    .hasExistingSurvey &&
-                !_uiState.value
-                    .isEditingExistingSurvey
+                state.hasExistingSurvey &&
+                !state.isEditingExistingSurvey
             )
         ) {
             return
@@ -412,9 +249,9 @@ class GuardianSurveyViewModel(
 
         _uiState.update {
             it.copy(
-                profileInput =
+                form =
                     transform(
-                        it.profileInput,
+                        it.form,
                     ),
 
                 hasEditDraftChanges =
@@ -426,19 +263,63 @@ class GuardianSurveyViewModel(
                         it.hasEditDraftChanges
                     },
 
+                /*
+                 * 사용자가 값을 다시 입력하면 이전 validation 위치 요청은
+                 * 더 이상 유효하지 않으므로 초기화한다.
+                 */
+                validationStepIndex =
+                    null,
+
                 errorMessage =
+                    null,
+
+                successMessage =
                     null,
             )
         }
     }
 
     fun startExistingSurveyEdit() {
-        val detail =
+        val state =
             _uiState.value
-                .existingDetail
+
+        if (
+            state.isSubmitting ||
+            state.isEditingExistingSurvey
+        ) {
+            return
+        }
+
+        val detail =
+            state.existingDetail
                 ?: return
 
-        if (!detail.canEdit) {
+        /*
+         * 기존 설문 정의를 가져오지 못한 경우에는
+         * 답변 PATCH 시 question key를 안전하게 검증할 수 없으므로
+         * 조회만 허용하고 수정은 막는다.
+         */
+        if (
+            state.survey ==
+            null
+        ) {
+            _uiState.update {
+                it.copy(
+                    errorMessage =
+                        "기존 설문 정의를 불러오지 못해 수정할 수 없습니다.",
+                )
+            }
+
+            return
+        }
+
+        /*
+         * 수정 가능 여부는 Android에서 임의 계산하지 않고
+         * 백엔드가 내려주는 canEdit 값을 그대로 사용한다.
+         */
+        if (
+            !detail.canEdit
+        ) {
             _uiState.update {
                 it.copy(
                     errorMessage =
@@ -450,13 +331,8 @@ class GuardianSurveyViewModel(
             return
         }
 
-        originalEditAnswers =
-            _uiState.value
-                .answers
-
-        originalEditProfileInput =
-            _uiState.value
-                .profileInput
+        originalEditForm =
+            state.form
 
         _uiState.update {
             it.copy(
@@ -465,6 +341,9 @@ class GuardianSurveyViewModel(
 
                 hasEditDraftChanges =
                     false,
+
+                validationStepIndex =
+                    null,
 
                 errorMessage =
                     null,
@@ -476,36 +355,30 @@ class GuardianSurveyViewModel(
     }
 
     fun cancelExistingSurveyEdit() {
-        if (
+        val state =
             _uiState.value
-                .isSubmitting
+
+        if (
+            state.isSubmitting ||
+            !state.isEditingExistingSurvey
         ) {
             return
         }
 
-        val restoredAnswers =
-            originalEditAnswers
-
-        val restoredProfileInput =
-            originalEditProfileInput
-
         _uiState.update {
-            state ->
-
-            state.copy(
-                answers =
-                    restoredAnswers
-                        ?: state.answers,
-
-                profileInput =
-                    restoredProfileInput
-                        ?: state.profileInput,
+            it.copy(
+                form =
+                    originalEditForm
+                        ?: it.form,
 
                 isEditingExistingSurvey =
                     false,
 
                 hasEditDraftChanges =
                     false,
+
+                validationStepIndex =
+                    null,
 
                 errorMessage =
                     null,
@@ -515,13 +388,41 @@ class GuardianSurveyViewModel(
             )
         }
 
-        originalEditAnswers =
-            null
-
-        originalEditProfileInput =
+        originalEditForm =
             null
     }
 
+    /*
+     * Dialog가 validationStepIndex를 읽고 해당 단계로 이동한 뒤 호출한다.
+     * 같은 단계에서 다시 검증 실패했을 때도 새 이동 요청을 받을 수 있도록
+     * null로 소비한다.
+     */
+    fun consumeValidationStepRequest() {
+        if (
+            _uiState.value
+                .validationStepIndex ==
+            null
+        ) {
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                validationStepIndex =
+                    null,
+            )
+        }
+    }
+
+    /*
+     * 기존 survey_response가 없는 환자의 설문 작성.
+     *
+     * 환자 등록 Form과 완전히 동일한 Form을 사용하므로
+     * 8단계 전체 validation을 거친 뒤:
+     * 1) Patient 기본 필드 + 전체 profile 갱신
+     * 2) cognitive/mobility top-level 갱신
+     * 3) Survey answers 제출
+     */
     fun submitSurvey() {
         val state =
             _uiState.value
@@ -541,127 +442,198 @@ class GuardianSurveyViewModel(
             state.patient
                 ?: return
 
-        val answerValidation =
-            validateAnswers(
-                survey.questions,
-                state.answers,
-            )
+        val validationFailure =
+            state.form
+                .firstRegistrationValidationFailure()
 
         if (
-            answerValidation != null
+            validationFailure !=
+            null
         ) {
-            _uiState.update {
-                it.copy(
-                    errorMessage =
-                        answerValidation,
-                )
-            }
+            showValidationFailure(
+                stepIndex =
+                    validationFailure.first,
+
+                errors =
+                    validationFailure.second,
+            )
 
             return
         }
 
-        val profileValidation =
-            validateProfileCompatibility(
-                patient = patient,
-                survey = survey,
-                answers = state.answers,
-                profileInput =
-                    state.profileInput,
-            )
+        val patientInput =
+            state.form
+                .toPatientCreateInput()
+
+        val birthDate =
+            patientInput.birthDate
 
         if (
-            profileValidation != null
+            birthDate ==
+            null
         ) {
-            _uiState.update {
-                it.copy(
-                    errorMessage =
-                        profileValidation,
-                )
-            }
+            showValidationFailure(
+                stepIndex =
+                    GuardianRegistrationStepIndex.BASIC,
+
+                errors =
+                    listOf(
+                        "생년월일을 확인해 주세요.",
+                    ),
+            )
 
             return
         }
-
-        val answers =
-            buildAnswers(
-                survey.questions,
-                state.answers,
-            )
-
-        val profile =
-            buildCompatibleProfile(
-                patient = patient,
-                survey = survey,
-                answers = state.answers,
-                profileInput =
-                    state.profileInput,
-            )
-
-        val cognitiveText =
-            resolveProfileText(
-                key =
-                    "cognitiveStatus",
-                patient = patient,
-                survey = survey,
-                answers =
-                    state.answers,
-            )
-
-        val mobilityText =
-            resolveProfileText(
-                key =
-                    "mobilityType",
-                patient = patient,
-                survey = survey,
-                answers =
-                    state.answers,
-            )
 
         val cognitiveStatus =
-            cognitiveText
-                .toCognitiveStatusCode()
-                ?: return
+            patientInput
+                .cognitiveStatus
+
+        if (
+            cognitiveStatus ==
+            null
+        ) {
+            showValidationFailure(
+                stepIndex =
+                    GuardianRegistrationStepIndex.HEALTH,
+
+                errors =
+                    listOf(
+                        "인지 상태를 확인해 주세요.",
+                    ),
+            )
+
+            return
+        }
 
         val mobilityStatus =
-            mobilityText
-                .toMobilityStatusCode()
-                ?: return
+            patientInput
+                .mobilityStatus
+
+        if (
+            mobilityStatus ==
+            null
+        ) {
+            showValidationFailure(
+                stepIndex =
+                    GuardianRegistrationStepIndex.HEALTH,
+
+                errors =
+                    listOf(
+                        "이동 유형을 확인해 주세요.",
+                    ),
+            )
+
+            return
+        }
+
+        val profile =
+            state.form
+                .toRegistrationJson()
+
+        val answers =
+            state.form
+                .toSurveyAnswersFor(
+                    survey,
+                )
 
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
-                    isSubmitting = true,
-                    errorMessage = null,
-                    successMessage = null,
+                    isSubmitting =
+                        true,
+
+                    validationStepIndex =
+                        null,
+
+                    errorMessage =
+                        null,
+
+                    successMessage =
+                        null,
                 )
             }
 
-            var profileSaved =
+            var patientBasicSaved =
+                false
+
+            var patientSurveyProfileSaved =
                 false
 
             try {
+                /*
+                 * 기존 Patient의 기본 필드도 현재 Form 값과 맞춰 준다.
+                 *
+                 * phone은 환자 등록 Form의 설문 영역에 없으므로
+                 * 기존 patient.phone을 보존한다.
+                 */
+                patientRepository
+                    .updatePatient(
+                        patientId =
+                            patient.id,
+
+                        input =
+                            GuardianPatientUpdateInput(
+                                name =
+                                    patientInput.name,
+
+                                birthDate =
+                                    birthDate,
+
+                                gender =
+                                    patientInput.gender,
+
+                                relation =
+                                    patientInput.relation,
+
+                                phone =
+                                    patient.phone,
+
+                                diagnosis =
+                                    patientInput.diagnosis,
+
+                                address =
+                                    patientInput.address,
+
+                                memo =
+                                    patientInput.memo,
+
+                                currentProfile =
+                                    profile,
+                            ),
+                    )
+
+                patientBasicSaved =
+                    true
+
                 val updatedPatient =
                     surveyRepository
                         .updatePatientSurveyProfile(
                             patientId =
                                 patient.id,
+
                             cognitiveStatus =
                                 cognitiveStatus,
+
                             mobilityStatus =
                                 mobilityStatus,
+
                             profile =
                                 profile,
                         )
 
-                profileSaved = true
+                patientSurveyProfileSaved =
+                    true
 
                 val submittedResponse =
                     surveyRepository
                         .submitSurvey(
                             surveyId =
                                 survey.id,
+
                             patientId =
                                 patient.id,
+
                             answers =
                                 answers,
                         )
@@ -683,9 +655,13 @@ class GuardianSurveyViewModel(
                         ?: GuardianPatientSurveyDetail(
                             patient =
                                 updatedPatient,
+
                             response =
                                 submittedResponse,
-                            canEdit = true,
+
+                            canEdit =
+                                true,
+
                             editBlockReason =
                                 null,
                         )
@@ -694,17 +670,37 @@ class GuardianSurveyViewModel(
                     it.copy(
                         patient =
                             detail.patient,
+
                         existingDetail =
                             detail,
-                        profileInput =
+
+                        form =
                             detail
                                 .patient
-                                .toProfileInput(),
-                        isSubmitting = false,
+                                .toRegistrationFormState(),
+
+                        isSubmitting =
+                            false,
+
+                        isEditingExistingSurvey =
+                            false,
+
+                        hasEditDraftChanges =
+                            false,
+
+                        validationStepIndex =
+                            null,
+
+                        errorMessage =
+                            null,
+
                         successMessage =
                             "환자 정보와 설문을 저장했습니다.",
                     )
                 }
+
+                originalEditForm =
+                    null
             } catch (
                 exception: Exception
             ) {
@@ -712,23 +708,37 @@ class GuardianSurveyViewModel(
                     exception
                         .toSubmitMessage()
 
+                val partialSaveMessage =
+                    when {
+                        patientSurveyProfileSaved ->
+                            "환자 정보는 저장되었지만 $message"
+
+                        patientBasicSaved ->
+                            "환자 기본정보는 저장되었지만 $message"
+
+                        else ->
+                            message
+                    }
+
                 _uiState.update {
                     it.copy(
-                        isSubmitting = false,
+                        isSubmitting =
+                            false,
+
                         errorMessage =
-                            if (
-                                profileSaved
-                            ) {
-                                "환자 필수정보는 저장되었지만 $message"
-                            } else {
-                                message
-                            },
+                            partialSaveMessage,
                     )
                 }
             }
         }
     }
 
+    /*
+     * 기존 설문 수정 확인.
+     *
+     * 변경 중에는 서버를 건드리지 않고 ViewModel의 form만 수정한다.
+     * 이 함수가 호출될 때만 실제 PATCH를 수행한다.
+     */
     fun submitExistingSurveyUpdate() {
         val state =
             _uiState.value
@@ -744,14 +754,42 @@ class GuardianSurveyViewModel(
             state.existingDetail
                 ?: return
 
-        if (!detail.canEdit) {
+        val survey =
+            state.survey
+                ?: run {
+                    _uiState.update {
+                        it.copy(
+                            errorMessage =
+                                "기존 설문 정의를 불러오지 못해 수정할 수 없습니다.",
+                        )
+                    }
+
+                    return
+                }
+
+        /*
+         * 수정 모드 진입 후 서버 상태가 바뀔 수 있으므로
+         * 현재 로컬 detail에서도 한 번 확인한다.
+         *
+         * 실제 최종 판정은 백엔드 PATCH의 409가 담당한다.
+         */
+        if (
+            !detail.canEdit
+        ) {
             _uiState.update {
                 it.copy(
+                    form =
+                        originalEditForm
+                            ?: it.form,
+
                     isEditingExistingSurvey =
                         false,
 
                     hasEditDraftChanges =
                         false,
+
+                    validationStepIndex =
+                        null,
 
                     errorMessage =
                         detail.editBlockReason
@@ -759,130 +797,96 @@ class GuardianSurveyViewModel(
                 )
             }
 
-            originalEditAnswers =
-                null
-
-            originalEditProfileInput =
+            originalEditForm =
                 null
 
             return
         }
 
-        val survey =
-            state.survey
-                ?: return
-
-        val patient =
-            state.patient
-                ?: detail.patient
-
-        val answerValidation =
-            validateAnswers(
-                survey.questions,
-                state.answers,
-            )
+        val validationFailure =
+            state.form
+                .firstRegistrationValidationFailure()
 
         if (
-            answerValidation != null
+            validationFailure !=
+            null
         ) {
-            _uiState.update {
-                it.copy(
-                    errorMessage =
-                        answerValidation,
-                )
-            }
+            showValidationFailure(
+                stepIndex =
+                    validationFailure.first,
+
+                errors =
+                    validationFailure.second,
+            )
 
             return
         }
 
-        val profileValidation =
-            validateProfileCompatibility(
-                patient = patient,
-                survey = survey,
-                answers = state.answers,
-                profileInput =
-                    state.profileInput,
-            )
-
-        if (
-            profileValidation != null
-        ) {
-            _uiState.update {
-                it.copy(
-                    errorMessage =
-                        profileValidation,
-                )
-            }
-
-            return
-        }
+        val patientInput =
+            state.form
+                .toPatientCreateInput()
 
         val birthDate =
-            patient.birthDate
-                ?: return
+            patientInput.birthDate
 
-        val relation =
-            patient.relation
-                ?.trim()
-                .orEmpty()
+        if (
+            birthDate ==
+            null
+        ) {
+            showValidationFailure(
+                stepIndex =
+                    GuardianRegistrationStepIndex.BASIC,
 
-        val address =
-            patient.address
-                ?.trim()
-                .orEmpty()
-
-        val profile =
-            buildCompatibleProfile(
-                patient = patient,
-                survey = survey,
-                answers = state.answers,
-                profileInput =
-                    state.profileInput,
+                errors =
+                    listOf(
+                        "생년월일을 확인해 주세요.",
+                    ),
             )
 
-        val answers =
-            buildAnswers(
-                survey.questions,
-                state.answers,
-            )
+            return
+        }
 
         val cognitiveStatus =
-            resolveProfileText(
-                key = "cognitiveStatus",
-                patient = patient,
-                survey = survey,
-                answers = state.answers,
+            patientInput
+                .cognitiveStatus
+
+        if (
+            cognitiveStatus ==
+            null
+        ) {
+            showValidationFailure(
+                stepIndex =
+                    GuardianRegistrationStepIndex.HEALTH,
+
+                errors =
+                    listOf(
+                        "인지 상태를 확인해 주세요.",
+                    ),
             )
-                .toCognitiveStatusCode()
-                ?: return
+
+            return
+        }
 
         val mobilityStatus =
-            resolveProfileText(
-                key = "mobilityType",
-                patient = patient,
-                survey = survey,
-                answers = state.answers,
-            )
-                .toMobilityStatusCode()
-                ?: return
+            patientInput
+                .mobilityStatus
 
-        val memo =
-            profile
-                .stringValue(
-                    "specialNote",
-                )
-                .ifBlank {
-                    profile.stringValue(
-                        "guardianRequest",
-                    )
-                }
-                .ifBlank {
-                    patient.memo.orEmpty()
-                }
-                .trim()
-                .takeIf {
-                    it.isNotBlank()
-                }
+        if (
+            mobilityStatus ==
+            null
+        ) {
+            showValidationFailure(
+                stepIndex =
+                    GuardianRegistrationStepIndex.HEALTH,
+
+                errors =
+                    listOf(
+                        "이동 유형을 확인해 주세요.",
+                    ),
+            )
+
+            return
+        }
 
         val input =
             GuardianSurveyUpdateInput(
@@ -890,20 +894,24 @@ class GuardianSurveyViewModel(
                     detail.response.id,
 
                 name =
-                    patient.name,
+                    patientInput.name,
 
                 birthDate =
                     birthDate,
 
                 gender =
-                    patient.gender
-                        .toWebGender(),
+                    patientInput
+                        .gender
+                        .orEmpty(),
 
                 relation =
-                    relation,
+                    patientInput
+                        .relation
+                        .orEmpty(),
 
                 diagnosis =
-                    patient.diagnosis,
+                    patientInput
+                        .diagnosis,
 
                 cognitiveStatus =
                     cognitiveStatus,
@@ -912,24 +920,46 @@ class GuardianSurveyViewModel(
                     mobilityStatus,
 
                 address =
-                    address,
+                    patientInput
+                        .address
+                        .orEmpty(),
 
                 memo =
-                    memo,
+                    patientInput
+                        .memo,
 
+                /*
+                 * 환자 등록 당시와 동일한 8단계 전체 Form 저장 형식.
+                 */
                 profile =
-                    profile,
+                    state.form
+                        .toRegistrationJson(),
 
+                /*
+                 * 현재 설문 버전에 실제 존재하는 question key만 전송한다.
+                 * 백엔드의 unknown question key 검증을 피하기 위한 처리다.
+                 */
                 answers =
-                    answers,
+                    state.form
+                        .toSurveyAnswersFor(
+                            survey,
+                        ),
             )
 
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
-                    isSubmitting = true,
-                    errorMessage = null,
-                    successMessage = null,
+                    isSubmitting =
+                        true,
+
+                    validationStepIndex =
+                        null,
+
+                    errorMessage =
+                        null,
+
+                    successMessage =
+                        null,
                 )
             }
 
@@ -940,32 +970,6 @@ class GuardianSurveyViewModel(
                             input,
                         )
 
-                val refreshedSurvey =
-                    surveyRepository
-                        .getSurveyOrNull(
-                            updated
-                                .response
-                                .surveyId,
-                        )
-                        ?: survey
-
-                val refreshedAnswers =
-                    refreshedSurvey
-                        .questions
-                        .associate {
-                            question ->
-
-                            question.key to
-                                question
-                                    .toAnswerInput(
-                                        updated
-                                            .response
-                                            .answers[
-                                                question.key
-                                            ],
-                                    )
-                        }
-
                 _uiState.update {
                     it.copy(
                         patient =
@@ -974,16 +978,10 @@ class GuardianSurveyViewModel(
                         existingDetail =
                             updated,
 
-                        survey =
-                            refreshedSurvey,
-
-                        answers =
-                            refreshedAnswers,
-
-                        profileInput =
+                        form =
                             updated
                                 .patient
-                                .toProfileInput(),
+                                .toRegistrationFormState(),
 
                         isEditingExistingSurvey =
                             false,
@@ -994,6 +992,9 @@ class GuardianSurveyViewModel(
                         isSubmitting =
                             false,
 
+                        validationStepIndex =
+                            null,
+
                         errorMessage =
                             null,
 
@@ -1002,17 +1003,15 @@ class GuardianSurveyViewModel(
                     )
                 }
 
-                originalEditAnswers =
-                    null
-
-                originalEditProfileInput =
+                originalEditForm =
                     null
             } catch (
                 exception: Exception
             ) {
                 if (
                     exception is HttpException &&
-                    exception.code() == 409
+                    exception.code() ==
+                    409
                 ) {
                     val refreshed =
                         try {
@@ -1027,10 +1026,28 @@ class GuardianSurveyViewModel(
                         }
 
                     _uiState.update {
-                        it.copy(
+                        current ->
+
+                        current.copy(
+                            patient =
+                                refreshed
+                                    ?.patient
+                                    ?: current.patient,
+
                             existingDetail =
                                 refreshed
-                                    ?: it.existingDetail,
+                                    ?: current.existingDetail,
+
+                            /*
+                             * 서버가 수정 불가를 최종 판정했으므로
+                             * 수정 중이던 로컬 값은 버리고 서버의 최신값으로 복귀한다.
+                             */
+                            form =
+                                refreshed
+                                    ?.patient
+                                    ?.toRegistrationFormState()
+                                    ?: originalEditForm
+                                    ?: current.form,
 
                             isEditingExistingSurvey =
                                 false,
@@ -1041,25 +1058,35 @@ class GuardianSurveyViewModel(
                             isSubmitting =
                                 false,
 
+                            validationStepIndex =
+                                null,
+
                             errorMessage =
                                 refreshed
                                     ?.editBlockReason
                                     ?: "AI 케어 스케줄 생성이 시작된 설문은 수정할 수 없습니다.",
+
+                            successMessage =
+                                null,
                         )
                     }
 
-                    originalEditAnswers =
-                        null
-
-                    originalEditProfileInput =
+                    originalEditForm =
                         null
 
                     return@launch
                 }
 
+                /*
+                 * 일반 네트워크/검증 오류는 수정 모드를 유지한다.
+                 * 사용자는 값을 고쳐 다시 '수정 확인'하거나
+                 * '수정 취소'로 원본을 복구할 수 있다.
+                 */
                 _uiState.update {
                     it.copy(
-                        isSubmitting = false,
+                        isSubmitting =
+                            false,
+
                         errorMessage =
                             exception
                                 .toUpdateMessage(),
@@ -1069,527 +1096,38 @@ class GuardianSurveyViewModel(
         }
     }
 
-    private fun validateAnswers(
-        questions:
-            List<GuardianSurveyQuestion>,
-        answers:
-            Map<
-                String,
-                GuardianSurveyAnswerInput
-            >,
-    ): String? {
-        for (
-            question in questions
-        ) {
-            if (
-                question.type ==
-                GuardianSurveyQuestionType
-                    .UNSUPPORTED
-            ) {
-                return "지원하지 않는 설문 문항 형식이 포함되어 있습니다."
-            }
+    private fun showValidationFailure(
+        stepIndex:
+            Int,
 
-            val answer =
-                answers[
-                    question.key
-                ] ?: GuardianSurveyAnswerInput()
+        errors:
+            List<String>,
+    ) {
+        _uiState.update {
+            it.copy(
+                validationStepIndex =
+                    stepIndex,
 
-            if (!question.isRequired) {
-                if (
-                    question.type ==
-                    GuardianSurveyQuestionType
-                        .NUMBER &&
-                    answer.text
-                        .isNotBlank() &&
-                    answer.text
-                        .toDoubleOrNull() ==
-                    null
-                ) {
-                    return "${question.text}: 숫자를 입력해 주세요."
-                }
+                errorMessage =
+                    errors
+                        .joinToString(
+                            separator =
+                                "\n",
+                        ),
 
-                continue
-            }
-
-            when (
-                question.type
-            ) {
-                GuardianSurveyQuestionType.TEXT,
-                GuardianSurveyQuestionType.TEXTAREA,
-                GuardianSurveyQuestionType.DATE,
-                GuardianSurveyQuestionType
-                    .SINGLE_CHOICE -> {
-                    if (
-                        answer.text
-                            .isBlank()
-                    ) {
-                        return "필수 문항을 입력해 주세요: ${question.text}"
-                    }
-                }
-
-                GuardianSurveyQuestionType.NUMBER -> {
-                    if (
-                        answer.text
-                            .toDoubleOrNull() ==
-                        null
-                    ) {
-                        return "숫자를 입력해 주세요: ${question.text}"
-                    }
-                }
-
-                GuardianSurveyQuestionType
-                    .MULTIPLE_CHOICE -> {
-                    if (
-                        answer
-                            .selectedChoices
-                            .isEmpty()
-                    ) {
-                        return "필수 문항을 선택해 주세요: ${question.text}"
-                    }
-                }
-
-                GuardianSurveyQuestionType.BOOLEAN -> {
-                    if (
-                        answer
-                            .booleanValue ==
-                        null
-                    ) {
-                        return "필수 문항을 선택해 주세요: ${question.text}"
-                    }
-                }
-
-                GuardianSurveyQuestionType
-                    .UNSUPPORTED -> {
-                    return "지원하지 않는 설문 문항 형식입니다."
-                }
-            }
-        }
-
-        return null
-    }
-
-    private fun validateProfileCompatibility(
-        patient: GuardianPatient,
-        survey: GuardianSurvey,
-        answers:
-            Map<
-                String,
-                GuardianSurveyAnswerInput
-            >,
-        profileInput:
-            GuardianSurveyProfileInput,
-    ): String? {
-        if (
-            patient.birthDate
-                .isNullOrBlank()
-        ) {
-            return "설문 저장 전에 환자 기본정보에서 생년월일을 입력해 주세요."
-        }
-
-        if (
-            patient.gender
-                .isNullOrBlank()
-        ) {
-            return "설문 저장 전에 환자 기본정보에서 성별을 입력해 주세요."
-        }
-
-        if (
-            patient.relation
-                .isNullOrBlank()
-        ) {
-            return "설문 저장 전에 보호자와 환자의 관계를 입력해 주세요."
-        }
-
-        if (
-            patient.address
-                .isNullOrBlank()
-        ) {
-            return "설문 저장 전에 환자 주소를 입력해 주세요."
-        }
-
-        if (
-            profileInput
-                .primaryGuardianName
-                .trim()
-                .isBlank()
-        ) {
-            return "주 보호자 성함을 입력해 주세요."
-        }
-
-        if (
-            !profileInput
-                .primaryGuardianPhone
-                .trim()
-                .matches(
-                    Regex(
-                        """010-\d{4}-\d{4}""",
-                    ),
-                )
-        ) {
-            return "주 보호자 연락처는 010-0000-0000 형식으로 입력해 주세요."
-        }
-
-        if (
-            profileInput
-                .safetyDevices
-                .isEmpty()
-        ) {
-            return "안전장치가 없다면 '없음'을 선택해 주세요."
-        }
-
-        if (
-            "없음" in
-            profileInput
-                .safetyDevices &&
-            profileInput
-                .safetyDevices
-                .size > 1
-        ) {
-            return "'없음'과 다른 안전장치를 동시에 선택할 수 없습니다."
-        }
-
-        if (
-            profileInput
-                .emergencyDecision
-                .isBlank()
-        ) {
-            return "119 호출 권한을 선택해 주세요."
-        }
-
-        val requiredProfileFields =
-            listOf(
-                "cognitiveStatus" to
-                    "인지 상태",
-                "consciousness" to
-                    "의식 수준",
-                "mobilityType" to
-                    "이동 유형",
-                "mealType" to
-                    "식이 유형",
-                "foodPreference" to
-                    "선호·비선호 음식 및 식사 형태",
-                "unexpectedManual" to
-                    "돌발 상황 대응 매뉴얼",
-                "emergencyHospital" to
-                    "응급 이송 병원",
-                "workType" to
-                    "근무 형태",
+                successMessage =
+                    null,
             )
-
-        for (
-            (
-                key,
-                label,
-            ) in requiredProfileFields
-        ) {
-            if (
-                resolveProfileText(
-                    key = key,
-                    patient = patient,
-                    survey = survey,
-                    answers = answers,
-                ).isBlank()
-            ) {
-                return "$label" + "을(를) 입력해 주세요."
-            }
-        }
-
-        val cognitiveStatus =
-            resolveProfileText(
-                key =
-                    "cognitiveStatus",
-                patient = patient,
-                survey = survey,
-                answers = answers,
-            )
-
-        if (
-            cognitiveStatus
-                .toCognitiveStatusCode() ==
-            null
-        ) {
-            return "인지 상태는 '정상', '경도 치매', '중증 치매', '기타' 중 하나로 입력해 주세요."
-        }
-
-        val mobilityType =
-            resolveProfileText(
-                key =
-                    "mobilityType",
-                patient = patient,
-                survey = survey,
-                answers = answers,
-            )
-
-        if (
-            mobilityType
-                .toMobilityStatusCode() ==
-            null
-        ) {
-            return "이동 유형은 '독립 보행', '보행 보조', '휠체어', '침상 생활' 중 하나로 입력해 주세요."
-        }
-
-        if (
-            !patient
-                .diagnosis
-                .isNullOrBlank()
-        ) {
-            val diseasePrecaution =
-                resolveProfileText(
-                    key =
-                        "diseasePrecaution",
-                    patient = patient,
-                    survey = survey,
-                    answers = answers,
-                )
-
-            if (
-                diseasePrecaution
-                    .isBlank()
-            ) {
-                return "진단명 또는 병력이 있는 경우 질환별 주의사항을 입력해 주세요."
-            }
-        }
-
-        return null
-    }
-
-    private fun buildCompatibleProfile(
-        patient: GuardianPatient,
-        survey: GuardianSurvey,
-        answers:
-            Map<
-                String,
-                GuardianSurveyAnswerInput
-            >,
-        profileInput:
-            GuardianSurveyProfileInput,
-    ): JsonObject {
-        return buildJsonObject {
-            patient.profile
-                .forEach {
-                    (
-                        key,
-                        value,
-                    ) ->
-
-                    put(
-                        key,
-                        value,
-                    )
-                }
-
-            put(
-                "name",
-                patient.name,
-            )
-
-            patient.birthDate
-                ?.let {
-                    put(
-                        "birthDate",
-                        it.toWebBirthDate(),
-                    )
-                }
-
-            put(
-                "gender",
-                patient
-                    .gender
-                    .toWebGender(),
-            )
-
-            put(
-                "relation",
-                patient
-                    .relation
-                    .orEmpty(),
-            )
-
-            put(
-                "diagnosis",
-                patient
-                    .diagnosis
-                    .orEmpty(),
-            )
-
-            put(
-                "address",
-                patient
-                    .address
-                    .orEmpty(),
-            )
-
-            put(
-                "primaryGuardianName",
-                profileInput
-                    .primaryGuardianName
-                    .trim(),
-            )
-
-            put(
-                "primaryGuardianPhone",
-                profileInput
-                    .primaryGuardianPhone
-                    .trim(),
-            )
-
-            put(
-                "safetyDevices",
-                JsonArray(
-                    profileInput
-                        .safetyDevices
-                        .map {
-                            JsonPrimitive(it)
-                        },
-                ),
-            )
-
-            put(
-                "emergencyDecision",
-                profileInput
-                    .emergencyDecision,
-            )
-
-            listOf(
-                "cognitiveStatus",
-                "consciousness",
-                "mobilityType",
-                "mealType",
-                "foodPreference",
-                "unexpectedManual",
-                "emergencyHospital",
-                "workType",
-            ).forEach {
-                key ->
-
-                put(
-                    key,
-                    resolveProfileText(
-                        key = key,
-                        patient = patient,
-                        survey = survey,
-                        answers = answers,
-                    ),
-                )
-            }
-
-            val diseasePrecaution =
-                resolveProfileText(
-                    key =
-                        "diseasePrecaution",
-                    patient = patient,
-                    survey = survey,
-                    answers = answers,
-                )
-
-            if (
-                diseasePrecaution
-                    .isNotBlank()
-            ) {
-                put(
-                    "diseasePrecaution",
-                    diseasePrecaution,
-                )
-            }
-
-            listOf(
-                "guardianRequest",
-                "specialNote",
-            ).forEach {
-                key ->
-
-                val value =
-                    resolveProfileText(
-                        key = key,
-                        patient = patient,
-                        survey = survey,
-                        answers = answers,
-                    )
-
-                if (
-                    value.isNotBlank()
-                ) {
-                    put(
-                        key,
-                        value,
-                    )
-                }
-            }
-        }
-    }
-
-    private fun resolveProfileText(
-        key: String,
-        patient: GuardianPatient,
-        survey: GuardianSurvey,
-        answers:
-            Map<
-                String,
-                GuardianSurveyAnswerInput
-            >,
-    ): String {
-        val surveyContainsKey =
-            survey.questions
-                .any {
-                    it.key == key
-                }
-
-        if (
-            surveyContainsKey
-        ) {
-            return answers[
-                key
-            ]
-                ?.text
-                ?.trim()
-                .orEmpty()
-        }
-
-        return patient
-            .profile
-            .stringValue(
-                key,
-            )
-            .trim()
-    }
-
-    private fun buildAnswers(
-        questions:
-            List<GuardianSurveyQuestion>,
-        inputs:
-            Map<
-                String,
-                GuardianSurveyAnswerInput
-            >,
-    ) = buildJsonObject {
-        questions.forEach {
-            question ->
-
-            val input =
-                inputs[
-                    question.key
-                ] ?: GuardianSurveyAnswerInput()
-
-            val element:
-                JsonElement? =
-                question
-                    .toJsonAnswer(
-                        input,
-                    )
-
-            if (
-                element != null
-            ) {
-                put(
-                    question.key,
-                    element,
-                )
-            }
         }
     }
 
     class Factory(
-        private val patientId: String,
+        private val patientId:
+            String,
+
+        private val patientRepository:
+            GuardianPatientRepository,
+
         private val surveyRepository:
             GuardianSurveyRepository,
     ) : ViewModelProvider.Factory {
@@ -1597,8 +1135,10 @@ class GuardianSurveyViewModel(
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel>
             create(
-                modelClass: Class<T>,
+                modelClass:
+                    Class<T>,
             ): T {
+
             if (
                 modelClass
                     .isAssignableFrom(
@@ -1609,6 +1149,10 @@ class GuardianSurveyViewModel(
                 return GuardianSurveyViewModel(
                     patientId =
                         patientId,
+
+                    patientRepository =
+                        patientRepository,
+
                     surveyRepository =
                         surveyRepository,
                 ) as T
@@ -1621,492 +1165,95 @@ class GuardianSurveyViewModel(
     }
 }
 
-private fun GuardianPatient.toProfileInput():
-    GuardianSurveyProfileInput {
-    return GuardianSurveyProfileInput(
-        primaryGuardianName =
-            profile.stringValue(
-                "primaryGuardianName",
-            ),
+/*
+ * 환자 등록에서 사용하는 단계별 validation을
+ * 설문 수정에서도 그대로 재사용한다.
+ */
+private fun GuardianPatientRegistrationFormState
+    .firstRegistrationValidationFailure():
+    Pair<
+        Int,
+        List<String>
+    >? {
 
-        primaryGuardianPhone =
-            profile.stringValue(
-                "primaryGuardianPhone",
-            ),
+    guardianPatientRegistrationSteps
+        .forEachIndexed {
+            index,
+            step ->
 
-        safetyDevices =
-            profile.stringSet(
-                "safetyDevices",
-            ),
-
-        emergencyDecision =
-            profile.stringValue(
-                "emergencyDecision",
-            ),
-    )
-}
-
-private fun GuardianSurveyQuestion.initialAnswer(
-    patient: GuardianPatient,
-): GuardianSurveyAnswerInput {
-    val profileValue =
-        patient.profile[
-            key
-        ]
-
-    val profileAnswer =
-        toAnswerInput(
-            profileValue,
-        )
-
-    if (
-        profileAnswer.hasValue()
-    ) {
-        return profileAnswer
-    }
-
-    return when (
-        key
-    ) {
-        "diagnosis" ->
-            GuardianSurveyAnswerInput(
-                text =
-                    patient
-                        .diagnosis
-                        .orEmpty(),
-            )
-
-        "cognitiveStatus" ->
-            GuardianSurveyAnswerInput(
-                text =
-                    patient
-                        .cognitiveStatus
-                        .toCognitiveDisplayValue(),
-            )
-
-        "mobilityType" ->
-            GuardianSurveyAnswerInput(
-                text =
-                    patient
-                        .mobilityStatus
-                        .toMobilityDisplayValue(),
-            )
-
-        else ->
-            GuardianSurveyAnswerInput()
-    }
-}
-
-private fun GuardianSurveyQuestion
-    .toAnswerInput(
-        element: JsonElement?,
-    ): GuardianSurveyAnswerInput {
-    if (
-        element == null ||
-        element is JsonNull
-    ) {
-        return GuardianSurveyAnswerInput()
-    }
-
-    return when (
-        type
-    ) {
-        GuardianSurveyQuestionType.TEXT,
-        GuardianSurveyQuestionType.TEXTAREA,
-        GuardianSurveyQuestionType.DATE,
-        GuardianSurveyQuestionType.NUMBER,
-        GuardianSurveyQuestionType
-            .SINGLE_CHOICE -> {
-            GuardianSurveyAnswerInput(
-                text =
-                    when (
-                        element
-                    ) {
-                        is JsonPrimitive ->
-                            element.content
-
-                        is JsonArray ->
-                            element
-                                .joinToString(
-                                    separator =
-                                        ", ",
-                                ) {
-                                    item ->
-                                    (
-                                        item
-                                            as?
-                                            JsonPrimitive
-                                    )
-                                        ?.content
-                                        .orEmpty()
-                                }
-
-                        else ->
-                            element
-                                .toString()
-                    },
-            )
-        }
-
-        GuardianSurveyQuestionType
-            .MULTIPLE_CHOICE -> {
-            val values =
-                (
-                    element
-                        as?
-                        JsonArray
+            val errors =
+                validateRegistrationStep(
+                    step,
                 )
-                    ?.mapNotNull {
-                        item ->
-                        (
-                            item
-                                as?
-                                JsonPrimitive
-                        )
-                            ?.content
-                    }
-                    ?.toSet()
-                    .orEmpty()
-
-            GuardianSurveyAnswerInput(
-                selectedChoices =
-                    values,
-            )
-        }
-
-        GuardianSurveyQuestionType
-            .BOOLEAN -> {
-            val value =
-                (
-                    element
-                        as?
-                        JsonPrimitive
-                )
-                    ?.content
-                    ?.let {
-                        when (
-                            it
-                        ) {
-                            "true" ->
-                                true
-
-                            "false" ->
-                                false
-
-                            else ->
-                                null
-                        }
-                    }
-
-            GuardianSurveyAnswerInput(
-                booleanValue =
-                    value,
-            )
-        }
-
-        GuardianSurveyQuestionType
-            .UNSUPPORTED ->
-            GuardianSurveyAnswerInput()
-    }
-}
-
-private fun GuardianSurveyAnswerInput.hasValue():
-    Boolean {
-    return (
-        text.isNotBlank() ||
-        selectedChoices.isNotEmpty() ||
-        booleanValue != null
-    )
-}
-
-private fun GuardianSurveyQuestion
-    .toJsonAnswer(
-        input:
-            GuardianSurveyAnswerInput,
-    ): JsonElement? {
-    return when (
-        type
-    ) {
-        GuardianSurveyQuestionType.TEXT,
-        GuardianSurveyQuestionType.TEXTAREA,
-        GuardianSurveyQuestionType.DATE -> {
-            input.text
-                .takeIf {
-                    it.isNotBlank()
-                }
-                ?.let {
-                    JsonPrimitive(it)
-                }
-        }
-
-        GuardianSurveyQuestionType.NUMBER -> {
-            val value =
-                input.text
-                    .trim()
 
             if (
-                value.isBlank()
+                errors.isNotEmpty()
             ) {
-                null
-            } else {
-                value
-                    .toLongOrNull()
-                    ?.let {
-                        JsonPrimitive(it)
-                    }
-                    ?: value
-                        .toDoubleOrNull()
-                        ?.let {
-                            JsonPrimitive(it)
-                        }
+                return index to
+                    errors
             }
         }
 
-        GuardianSurveyQuestionType
-            .SINGLE_CHOICE -> {
-            input.text
-                .takeIf {
-                    it.isNotBlank()
-                }
-                ?.let {
-                    JsonPrimitive(it)
-                }
-        }
+    return null
+}
 
-        GuardianSurveyQuestionType
-            .MULTIPLE_CHOICE -> {
-            if (
-                input
-                    .selectedChoices
-                    .isEmpty()
+/*
+ * GuardianPatientRegistrationFormState.toSurveyAnswers()는
+ * 등록 Form에서 Survey API로 보내는 전체 후보 answer map을 만든다.
+ *
+ * 기존 설문이 과거 버전일 수 있으므로 현재 응답이 속한
+ * Survey에 실제 존재하는 question key만 남겨 전송한다.
+ */
+private fun GuardianPatientRegistrationFormState
+    .toSurveyAnswersFor(
+        survey:
+            GuardianSurvey,
+    ): JsonObject {
+
+    val allAnswers =
+        toSurveyAnswers()
+
+    val allowedKeys =
+        survey.questions
+            .mapTo(
+                mutableSetOf(),
             ) {
-                null
-            } else {
-                JsonArray(
-                    input
-                        .selectedChoices
-                        .map {
-                            JsonPrimitive(it)
-                        },
-                )
+                it.key
             }
-        }
 
-        GuardianSurveyQuestionType
-            .BOOLEAN -> {
-            input.booleanValue
-                ?.let {
-                    JsonPrimitive(it)
-                }
-        }
-
-        GuardianSurveyQuestionType
-            .UNSUPPORTED ->
-            null
-    }
-}
-
-private fun JsonObject.stringValue(
-    key: String,
-): String {
-    return (
-        this[
-            key
-        ] as? JsonPrimitive
-    )
-        ?.content
-        .orEmpty()
-}
-
-private fun JsonObject.stringSet(
-    key: String,
-): Set<String> {
-    return (
-        this[
-            key
-        ] as? JsonArray
-    )
-        ?.mapNotNull {
-            item ->
-            (
-                item
-                    as? JsonPrimitive
-            )
-                ?.content
-                ?.takeIf {
-                    it.isNotBlank()
-                }
-        }
-        ?.toSet()
-        .orEmpty()
-}
-
-private fun String?.toWebGender():
-    String {
-    return when (
-        this
-    ) {
-        "MALE" ->
-            "남"
-
-        "FEMALE" ->
-            "여"
-
-        else ->
-            this.orEmpty()
-    }
-}
-
-private fun String.toWebBirthDate():
-    String {
-    val parts =
-        split("-")
-
-    if (
-        parts.size != 3
-    ) {
-        return this
-    }
-
-    return (
-        "${parts[1]}/" +
-            "${parts[2]}/" +
-            parts[0]
+    return JsonObject(
+        allAnswers
+            .filterKeys {
+                it in
+                    allowedKeys
+            },
     )
 }
 
-private fun String?
-    .toCognitiveDisplayValue():
-    String {
-    return when (
-        this
-    ) {
-        "NORMAL" ->
-            "정상"
+/*
+ * guardianPatientRegistrationSteps의 현재 고정 순서:
+ * 0 BASIC
+ * 1 CONTACT
+ * 2 HOME
+ * 3 HEALTH
+ * 4 MEDICATION
+ * 5 ROUTINE
+ * 6 COGNITIVE
+ * 7 WORK
+ *
+ * 숫자를 코드 곳곳에 직접 흩뿌리지 않기 위한 최소 상수다.
+ */
+private object GuardianRegistrationStepIndex {
+    const val BASIC =
+        0
 
-        "MILD_DEMENTIA" ->
-            "경도 치매"
-
-        "SEVERE_DEMENTIA" ->
-            "중증 치매"
-
-        "OTHER" ->
-            "기타"
-
-        else ->
-            this.orEmpty()
-    }
-}
-
-private fun String?
-    .toMobilityDisplayValue():
-    String {
-    return when (
-        this
-    ) {
-        "INDEPENDENT" ->
-            "독립 보행"
-
-        "WALKER" ->
-            "보행 보조"
-
-        "WHEELCHAIR" ->
-            "휠체어"
-
-        "BEDRIDDEN" ->
-            "침상 생활"
-
-        else ->
-            this.orEmpty()
-    }
-}
-
-private fun String
-    .toCognitiveStatusCode():
-    String? {
-    return when (
-        trim()
-    ) {
-        "정상" ->
-            "NORMAL"
-
-        "경도 치매" ->
-            "MILD_DEMENTIA"
-
-        "중증 치매" ->
-            "SEVERE_DEMENTIA"
-
-        "기타" ->
-            "OTHER"
-
-        else ->
-            null
-    }
-}
-
-private fun String
-    .toMobilityStatusCode():
-    String? {
-    return when (
-        trim()
-    ) {
-        "독립 보행" ->
-            "INDEPENDENT"
-
-        "보행 보조" ->
-            "WALKER"
-
-        "휠체어" ->
-            "WHEELCHAIR"
-
-        "침상 생활" ->
-            "BEDRIDDEN"
-
-        else ->
-            null
-    }
-}
-
-private fun String.formatPhoneNumber():
-    String {
-    val numbers =
-        filter {
-            it.isDigit()
-        }
-            .take(11)
-
-    return when {
-        numbers.length <= 3 ->
-            numbers
-
-        numbers.length <= 7 ->
-            (
-                numbers
-                    .take(3) +
-                    "-" +
-                    numbers
-                        .drop(3)
-            )
-
-        else ->
-            (
-                numbers
-                    .take(3) +
-                    "-" +
-                    numbers
-                        .substring(
-                            3,
-                            7,
-                        ) +
-                    "-" +
-                    numbers
-                        .drop(7)
-            )
-    }
+    const val HEALTH =
+        3
 }
 
 private fun Exception.toLoadMessage():
     String {
+
     return when (
         this
     ) {
@@ -2121,7 +1268,7 @@ private fun Exception.toLoadMessage():
                     "설문 정보를 조회할 권한이 없거나 로그인 정보가 만료되었습니다."
 
                 404 ->
-                    "환자 또는 현재 사용할 수 있는 활성 설문을 찾을 수 없습니다."
+                    "환자 또는 현재 사용할 수 있는 설문 정보를 찾을 수 없습니다."
 
                 else ->
                     "설문 정보를 불러오지 못했습니다."
@@ -2134,6 +1281,7 @@ private fun Exception.toLoadMessage():
 
 private fun Exception.toSubmitMessage():
     String {
+
     return when (
         this
     ) {
@@ -2167,6 +1315,7 @@ private fun Exception.toSubmitMessage():
 
 private fun Exception.toUpdateMessage():
     String {
+
     return when (
         this
     ) {

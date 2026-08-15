@@ -3,30 +3,7 @@ package com.domandev.kscp.feature.guardiansurvey
 import com.domandev.kscp.data.repository.GuardianPatient
 import com.domandev.kscp.data.repository.GuardianPatientSurveyDetail
 import com.domandev.kscp.data.repository.GuardianSurvey
-
-data class GuardianSurveyAnswerInput(
-    val text: String = "",
-    val selectedChoices:
-        Set<String> =
-        emptySet(),
-    val booleanValue:
-        Boolean? = null,
-)
-
-data class GuardianSurveyProfileInput(
-    val primaryGuardianName:
-        String = "",
-
-    val primaryGuardianPhone:
-        String = "",
-
-    val safetyDevices:
-        Set<String> =
-        emptySet(),
-
-    val emergencyDecision:
-        String = "",
-)
+import com.domandev.kscp.feature.guardianpatient.GuardianPatientRegistrationFormState
 
 data class GuardianSurveyUiState(
     val patient:
@@ -39,16 +16,9 @@ data class GuardianSurveyUiState(
         GuardianPatientSurveyDetail? =
         null,
 
-    val answers:
-        Map<
-            String,
-            GuardianSurveyAnswerInput
-        > =
-        emptyMap(),
-
-    val profileInput:
-        GuardianSurveyProfileInput =
-        GuardianSurveyProfileInput(),
+    val form:
+        GuardianPatientRegistrationFormState =
+        GuardianPatientRegistrationFormState(),
 
     val isLoading:
         Boolean = true,
@@ -62,6 +32,9 @@ data class GuardianSurveyUiState(
     val isSubmitting:
         Boolean = false,
 
+    val validationStepIndex:
+        Int? = null,
+
     val errorMessage:
         String? = null,
 
@@ -71,5 +44,6 @@ data class GuardianSurveyUiState(
     val hasExistingSurvey:
         Boolean
         get() =
-            existingDetail != null
+            existingDetail !=
+                null
 }

@@ -23,6 +23,8 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
@@ -91,6 +93,11 @@ private class RegistrationValidationUi(
             invalidFields
     }
 }
+
+private val LocalRegistrationEditable =
+    staticCompositionLocalOf {
+        true
+    }
 
 @Composable
 fun GuardianPatientRegistrationDialog(
@@ -437,99 +444,22 @@ fun GuardianPatientRegistrationDialog(
                     }
 
                 item {
-                    when (
-                        step
-                    ) {
-                        GuardianPatientRegistrationStep.BASIC ->
-                            BasicRegistrationStep(
-                                form =
-                                    form,
+                    RegistrationStepContent(
+                        form =
+                            form,
 
-                                validationUi =
-                                    validationUi,
+                        step =
+                            step,
 
-                                onFormChange =
-                                    onFormChange,
-                            )
+                        validationUi =
+                            validationUi,
 
-                        GuardianPatientRegistrationStep.CONTACT ->
-                            ContactRegistrationStep(
-                                form =
-                                    form,
+                        editable =
+                            true,
 
-                                validationUi =
-                                    validationUi,
-
-                                onFormChange =
-                                    onFormChange,
-                            )
-
-                        GuardianPatientRegistrationStep.HOME ->
-                            HomeRegistrationStep(
-                                form =
-                                    form,
-
-                                validationUi =
-                                    validationUi,
-
-                                onFormChange =
-                                    onFormChange,
-                            )
-
-                        GuardianPatientRegistrationStep.HEALTH ->
-                            HealthRegistrationStep(
-                                form =
-                                    form,
-
-                                validationUi =
-                                    validationUi,
-
-                                onFormChange =
-                                    onFormChange,
-                            )
-
-                        GuardianPatientRegistrationStep.MEDICATION ->
-                            MedicationRegistrationStep(
-                                form =
-                                    form,
-
-                                onFormChange =
-                                    onFormChange,
-                            )
-
-                        GuardianPatientRegistrationStep.ROUTINE ->
-                            RoutineRegistrationStep(
-                                form =
-                                    form,
-
-                                onFormChange =
-                                    onFormChange,
-                            )
-
-                        GuardianPatientRegistrationStep.COGNITIVE ->
-                            CognitiveRegistrationStep(
-                                form =
-                                    form,
-
-                                validationUi =
-                                    validationUi,
-
-                                onFormChange =
-                                    onFormChange,
-                            )
-
-                        GuardianPatientRegistrationStep.WORK ->
-                            WorkRegistrationStep(
-                                form =
-                                    form,
-
-                                validationUi =
-                                    validationUi,
-
-                                onFormChange =
-                                    onFormChange,
-                            )
-                    }
+                        onFormChange =
+                            onFormChange,
+                    )
                 }
 
                 item {
@@ -845,6 +775,191 @@ internal fun GuardianRegistrationStepHeader(
                         },
                 )
             }
+        }
+    }
+}
+
+@Composable
+internal fun GuardianPatientRegistrationStepContent(
+    form:
+        GuardianPatientRegistrationFormState,
+
+    step:
+        GuardianPatientRegistrationStep,
+
+    editable:
+        Boolean,
+
+    onFormChange:
+        (
+            (
+                GuardianPatientRegistrationFormState,
+            ) -> GuardianPatientRegistrationFormState,
+        ) -> Unit,
+) {
+    val fieldNavigation =
+        remember {
+            GuardianPatientRegistrationField
+                .entries
+                .associateWith {
+                    RegistrationFieldNavigation(
+                        focusRequester =
+                            FocusRequester(),
+
+                        bringIntoViewRequester =
+                            BringIntoViewRequester(),
+                    )
+                }
+        }
+
+    val validationUi =
+        remember(
+            fieldNavigation,
+        ) {
+            RegistrationValidationUi(
+                navigation =
+                    fieldNavigation,
+
+                invalidFields =
+                    emptySet(),
+            )
+        }
+
+    RegistrationStepContent(
+        form =
+            form,
+
+        step =
+            step,
+
+        validationUi =
+            validationUi,
+
+        editable =
+            editable,
+
+        onFormChange =
+            onFormChange,
+    )
+}
+
+@Composable
+private fun RegistrationStepContent(
+    form:
+        GuardianPatientRegistrationFormState,
+
+    step:
+        GuardianPatientRegistrationStep,
+
+    validationUi:
+        RegistrationValidationUi,
+
+    editable:
+        Boolean,
+
+    onFormChange:
+        (
+            (
+                GuardianPatientRegistrationFormState,
+            ) -> GuardianPatientRegistrationFormState,
+        ) -> Unit,
+) {
+    CompositionLocalProvider(
+        LocalRegistrationEditable provides
+            editable,
+    ) {
+        when (
+            step
+        ) {
+            GuardianPatientRegistrationStep.BASIC ->
+                BasicRegistrationStep(
+                    form =
+                        form,
+
+                    validationUi =
+                        validationUi,
+
+                    onFormChange =
+                        onFormChange,
+                )
+
+            GuardianPatientRegistrationStep.CONTACT ->
+                ContactRegistrationStep(
+                    form =
+                        form,
+
+                    validationUi =
+                        validationUi,
+
+                    onFormChange =
+                        onFormChange,
+                )
+
+            GuardianPatientRegistrationStep.HOME ->
+                HomeRegistrationStep(
+                    form =
+                        form,
+
+                    validationUi =
+                        validationUi,
+
+                    onFormChange =
+                        onFormChange,
+                )
+
+            GuardianPatientRegistrationStep.HEALTH ->
+                HealthRegistrationStep(
+                    form =
+                        form,
+
+                    validationUi =
+                        validationUi,
+
+                    onFormChange =
+                        onFormChange,
+                )
+
+            GuardianPatientRegistrationStep.MEDICATION ->
+                MedicationRegistrationStep(
+                    form =
+                        form,
+
+                    onFormChange =
+                        onFormChange,
+                )
+
+            GuardianPatientRegistrationStep.ROUTINE ->
+                RoutineRegistrationStep(
+                    form =
+                        form,
+
+                    onFormChange =
+                        onFormChange,
+                )
+
+            GuardianPatientRegistrationStep.COGNITIVE ->
+                CognitiveRegistrationStep(
+                    form =
+                        form,
+
+                    validationUi =
+                        validationUi,
+
+                    onFormChange =
+                        onFormChange,
+                )
+
+            GuardianPatientRegistrationStep.WORK ->
+                WorkRegistrationStep(
+                    form =
+                        form,
+
+                    validationUi =
+                        validationUi,
+
+                    onFormChange =
+                        onFormChange,
+                )
         }
     }
 }
@@ -2780,17 +2895,31 @@ private fun RegistrationTextField(
         KeyboardType.Text,
 
     modifier:
-        Modifier = Modifier,
+        Modifier =
+        Modifier,
 
     isError:
-        Boolean = false,
+        Boolean =
+        false,
 ) {
+    val editable =
+        LocalRegistrationEditable.current
+
     OutlinedTextField(
         value =
             value,
 
-        onValueChange =
-            onValueChange,
+        onValueChange = {
+            changedValue ->
+
+            if (
+                editable
+            ) {
+                onValueChange(
+                    changedValue,
+                )
+            }
+        },
 
         modifier =
             modifier.fillMaxWidth(),
@@ -2803,6 +2932,9 @@ private fun RegistrationTextField(
 
         isError =
             isError,
+
+        readOnly =
+            !editable,
 
         keyboardOptions =
             KeyboardOptions(
@@ -2866,20 +2998,34 @@ private fun RegistrationTextArea(
         String,
 
     modifier:
-        Modifier = Modifier,
+        Modifier =
+        Modifier,
 
     isError:
-        Boolean = false,
+        Boolean =
+        false,
 
     onValueChange:
         (String) -> Unit,
 ) {
+    val editable =
+        LocalRegistrationEditable.current
+
     OutlinedTextField(
         value =
             value,
 
-        onValueChange =
-            onValueChange,
+        onValueChange = {
+            changedValue ->
+
+            if (
+                editable
+            ) {
+                onValueChange(
+                    changedValue,
+                )
+            }
+        },
 
         modifier =
             modifier.fillMaxWidth(),
@@ -2892,6 +3038,9 @@ private fun RegistrationTextArea(
 
         isError =
             isError,
+
+        readOnly =
+            !editable,
 
         minLines =
             3,
@@ -2921,6 +3070,9 @@ private fun SingleChoiceField(
     onSelect:
         (String) -> Unit,
 ) {
+    val editable =
+        LocalRegistrationEditable.current
+
     Column(
         modifier =
             if (
@@ -2979,10 +3131,17 @@ private fun SingleChoiceField(
                             option,
 
                     onClick = {
-                        onSelect(
-                            option,
-                        )
+                        if (
+                            editable
+                        ) {
+                            onSelect(
+                                option,
+                            )
+                        }
                     },
+
+                    enabled =
+                        editable,
 
                     label = {
                         Text(
@@ -3034,6 +3193,9 @@ private fun MultiChoiceField(
     onToggle:
         (String) -> Unit,
 ) {
+    val editable =
+        LocalRegistrationEditable.current
+
     Column(
         modifier =
             if (
@@ -3101,6 +3263,7 @@ private fun MultiChoiceField(
 
                     onClick = {
                         if (
+                            editable &&
                             !disabled
                         ) {
                             onToggle(
@@ -3110,7 +3273,8 @@ private fun MultiChoiceField(
                     },
 
                     enabled =
-                        !disabled,
+                        editable &&
+                            !disabled,
 
                     label = {
                         Text(

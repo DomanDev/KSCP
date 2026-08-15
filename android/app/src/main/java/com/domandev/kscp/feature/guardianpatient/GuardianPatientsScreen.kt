@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -733,7 +734,7 @@ private fun PatientAssignmentStatusSection(
 
             verticalArrangement =
                 Arrangement.spacedBy(
-                    8.dp,
+                    6.dp,
                 ),
         ) {
             Text(
@@ -768,13 +769,70 @@ private fun PatientAssignmentStatusSection(
                     verticalAlignment =
                         Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text =
-                            assignment
-                                .caregiverName,
+                    Column(
+                        modifier =
+                            Modifier.weight(
+                                1f,
+                            ),
 
-                        fontWeight =
-                            FontWeight.Bold,
+                        verticalArrangement =
+                            Arrangement.spacedBy(
+                                3.dp,
+                            ),
+                    ) {
+                        Text(
+                            text =
+                                assignment
+                                    .caregiverName,
+
+                            fontWeight =
+                                FontWeight.Bold,
+                        )
+
+                        Text(
+                            text =
+                                "${assignment.startDate} ~ ${assignment.endDate}",
+
+                            style =
+                                MaterialTheme
+                                    .typography
+                                    .bodySmall,
+
+                            color =
+                                MaterialTheme
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                        )
+
+                        if (
+                            pendingRequestCount >
+                            1
+                        ) {
+                            Text(
+                                text =
+                                    "현재 수락 대기 요청 ${pendingRequestCount}건",
+
+                                style =
+                                    MaterialTheme
+                                        .typography
+                                        .bodySmall,
+
+                                color =
+                                    Color(
+                                        0xFFA16207,
+                                    ),
+
+                                fontWeight =
+                                    FontWeight.SemiBold,
+                            )
+                        }
+                    }
+
+                    Spacer(
+                        modifier =
+                            Modifier.width(
+                                12.dp,
+                            ),
                     )
 
                     PatientCareActionButton(
@@ -789,44 +847,6 @@ private fun PatientAssignmentStatusSection(
 
                         onCompletedCareHistory =
                             onCompletedCareHistory,
-                    )
-                }
-
-                Text(
-                    text =
-                        "${assignment.startDate} ~ ${assignment.endDate}",
-
-                    style =
-                        MaterialTheme
-                            .typography
-                            .bodySmall,
-
-                    color =
-                        MaterialTheme
-                            .colorScheme
-                            .onSurfaceVariant,
-                )
-
-                if (
-                    pendingRequestCount >
-                    1
-                ) {
-                    Text(
-                        text =
-                            "현재 수락 대기 요청 ${pendingRequestCount}건",
-
-                        style =
-                            MaterialTheme
-                                .typography
-                                .bodySmall,
-
-                        color =
-                            Color(
-                                0xFFA16207,
-                            ),
-
-                        fontWeight =
-                            FontWeight.SemiBold,
                     )
                 }
             } else {
@@ -853,6 +873,11 @@ private fun PatientAssignmentStatusSection(
                                 "현재 배정된 간병인이 없습니다."
                             },
 
+                        modifier =
+                            Modifier.weight(
+                                1f,
+                            ),
+
                         style =
                             MaterialTheme
                                 .typography
@@ -862,6 +887,13 @@ private fun PatientAssignmentStatusSection(
                             MaterialTheme
                                 .colorScheme
                                 .onSurfaceVariant,
+                    )
+
+                    Spacer(
+                        modifier =
+                            Modifier.width(
+                                12.dp,
+                            ),
                     )
 
                     PatientCareActionButton(

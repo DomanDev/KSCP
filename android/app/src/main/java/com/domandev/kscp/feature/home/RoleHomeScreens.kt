@@ -349,11 +349,19 @@ fun GuardianHomeScreen(
                                     androidx.compose.ui.Alignment
                                         .CenterVertically,
                             ) {
-                                Column(
+                                Row(
                                     modifier =
                                         Modifier.weight(
                                             1f,
                                         ),
+
+                                    horizontalArrangement =
+                                        Arrangement.spacedBy(
+                                            8.dp,
+                                        ),
+
+                                    verticalAlignment =
+                                        Alignment.CenterVertically,
                                 ) {
                                     Text(
                                         text =

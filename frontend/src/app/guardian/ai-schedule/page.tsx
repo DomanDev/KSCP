@@ -1389,11 +1389,26 @@ function mapPatient(row: PatientApiResponse): Patient {
 }
 
 function mapResultsToSchedules(rows: UserResultApiResponse[]): AiScheduleVersion[] {
-  return rows
-    .filter((row) => row.result)
-    .map((row, index) => ({
+  const approvedRows = rows.filter((row) => row.result);
+  const versionByResultId = new Map<string, number>();
+  const versionCountByPatient = new Map<string, number>();
+
+  [...approvedRows]
+    .sort(
+      (first, second) =>
+        getTimestamp(first.approved_at ?? first.created_at) -
+        getTimestamp(second.approved_at ?? second.created_at),
+    )
+    .forEach((row) => {
+      const patientKey = row.patient_id ?? `unlinked:${row.survey_response_id}`;
+      const version = (versionCountByPatient.get(patientKey) ?? 0) + 1;
+      versionCountByPatient.set(patientKey, version);
+      versionByResultId.set(row.id, version);
+    });
+
+  return approvedRows.map((row) => ({
       id: row.id,
-      version: `v${rows.length - index}`,
+      version: `v${versionByResultId.get(row.id) ?? 1}`,
       patientId: row.patient_id ?? "",
       patientName: row.patient_name,
       surveyResponseId: row.survey_response_id,

@@ -69,6 +69,7 @@ import com.domandev.kscp.feature.assignment.AssignmentFilter
 import com.domandev.kscp.feature.profile.CaregiverProfileHubScreen
 import com.domandev.kscp.feature.profile.ProfileScreen
 import com.domandev.kscp.feature.schedule.CaregiverScheduleScreen
+import com.domandev.kscp.feature.careplan.CaregiverCarePlanScreen
 import com.domandev.kscp.feature.record.CaregiverRecordHubScreen
 import com.domandev.kscp.feature.guardianpatient.GuardianPatientsScreen
 import com.domandev.kscp.feature.guardiancaregiver.GuardianCaregiversScreen
@@ -216,6 +217,12 @@ private val caregiverDrawerTabs =
             icon = RoleMenuIcons.Patients,
         ),
         RoleTab(
+            id = "care-plans",
+            label = "케어 계획",
+            pageTitle = "케어 계획",
+            icon = RoleMenuIcons.CarePlan,
+        ),
+        RoleTab(
             id = "records",
             label = "돌봄 기록",
             pageTitle = "돌봄 기록",
@@ -327,14 +334,16 @@ private fun resolveCaregiverNotificationTab(
 
         path.startsWith(
             "/caregiver/schedule",
+        ) ->
+            "schedule"
+
+        path.startsWith(
+            "/caregiver/care-plan",
         ) ||
-            path.startsWith(
-                "/caregiver/care-plan",
-            ) ||
             path.startsWith(
                 "/caregiver/care-plans",
             ) ->
-            "schedule"
+            "care-plans"
 
         path.startsWith(
             "/caregiver/records",
@@ -1135,6 +1144,18 @@ fun CaregiverAppShell(
                         selectedTab =
                             "records"
                     },
+
+                    modifier =
+                        modifier,
+                )
+
+            "care-plans" ->
+                CaregiverCarePlanScreen(
+                    assignmentRepository =
+                        assignmentRepository,
+
+                    patientRepository =
+                        patientRepository,
 
                     modifier =
                         modifier,

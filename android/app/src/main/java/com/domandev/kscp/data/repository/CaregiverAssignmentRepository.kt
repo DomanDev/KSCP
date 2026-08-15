@@ -3,6 +3,7 @@ package com.domandev.kscp.data.repository
 import com.domandev.kscp.data.remote.api.CaregiverApi
 import com.domandev.kscp.data.remote.dto.CareScheduleDayDto
 import com.domandev.kscp.data.remote.dto.CareScheduleTaskDto
+import com.domandev.kscp.data.remote.dto.CareScheduleVipPlanDto
 import com.domandev.kscp.data.remote.dto.CaregiverAssignmentDto
 import com.domandev.kscp.data.remote.dto.CaregiverAssignmentScheduleDto
 import com.domandev.kscp.data.remote.dto.GuardianCompletedCareHistoryDto as CaregiverCompletedCareHistoryDto
@@ -123,6 +124,26 @@ data class CaregiverAssignment(
     }
 }
 
+data class CaregiverCarePlanVipPlan(
+    val title:
+        String?,
+
+    val subtitle:
+        String?,
+
+    val clinicalPurpose:
+        List<String> =
+        emptyList(),
+
+    val behavioralInterventions:
+        List<String> =
+        emptyList(),
+
+    val environmentalSafetyGuides:
+        List<String> =
+        emptyList(),
+)
+
 data class CaregiverAssignmentSchedule(
     val assignmentId: String,
     val patientId: String,
@@ -132,6 +153,8 @@ data class CaregiverAssignmentSchedule(
     val startDate: String,
     val endDate: String,
     val approvedAt: String?,
+    val vipPlan: CaregiverCarePlanVipPlan? =
+    null,
     val days:
         List<CaregiverScheduleDay>,
 )
@@ -606,11 +629,44 @@ private fun CaregiverAssignmentScheduleDto
         startDate = startDate,
         endDate = endDate,
         approvedAt = approvedAt,
+        vipPlan =
+            result.vipPlan
+                ?.toDomain(),
         days =
             result.weeklySchedule
                 .map {
                     it.toDomain()
                 },
+    )
+}
+
+private fun CareScheduleVipPlanDto
+    .toDomain():
+    CaregiverCarePlanVipPlan {
+
+    return CaregiverCarePlanVipPlan(
+        title =
+            title
+                ?.trim()
+                ?.takeIf {
+                    it.isNotBlank()
+                },
+
+        subtitle =
+            subtitle
+                ?.trim()
+                ?.takeIf {
+                    it.isNotBlank()
+                },
+
+        clinicalPurpose =
+            clinicalPurpose,
+
+        behavioralInterventions =
+            behavioralInterventions,
+
+        environmentalSafetyGuides =
+            environmentalSafetyGuides,
     )
 }
 

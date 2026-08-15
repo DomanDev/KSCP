@@ -17,6 +17,12 @@ data class GuardianAiScheduleTypeOption(
 
     val description:
         String,
+
+    val emphasis:
+        List<String>,
+
+    val promptGuide:
+        String,
 )
 
 val guardianAiScheduleTypeOptions =
@@ -33,6 +39,19 @@ val guardianAiScheduleTypeOptions =
 
             description =
                 "식사, 위생, 수면, 이동, 복약 알림 등 기본 돌봄 요소와 환자별 주의사항을 전체적으로 반영합니다.",
+
+            emphasis =
+                listOf(
+                    "식사",
+                    "위생",
+                    "수면",
+                    "이동",
+                    "복약 알림",
+                    "주의사항",
+                ),
+
+            promptGuide =
+                "기본 돌봄 요소와 환자별 주의사항을 균형 있게 반영한 케어 스케줄을 생성합니다.",
         ),
 
         GuardianAiScheduleTypeOption(
@@ -47,6 +66,18 @@ val guardianAiScheduleTypeOptions =
 
             description =
                 "대화, 회상 활동, 음악 감상, TV·드라마·영화 시청 등 정서 안정과 인지 자극 활동을 강화합니다.",
+
+            emphasis =
+                listOf(
+                    "대화",
+                    "회상 활동",
+                    "음악 감상",
+                    "정서 안정",
+                    "인지 활동",
+                ),
+
+            promptGuide =
+                "인지 상태와 정서 안정을 고려해 대화, 회상, 음악·영상 감상 등 정서·인지 활동을 포함합니다.",
         ),
 
         GuardianAiScheduleTypeOption(
@@ -61,6 +92,18 @@ val guardianAiScheduleTypeOptions =
 
             description =
                 "보행, 관절 움직임, 근력 유지, 스트레칭, 실내 활동 등 신체 기능 유지와 회복을 돕는 활동을 포함합니다.",
+
+            emphasis =
+                listOf(
+                    "보행",
+                    "관절 움직임",
+                    "근력 유지",
+                    "스트레칭",
+                    "실내 활동",
+                ),
+
+            promptGuide =
+                "환자의 보행, 관절 움직임, 근력 유지, 스트레칭 등 기능 유지 활동을 포함합니다.",
         ),
     )
 

@@ -11,6 +11,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -30,6 +35,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Alignment
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.domandev.kscp.data.repository.GuardianApprovedAiSchedule
@@ -549,6 +556,29 @@ private fun GuardianAiScheduleContent(
                             .isRefreshing &&
                             !uiState
                                 .isRequesting,
+
+                    colors =
+                        ButtonDefaults
+                            .outlinedButtonColors(
+                                containerColor =
+                                    Color.White,
+
+                                contentColor =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .onSurface,
+                            ),
+
+                    border =
+                        BorderStroke(
+                            width =
+                                1.dp,
+
+                            color =
+                                Color(
+                                    0xFFEAD7C8,
+                                ),
+                        ),
                 ) {
                     if (
                         uiState.isRefreshing
@@ -798,6 +828,15 @@ private fun AiScheduleTypeRequestDialog(
             )
         }
 
+    val selectedOptions =
+        guardianAiScheduleTypeOptions
+            .filter {
+                option ->
+
+                option.id in
+                    selectedTypeIds
+            }
+
     AlertDialog(
         onDismissRequest = {
             if (
@@ -808,21 +847,49 @@ private fun AiScheduleTypeRequestDialog(
         },
 
         containerColor =
-            MaterialTheme
-                .colorScheme
-                .surface,
+            Color.White,
 
         tonalElevation =
             0.dp,
 
         title = {
-            Text(
-                text =
-                    "AI 케어 스케줄 유형 선택",
+            Column(
+                verticalArrangement =
+                    Arrangement.spacedBy(
+                        6.dp,
+                    ),
+            ) {
+                Text(
+                    text =
+                        "AI SCHEDULE REQUEST",
 
-                fontWeight =
-                    FontWeight.Bold,
-            )
+                    style =
+                        MaterialTheme
+                            .typography
+                            .labelSmall,
+
+                    color =
+                        Color(
+                            0xFF059669,
+                        ),
+
+                    fontWeight =
+                        FontWeight.Bold,
+                )
+
+                Text(
+                    text =
+                        "AI 케어 스케줄 유형 선택",
+
+                    style =
+                        MaterialTheme
+                            .typography
+                            .titleLarge,
+
+                    fontWeight =
+                        FontWeight.Bold,
+                )
+            }
         },
 
         text = {
@@ -832,18 +899,23 @@ private fun AiScheduleTypeRequestDialog(
                         .fillMaxWidth()
                         .heightIn(
                             max =
-                                520.dp,
+                                600.dp,
                         ),
 
                 verticalArrangement =
                     Arrangement.spacedBy(
-                        12.dp,
+                        14.dp,
                     ),
             ) {
                 item {
                     Text(
                         text =
-                            "${patientName} 환자에게 적용할 AI 스케줄 유형을 하나 이상 선택합니다. 기본 돌봄 요소는 공통으로 포함되고, 선택한 유형의 강조점이 함께 반영됩니다.",
+                            "${patientName} 환자에게 적용할 AI 스케줄 유형을 하나 이상 선택해 주세요. 기본 돌봄 요소는 공통으로 포함되며, 선택한 유형의 특징이 함께 반영됩니다.",
+
+                        style =
+                            MaterialTheme
+                                .typography
+                                .bodyMedium,
 
                         color =
                             MaterialTheme
@@ -866,41 +938,101 @@ private fun AiScheduleTypeRequestDialog(
                         option.id in
                             selectedTypeIds
 
-                    Column(
-                        verticalArrangement =
-                            Arrangement.spacedBy(
-                                6.dp,
-                            ),
-                    ) {
-                        FilterChip(
-                            selected =
-                                isSelected,
+                    Surface(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable(
+                                    enabled =
+                                        !isSubmitting,
+                                ) {
+                                    selectedTypeIds =
+                                        if (
+                                            isSelected
+                                        ) {
+                                            selectedTypeIds -
+                                                option.id
+                                        } else {
+                                            selectedTypeIds +
+                                                option.id
+                                        }
+                                },
 
-                            onClick = {
-                                selectedTypeIds =
+                        color =
+                            if (
+                                isSelected
+                            ) {
+                                Color(
+                                    0xFFECFDF5,
+                                )
+                            } else {
+                                Color.White
+                            },
+
+                        shape =
+                            RoundedCornerShape(
+                                18.dp,
+                            ),
+
+                        border =
+                            BorderStroke(
+                                width =
+                                    1.dp,
+
+                                color =
                                     if (
                                         isSelected
                                     ) {
-                                        selectedTypeIds -
-                                            option.id
+                                        Color(
+                                            0xFF1F3B2D,
+                                        )
                                     } else {
-                                        selectedTypeIds +
-                                            option.id
-                                    }
-                            },
-
+                                        Color(
+                                            0xFFEAD7C8,
+                                        )
+                                    },
+                            ),
+                    ) {
+                        Column(
                             modifier =
-                                Modifier
-                                    .fillMaxWidth(),
+                                Modifier.padding(
+                                    16.dp,
+                                ),
 
-                            enabled =
-                                !isSubmitting,
+                            verticalArrangement =
+                                Arrangement.spacedBy(
+                                    10.dp,
+                                ),
+                        ) {
+                            Row(
+                                modifier =
+                                    Modifier.fillMaxWidth(),
 
-                            label = {
-                                Column {
+                                horizontalArrangement =
+                                    Arrangement.SpaceBetween,
+
+                                verticalAlignment =
+                                    Alignment.Top,
+                            ) {
+                                Column(
+                                    modifier =
+                                        Modifier.weight(
+                                            1f,
+                                        ),
+
+                                    verticalArrangement =
+                                        Arrangement.spacedBy(
+                                            4.dp,
+                                        ),
+                                ) {
                                     Text(
                                         text =
                                             option.title,
+
+                                        style =
+                                            MaterialTheme
+                                                .typography
+                                                .titleMedium,
 
                                         fontWeight =
                                             FontWeight.Bold,
@@ -914,71 +1046,380 @@ private fun AiScheduleTypeRequestDialog(
                                             MaterialTheme
                                                 .typography
                                                 .bodySmall,
+
+                                        color =
+                                            Color(
+                                                0xFF047857,
+                                            ),
+
+                                        fontWeight =
+                                            FontWeight.SemiBold,
                                     )
                                 }
-                            },
-                        )
 
-                        Text(
-                            text =
-                                option.description,
+                                Surface(
+                                    color =
+                                        if (
+                                            isSelected
+                                        ) {
+                                            Color(
+                                                0xFF1F3B2D,
+                                            )
+                                        } else {
+                                            Color.White
+                                        },
 
-                            modifier =
-                                Modifier.padding(
-                                    horizontal =
-                                        8.dp,
-                                ),
+                                    shape =
+                                        RoundedCornerShape(
+                                            999.dp,
+                                        ),
 
-                            style =
-                                MaterialTheme
-                                    .typography
-                                    .bodySmall,
+                                    border =
+                                        BorderStroke(
+                                            width =
+                                                1.dp,
 
-                            color =
-                                MaterialTheme
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                        )
+                                            color =
+                                                if (
+                                                    isSelected
+                                                ) {
+                                                    Color(
+                                                        0xFF1F3B2D,
+                                                    )
+                                                } else {
+                                                    Color(
+                                                        0xFFDDCDBD,
+                                                    )
+                                                },
+                                        ),
+                                ) {
+                                    Text(
+                                        text =
+                                            if (
+                                                isSelected
+                                            ) {
+                                                "✓"
+                                            } else {
+                                                " "
+                                            },
+
+                                        modifier =
+                                            Modifier.padding(
+                                                horizontal =
+                                                    8.dp,
+
+                                                vertical =
+                                                    4.dp,
+                                            ),
+
+                                        color =
+                                            Color.White,
+
+                                        fontWeight =
+                                            FontWeight.Bold,
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text =
+                                    option.description,
+
+                                style =
+                                    MaterialTheme
+                                        .typography
+                                        .bodySmall,
+
+                                color =
+                                    MaterialTheme
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                            )
+
+                            LazyRow(
+                                horizontalArrangement =
+                                    Arrangement.spacedBy(
+                                        6.dp,
+                                    ),
+                            ) {
+                                items(
+                                    items =
+                                        option.emphasis,
+                                ) {
+                                    emphasis ->
+
+                                    Surface(
+                                        color =
+                                            if (
+                                                isSelected
+                                            ) {
+                                                Color.White
+                                            } else {
+                                                Color(
+                                                    0xFFF8FAFC,
+                                                )
+                                            },
+
+                                        shape =
+                                            RoundedCornerShape(
+                                                999.dp,
+                                            ),
+                                    ) {
+                                        Text(
+                                            text =
+                                                emphasis,
+
+                                            modifier =
+                                                Modifier.padding(
+                                                    horizontal =
+                                                        9.dp,
+
+                                                    vertical =
+                                                        5.dp,
+                                                ),
+
+                                            style =
+                                                MaterialTheme
+                                                    .typography
+                                                    .labelSmall,
+
+                                            color =
+                                                if (
+                                                    isSelected
+                                                ) {
+                                                    Color(
+                                                        0xFF047857,
+                                                    )
+                                                } else {
+                                                    Color(
+                                                        0xFF64748B,
+                                                    )
+                                                },
+
+                                            fontWeight =
+                                                FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
                 item {
-                    if (
-                        selectedTypeIds
-                            .isEmpty()
+                    Surface(
+                        modifier =
+                            Modifier.fillMaxWidth(),
+
+                        color =
+                            Color(
+                                0xFFEFF6FF,
+                            ),
+
+                        shape =
+                            RoundedCornerShape(
+                                18.dp,
+                            ),
+
+                        border =
+                            BorderStroke(
+                                width =
+                                    1.dp,
+
+                                color =
+                                    Color(
+                                        0xFFDBEAFE,
+                                    ),
+                            ),
                     ) {
-                        Text(
-                            text =
-                                "최소 1개 이상의 AI 유형을 선택해야 합니다.",
+                        Column(
+                            modifier =
+                                Modifier.padding(
+                                    16.dp,
+                                ),
 
-                            color =
-                                MaterialTheme
-                                    .colorScheme
-                                    .error,
+                            verticalArrangement =
+                                Arrangement.spacedBy(
+                                    12.dp,
+                                ),
+                        ) {
+                            Row(
+                                modifier =
+                                    Modifier.fillMaxWidth(),
 
-                            fontWeight =
-                                FontWeight.SemiBold,
-                        )
-                    } else {
-                        Text(
-                            text =
-                                "선택된 유형: ${selectedTypeIds.size}개",
+                                horizontalArrangement =
+                                    Arrangement.SpaceBetween,
 
-                            color =
-                                MaterialTheme
-                                    .colorScheme
-                                    .primary,
+                                verticalAlignment =
+                                    Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text =
+                                        "선택된 요청 방향",
 
-                            fontWeight =
-                                FontWeight.SemiBold,
-                        )
+                                    color =
+                                        Color(
+                                            0xFF1E3A8A,
+                                        ),
+
+                                    fontWeight =
+                                        FontWeight.Bold,
+                                )
+
+                                Surface(
+                                    color =
+                                        Color.White,
+
+                                    shape =
+                                        RoundedCornerShape(
+                                            10.dp,
+                                        ),
+                                ) {
+                                    Text(
+                                        text =
+                                            "${selectedTypeIds.size}개 선택",
+
+                                        modifier =
+                                            Modifier.padding(
+                                                horizontal =
+                                                    10.dp,
+
+                                                vertical =
+                                                    7.dp,
+                                            ),
+
+                                        style =
+                                            MaterialTheme
+                                                .typography
+                                                .labelSmall,
+
+                                        color =
+                                            Color(
+                                                0xFF2563EB,
+                                            ),
+
+                                        fontWeight =
+                                            FontWeight.Bold,
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text =
+                                    "선택한 AI 유형의 강조점을 조합해 환자 맞춤형 케어 스케줄 생성 요청에 반영합니다.",
+
+                                style =
+                                    MaterialTheme
+                                        .typography
+                                        .bodySmall,
+
+                                color =
+                                    Color(
+                                        0xFF1D4ED8,
+                                    ),
+                            )
+
+                            if (
+                                selectedOptions
+                                    .isEmpty()
+                            ) {
+                                Surface(
+                                    modifier =
+                                        Modifier.fillMaxWidth(),
+
+                                    color =
+                                        Color.White,
+
+                                    shape =
+                                        RoundedCornerShape(
+                                            12.dp,
+                                        ),
+                                ) {
+                                    Text(
+                                        text =
+                                            "최소 1개 이상의 AI 유형을 선택해야 합니다.",
+
+                                        modifier =
+                                            Modifier.padding(
+                                                12.dp,
+                                            ),
+
+                                        color =
+                                            MaterialTheme
+                                                .colorScheme
+                                                .error,
+
+                                        fontWeight =
+                                            FontWeight.SemiBold,
+                                    )
+                                }
+                            } else {
+                                selectedOptions
+                                    .forEach {
+                                        option ->
+
+                                        Surface(
+                                            modifier =
+                                                Modifier.fillMaxWidth(),
+
+                                            color =
+                                                Color.White,
+
+                                            shape =
+                                                RoundedCornerShape(
+                                                    12.dp,
+                                                ),
+                                        ) {
+                                            Column(
+                                                modifier =
+                                                    Modifier.padding(
+                                                        12.dp,
+                                                    ),
+
+                                                verticalArrangement =
+                                                    Arrangement.spacedBy(
+                                                        4.dp,
+                                                    ),
+                                            ) {
+                                                Text(
+                                                    text =
+                                                        option.title,
+
+                                                    color =
+                                                        Color(
+                                                            0xFF1E3A8A,
+                                                        ),
+
+                                                    fontWeight =
+                                                        FontWeight.Bold,
+                                                )
+
+                                                Text(
+                                                    text =
+                                                        option.promptGuide,
+
+                                                    style =
+                                                        MaterialTheme
+                                                            .typography
+                                                            .bodySmall,
+
+                                                    color =
+                                                        Color(
+                                                            0xFF475569,
+                                                        ),
+                                                )
+                                            }
+                                        }
+                                    }
+                            }
+                        }
                     }
                 }
 
                 item {
                     Text(
                         text =
-                            "요청 후에는 관리자가 검토하고 최종 승인한 결과만 보호자에게 표시됩니다.",
+                            "요청 후에는 관리자가 검토하고 최종 승인한 결과만 보호자 화면에 표시됩니다.",
 
                         style =
                             MaterialTheme
@@ -997,7 +1438,7 @@ private fun AiScheduleTypeRequestDialog(
         confirmButton = {
             CareDialogActions(
                 primaryLabel =
-                    "생성 요청",
+                    "선택 유형으로 요청",
 
                 onPrimaryClick = {
                     onSubmit(
@@ -1023,6 +1464,8 @@ private fun AiScheduleTypeRequestDialog(
                     isSubmitting,
             )
         },
+
+        dismissButton = {},
     )
 }
 

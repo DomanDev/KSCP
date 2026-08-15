@@ -555,6 +555,9 @@ fun CaregiverHomeScreen(
         description =
             "${todayLabel()} · 오늘도 따뜻한 돌봄 부탁드립니다.",
 
+        centerHeader =
+            true,
+            
         isLoading =
             uiState.isLoading,
 

@@ -2156,7 +2156,7 @@ function AiScheduleTab({ patient }: { patient: Patient }) {
                   </div>
 
                   <span
-                    className={`rounded-md border px-2 py-1 text-xs font-semibold ${
+                    className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-1 text-xs font-semibold ${
                       schedule.status === "완료"
                         ? "border-green-200 bg-green-50 text-green-600"
                         : "border-orange-200 bg-orange-50 text-orange-600"

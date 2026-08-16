@@ -10,7 +10,6 @@ import {
 import {
   getScheduleChecklistProgress,
   getTodayChecklistSummary,
-  isScheduleChecklistTask,
 } from "./_lib/checklist";
 import { AppIcon, type AppIconName } from "@/components/icons/AppIcon";
 
@@ -657,26 +656,26 @@ function TodayChecklistPanel({
         </Link>
       </div>
 
-      <div className="mt-4 rounded-2xl border border-[#ead7c8] bg-[#fffaf6] px-4 py-3.5">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-baseline gap-3">
+      <div className="mt-5 rounded-2xl bg-[#faf8f6] px-5 py-5">
+        <div className="flex items-end justify-between gap-4">
+          <div>
             <p className="text-xs font-semibold text-slate-400">전체 완료율</p>
-            <p className="text-2xl font-bold text-[#b85c3d]">
+            <p className="mt-2 text-3xl font-bold text-[#b64f32]">
               {state === "success"
                 ? `${summary.rate}%`
                 : "-"}
             </p>
           </div>
 
-          <p className="text-sm font-semibold text-slate-500">
+          <p className="pb-1 text-sm font-bold text-slate-500">
             {summary.completed} /{" "}
             {summary.total}
           </p>
         </div>
 
-        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white">
+        <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-[#e6eee9]">
           <div
-            className="h-full rounded-full bg-[#b85c3d] transition-all"
+            className="h-full rounded-full bg-[#b64f32] transition-all"
             style={{
               width:
                 `${summary.rate}%`,
@@ -696,13 +695,6 @@ function TodayChecklistPanel({
           />
         ) : (
           <>
-            <div className="flex items-center justify-between gap-3 pt-1">
-              <h3 className="text-sm font-bold text-slate-800">오늘 체크리스트 대상</h3>
-              <span className="text-xs font-semibold text-[#b85c3d]">
-                {visibleRows.length}명
-              </span>
-            </div>
-
             {visibleRows.map((item) => (
               <DashboardChecklistPatientRow
                 key={item.row.patient.assignment_id}
@@ -730,10 +722,7 @@ function DashboardChecklistPatientRow({
   };
 }) {
   const progress = item.checklistSummary;
-  const isCompleted = progress.state === "COMPLETED";
-  const nextTask = getTodayScheduleTasks(item.row.schedule).find(
-    isScheduleChecklistTask,
-  );
+  const remaining = Math.max(progress.total - progress.completed, 0);
   const href =
     "/caregiver/checklist" +
     `?patientId=${encodeURIComponent(item.row.patient.patient_id)}`;
@@ -741,50 +730,25 @@ function DashboardChecklistPatientRow({
   return (
     <Link
       href={href}
-      className={`block rounded-2xl border p-4 transition ${
-        isCompleted
-          ? "border-emerald-200 bg-emerald-50/50 hover:border-emerald-400 hover:bg-emerald-50"
-          : "border-orange-200 bg-orange-50/40 hover:border-[#b85c3d] hover:bg-[#fffaf6]"
-      }`}
+      aria-label={`${item.row.patient.patient_name} 오늘 체크리스트 보기`}
+      className="block rounded-2xl border border-[#ead7c8] bg-white p-4 transition hover:border-[#b85c3d] hover:bg-[#fffaf6]"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="font-bold text-slate-800">{item.row.patient.patient_name}</p>
-            <span className={`rounded-md border bg-white px-2 py-0.5 text-[11px] font-bold ${
-              isCompleted
-                ? "border-emerald-200 text-emerald-700"
-                : "border-orange-200 text-orange-700"
-            }`}>
-              {isCompleted ? "오늘 완료" : "진행 필요"}
-            </span>
-          </div>
-          <p className="mt-2 text-xs text-slate-500">
-            {progress.completed} / {progress.total} 완료
-          </p>
-          {!isCompleted && nextTask && (
-            <p className="mt-2 truncate text-xs text-slate-600">
-              다음 일정 {nextTask.time || "시간 미정"} · {nextTask.title || "케어 항목"}
-            </p>
-          )}
-        </div>
-
-        <span className={`shrink-0 rounded-lg px-3 py-2 text-xs font-bold text-white ${
-          isCompleted ? "bg-emerald-600" : "bg-[#b85c3d]"
-        }`}>
-          {isCompleted
-            ? "완료 확인"
-            : progress.completed === 0
-              ? "시작하기"
-              : "계속하기"}
-        </span>
+      <div className="flex items-start justify-between gap-4">
+        <p className="min-w-0 truncate text-base font-bold text-slate-800">
+          {item.row.patient.patient_name}
+        </p>
+        <p className="shrink-0 text-base font-bold text-[#b64f32]">
+          {progress.rate}%
+        </p>
       </div>
 
-      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white">
+      <p className="mt-2 text-xs text-slate-500">
+        {progress.completed}개 완료 · {remaining}개 남음
+      </p>
+
+      <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-[#e6eee9]">
         <div
-          className={`h-full rounded-full ${
-            isCompleted ? "bg-emerald-500" : "bg-[#b85c3d]"
-          }`}
+          className="h-full rounded-full bg-[#b64f32] transition-all"
           style={{ width: `${progress.rate}%` }}
         />
       </div>

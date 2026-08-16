@@ -939,12 +939,14 @@ function ScheduleHistory({
                       : "border-[#ead7c8] bg-white hover:border-[#b85c3d] hover:bg-[#fffaf6]"
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="font-bold">{schedule.version}</p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-bold text-lg">{schedule.version}</p>
+                      <SelectedTypeBadges typeIds={schedule.scheduleTypeIds} />
+                    </div>
                     <StatusBadge />
                   </div>
                   <p className="mt-2 text-sm text-slate-500">생성 {formatApiDateTime(schedule.createdAt)}</p>
-                  <SelectedTypeBadges typeIds={schedule.scheduleTypeIds} className="mt-3" />
                   {schedule.approvedAt && (
                     <p className="mt-2 text-xs font-semibold text-emerald-600">
                       최종 승인 {formatApiDateTime(schedule.approvedAt)}
@@ -989,11 +991,11 @@ function ScheduleDetail({
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-bold">{schedule.version} AI 케어 스케줄</h2>
+              <h2 className="text-lg font-bold">{schedule.version}</h2>
+              <SelectedTypeBadges typeIds={schedule.scheduleTypeIds} />
               <StatusBadge />
             </div>
             <p className="mt-2 text-sm text-slate-500">생성일 {formatApiDateTime(schedule.createdAt)}</p>
-            <SelectedTypeBadges typeIds={schedule.scheduleTypeIds} className="mt-3" />
             {schedule.approvedAt && (
               <p className="mt-2 text-xs font-semibold text-emerald-600">
                 최종 승인일 {formatApiDateTime(schedule.approvedAt)}
@@ -1256,6 +1258,7 @@ function WeeklySchedule({
   );
 }
 
+
 function SimpleListSection({
   title,
   items,
@@ -1406,7 +1409,8 @@ function mapResultsToSchedules(rows: UserResultApiResponse[]): AiScheduleVersion
       versionByResultId.set(row.id, version);
     });
 
-  return approvedRows.map((row) => ({
+  return approvedRows
+    .map((row) => ({
       id: row.id,
       version: `v${versionByResultId.get(row.id) ?? 1}`,
       patientId: row.patient_id ?? "",
@@ -1420,7 +1424,8 @@ function mapResultsToSchedules(rows: UserResultApiResponse[]): AiScheduleVersion
       warning: RESULT_WARNING,
       vipPlan: row.result?.vipPlan ?? EMPTY_VIP_PLAN,
       weeklySchedule: row.result?.weeklySchedule ?? [],
-    }));
+    }))
+    .sort(compareSchedulesNewestFirst);
 }
 
 function compareSchedulesNewestFirst(first: AiScheduleVersion, second: AiScheduleVersion) {

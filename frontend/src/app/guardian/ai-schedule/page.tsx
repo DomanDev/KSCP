@@ -653,7 +653,7 @@ function AiScheduleTypeRequestModal({
         </header>
 
         <div className="flex-1 overflow-y-auto px-6 py-5">
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-1">
             {careScheduleTypeOptions.map((option) => {
               const isSelected = selectedTypeIds.includes(option.id);
 
@@ -709,7 +709,6 @@ function AiScheduleTypeRequestModal({
               <div>
                 <h3 className="font-bold text-blue-900">선택된 요청 방향</h3>
                 <p className="mt-2 text-sm leading-6 text-blue-700">
-                  현재 백엔드 API는 유형 배열 저장을 아직 받지 않으므로 요청 접수 API와의 호환성을 유지하고, 선택 유형은 화면 피드백으로 먼저 표시합니다.
                 </p>
               </div>
 

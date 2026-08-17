@@ -749,12 +749,8 @@ export default function AdminAIApprovalsPage() {
                 <th className="hidden w-[100px] px-4 py-3 text-center font-bold 2xl:table-cell">
                   수정이력
                 </th>
-                <th className="w-[105px] px-2 py-3 text-center font-bold">
-                  내용
-                </th>
-
-                <th className="sticky right-0 z-10 w-[150px] bg-[#fbfaf8] px-2 py-3 text-center font-bold">
-                  액션
+                <th className="sticky right-0 z-10 w-[250px] bg-[#fbfaf8] px-3 py-3 text-center font-bold">
+                  작업
                 </th>
               </tr>
             </thead>
@@ -762,13 +758,13 @@ export default function AdminAIApprovalsPage() {
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan={12} className="px-4 py-12 text-center text-slate-500">
+                  <td colSpan={11} className="px-4 py-12 text-center text-slate-500">
                     AI 승인 목록을 불러오는 중입니다.
                   </td>
                 </tr>
               ) : filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="px-4 py-12 text-center text-slate-500">
+                  <td colSpan={11} className="px-4 py-12 text-center text-slate-500">
                     표시할 AI 승인 항목이 없습니다.
                   </td>
                 </tr>
@@ -828,19 +824,18 @@ export default function AdminAIApprovalsPage() {
                     <td className="hidden px-4 py-4 text-center align-middle 2xl:table-cell">
                       {item.has_revision ? "있음" : "-"}
                     </td>
-                    <td className="px-2 py-4 text-center align-middle">
-                      <button
-                        type="button"
-                        onClick={() => void openDetail(item)}
-                        disabled={isWorking}
-                        className="whitespace-nowrap rounded-md border border-[#ddcdbd] bg-white px-3 py-1.5 font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d] disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        상세보기
-                      </button>
-                    </td>
 
-                    <td className="sticky right-0 z-10 bg-white px-2 py-4 text-center align-middle group-hover:bg-[#fffaf6]">
-                      <div className="flex w-full items-center justify-center">
+                    <td className="sticky right-0 z-10 w-[250px] bg-white px-3 py-4 text-center align-middle group-hover:bg-[#fffaf6]">
+                      <div className="flex w-full items-center justify-center gap-2 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => void openDetail(item)}
+                          disabled={isWorking}
+                          className="inline-flex min-w-[76px] justify-center whitespace-nowrap rounded-md border border-[#ddcdbd] bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-[#b85c3d] hover:text-[#b85c3d] disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          상세보기
+                        </button>
+
                         <RowActionButtons
                           item={item}
                           isWorking={isWorking}
@@ -1009,8 +1004,8 @@ function RowActionButtons({
 
     if (!canApproveAndGenerate) {
       return (
-        <span className="rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-500">
-          요청 확인 필요
+        <span className="inline-flex min-w-[84px] justify-center whitespace-nowrap rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-500">
+          요청 확인
         </span>
       );
     }
@@ -1021,8 +1016,9 @@ function RowActionButtons({
         onClick={() =>
           void onApproveAndGenerate(item)
         }
+        title="1차 승인 후 AI 생성을 시작합니다."
       >
-        1차 승인·생성
+        승인·생성
       </ActionButton>
     );
   }
@@ -1091,11 +1087,13 @@ function ActionButton({
   disabled,
   onClick,
   tone = "primary",
+  title,
 }: {
   children: ReactNode;
   disabled: boolean;
   onClick: () => void;
   tone?: "primary" | "danger";
+  title?: string;
 }) {
   const toneClass =
     tone === "danger"
@@ -1105,9 +1103,10 @@ function ActionButton({
   return (
     <button
       type="button"
+      title={title}
       disabled={disabled}
       onClick={onClick}
-      className={`whitespace-nowrap rounded-md px-3 py-1.5 font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${toneClass}`}
+      className={`inline-flex min-w-[84px] justify-center whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${toneClass}`}
     >
       {children}
     </button>

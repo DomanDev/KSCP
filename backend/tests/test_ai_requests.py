@@ -161,7 +161,7 @@ def test_guardian_can_create_and_list_own_ai_request(ai_request_context) -> None
     assert "answers" not in str(audit_log.event_metadata)
 
 
-def test_guardian_ai_request_validates_and_deduplicates_schedule_types(
+def test_guardian_ai_request_normalizes_and_deduplicates_schedule_types(
     ai_request_context,
 ) -> None:
     context = ai_request_context
@@ -180,11 +180,51 @@ def test_guardian_ai_request_validates_and_deduplicates_schedule_types(
     )
 
     assert response.status_code == 201
-    assert response.json()["schedule_type_ids"] == [
+    assert response.json()[
+        "schedule_type_ids"
+    ] == [
+        "comprehensive",
         "cognitive",
         "functional",
     ]
 
+def test_guardian_ai_request_always_includes_comprehensive_type(
+    ai_request_context,
+) -> None:
+    context = ai_request_context
+
+    response = client.post(
+        (
+            "/api/ai-requests/"
+            "from-response/"
+            f"{context['survey_response'].id}"
+        ),
+        headers=(
+            context[
+                "owner_headers"
+            ]
+        ),
+        json={
+            "schedule_type_ids": [
+                "cognitive",
+            ]
+        },
+    )
+
+    assert (
+        response.status_code
+        == 201
+    )
+
+    assert (
+        response.json()[
+            "schedule_type_ids"
+        ]
+        == [
+            "comprehensive",
+            "cognitive",
+        ]
+    )
 
 def test_guardian_ai_request_rejects_unknown_schedule_type(
     ai_request_context,

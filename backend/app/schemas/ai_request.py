@@ -23,13 +23,32 @@ class AIRequestCreate(BaseModel):
         max_length=3,
     )
 
-    @field_validator("schedule_type_ids")
+    @field_validator(
+        "schedule_type_ids"
+    )
     @classmethod
-    def deduplicate_schedule_types(
+    def normalize_schedule_types(
         cls,
-        value: list[CareScheduleTypeId],
+        value: list[
+            CareScheduleTypeId
+        ],
     ) -> list[CareScheduleTypeId]:
-        return list(dict.fromkeys(value))
+        deduplicated = list(
+            dict.fromkeys(value)
+        )
+
+        additional_types = [
+            schedule_type
+            for schedule_type
+            in deduplicated
+            if schedule_type
+            != "comprehensive"
+        ]
+
+        return [
+            "comprehensive",
+            *additional_types,
+        ]
 
 
 class AIRequestRead(BaseModel):

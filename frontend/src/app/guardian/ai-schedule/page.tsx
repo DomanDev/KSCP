@@ -589,22 +589,49 @@ function AiScheduleTypeRequestModal({
   onClose: () => void;
   onSubmit: (selectedTypeIds: CareScheduleTypeId[]) => void;
 }) {
-  const [selectedTypeIds, setSelectedTypeIds] = useState<CareScheduleTypeId[]>([]);
+  const [selectedTypeIds, setSelectedTypeIds] 
+    = useState<CareScheduleTypeId[]>(["comprehensive",]);
 
   const selectedOptions = careScheduleTypeOptions.filter((option) =>
     selectedTypeIds.includes(option.id)
   );
 
+  useEffect(() => {
+    if (isOpen) {
+      setSelectedTypeIds([
+        "comprehensive",
+      ]);
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
-  function toggleType(typeId: CareScheduleTypeId) {
-    setSelectedTypeIds((current) => {
-      if (current.includes(typeId)) {
-        return current.filter((item) => item !== typeId);
-      }
+  function toggleType(
+    typeId: CareScheduleTypeId
+  ) {
+    if (
+      typeId === "comprehensive"
+    ) {
+      return;
+    }
 
-      return [...current, typeId];
-    });
+    setSelectedTypeIds(
+      (current) => {
+        if (
+          current.includes(typeId)
+        ) {
+          return current.filter(
+            (item) =>
+              item !== typeId
+          );
+        }
+
+        return [
+          ...current,
+          typeId,
+        ];
+      }
+    );
   }
 
   function handleSubmit() {
@@ -637,7 +664,11 @@ function AiScheduleTypeRequestModal({
                 AI 케어 스케줄 유형 선택
               </h2>
               <p className="mt-2 text-sm leading-6 text-slate-500">
-                {patientName} 환자에게 적용할 AI 스케줄 유형을 하나 이상 선택합니다. 기본 돌봄 요소는 공통으로 포함되고, 선택한 유형의 강조점이 함께 반영됩니다.
+                {patientName} 환자에게는
+                기본 돌봄형이 항상 적용됩니다.
+                필요에 따라 인지·정서 안정형과
+                기능 회복·활동 유지형을
+                추가로 선택할 수 있습니다.
               </p>
             </div>
 
@@ -657,16 +688,23 @@ function AiScheduleTypeRequestModal({
             {careScheduleTypeOptions.map((option) => {
               const isSelected = selectedTypeIds.includes(option.id);
 
+              const isRequired = option.id === "comprehensive";
+
               return (
                 <button
                   key={option.id}
                   type="button"
                   onClick={() => toggleType(option.id)}
+                  aria-disabled={isRequired}
                   className={`rounded-2xl border p-5 text-left transition ${
                     isSelected
                       ? "border-[#1f3b2d] bg-emerald-50 shadow-sm"
                       : "border-[#ead7c8] bg-white hover:border-[#b85c3d] hover:bg-[#fffaf6]"
-                  }`}
+                    }
+                  ${isRequired
+                    ? "cursor-default"
+                    : "cursor-pointer"}
+                  `}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>

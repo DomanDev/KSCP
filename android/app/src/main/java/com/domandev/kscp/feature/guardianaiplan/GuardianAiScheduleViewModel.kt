@@ -298,29 +298,10 @@ class GuardianAiScheduleViewModel(
         }
 
         val normalizedScheduleTypeIds =
-            guardianAiScheduleTypeOptions
-                .map {
-                    it.id
-                }
-                .filter {
-                    it in
-                        scheduleTypeIds
-                }
-
-        if (
-            normalizedScheduleTypeIds
-                .isEmpty()
-        ) {
-            _uiState.update {
-                it.copy(
-                    feedbackMessage =
-                        "AI 케어 스케줄 유형을 1개 이상 선택해 주세요.",
-                )
-            }
-
-            return
-        }
-
+            normalizeGuardianAiScheduleTypeIds(
+                scheduleTypeIds,
+            )
+            
         val patient =
             state.selectedPatient
                 ?: return

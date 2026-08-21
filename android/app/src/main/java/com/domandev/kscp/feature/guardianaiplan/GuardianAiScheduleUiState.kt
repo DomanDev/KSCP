@@ -25,6 +25,9 @@ data class GuardianAiScheduleTypeOption(
         String,
 )
 
+internal const val GUARDIAN_AI_BASE_SCHEDULE_TYPE_ID =
+    "comprehensive"
+
 val guardianAiScheduleTypeOptions =
     listOf(
         GuardianAiScheduleTypeOption(
@@ -106,6 +109,33 @@ val guardianAiScheduleTypeOptions =
                 "환자의 보행, 관절 움직임, 근력 유지, 스트레칭 등 기능 유지 활동을 포함합니다.",
         ),
     )
+
+internal fun normalizeGuardianAiScheduleTypeIds(
+    selectedTypeIds: List<String>,
+): List<String> {
+    val allowedAdditionalTypeIds =
+        guardianAiScheduleTypeOptions
+            .map {
+                it.id
+            }
+            .filter {
+                it !=
+                    GUARDIAN_AI_BASE_SCHEDULE_TYPE_ID
+            }
+            .toSet()
+
+    val additionalTypeIds =
+        selectedTypeIds
+            .filter {
+                it in
+                    allowedAdditionalTypeIds
+            }
+            .distinct()
+
+    return listOf(
+        GUARDIAN_AI_BASE_SCHEDULE_TYPE_ID,
+    ) + additionalTypeIds
+}
 
 enum class GuardianAiPlanView {
     VIP,

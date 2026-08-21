@@ -824,7 +824,9 @@ private fun AiScheduleTypeRequestDialog(
             patientName,
         ) {
             mutableStateOf(
-                emptyList<String>(),
+                listOf(
+                    GUARDIAN_AI_BASE_SCHEDULE_TYPE_ID,
+                ),
             )
         }
 
@@ -910,7 +912,9 @@ private fun AiScheduleTypeRequestDialog(
                 item {
                     Text(
                         text =
-                            "${patientName} 환자에게 적용할 AI 스케줄 유형을 하나 이상 선택해 주세요. 기본 돌봄 요소는 공통으로 포함되며, 선택한 유형의 특징이 함께 반영됩니다.",
+                            "${patientName} 환자에게는 기본 돌봄형이 항상 적용됩니다. " +
+                            "필요에 따라 인지·정서 안정형과 기능 회복·활동 유지형을 " +
+                            "추가로 선택할 수 있습니다.",
 
                         style =
                             MaterialTheme
@@ -938,13 +942,18 @@ private fun AiScheduleTypeRequestDialog(
                         option.id in
                             selectedTypeIds
 
+                    val isRequired =
+                        option.id ==
+                            GUARDIAN_AI_BASE_SCHEDULE_TYPE_ID
+
                     Surface(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
                                 .clickable(
                                     enabled =
-                                        !isSubmitting,
+                                        !isSubmitting &&
+                                            !isRequired,
                                 ) {
                                     selectedTypeIds =
                                         if (
@@ -1306,7 +1315,8 @@ private fun AiScheduleTypeRequestDialog(
 
                             Text(
                                 text =
-                                    "선택한 AI 유형의 강조점을 조합해 환자 맞춤형 케어 스케줄 생성 요청에 반영합니다.",
+                                    "기본 돌봄형을 기반으로 선택한 추가 유형의 강조점을 결합해 " +
+                                        "환자 맞춤형 케어 스케줄 생성 요청에 반영합니다.",
 
                                 style =
                                     MaterialTheme
@@ -1453,9 +1463,7 @@ private fun AiScheduleTypeRequestDialog(
                     onDismiss,
 
                 primaryEnabled =
-                    selectedTypeIds
-                        .isNotEmpty() &&
-                        !isSubmitting,
+                    !isSubmitting,
 
                 secondaryEnabled =
                     !isSubmitting,
